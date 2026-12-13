@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -21,10 +24,57 @@ jobs:
       - name: Test
         run: go test ./...
         env:
-          # The suite runs stubbed in CI: no network, no credentials (§3.1).
-          # Real runs happen through the runner (phase 3) with fixtures+secrets.
           DRY_RUN: "true"
-      # Dogfood gate (phase 1): the shipped linter must pass on the shipped
-      # example. Enabled from v0.1.1 when `gokata lint` exists.
-      # - name: Lint reference suite
-      #   run: go run ./cmd/gokata lint ./examples/reference-suite
+
+  # Auto-patch tagging on a green merge (§10.1). Lives here so a merge produces
+  # two workflow runs (ci + release), not three.
+  version:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: versioning
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.compute.outputs.tag }}
+      release: ${{ steps.compute.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: compute
+        run: |
+          git fetch --tags --force
+          # HEAD already tagged: that tag's push triggers the release itself.
+          if git tag --points-at HEAD | grep -q '^v'; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          LAST=$(git tag -l 'v0.*' --sort=-v:refname | head -n1)
+          if [ -z "$LAST" ]; then
+            NEXT="v0.0.1"
+          else
+            IFS=. read -r MAJOR MINOR PATCH <<< "${LAST#v}"
+            NEXT="v${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+          echo "Computing next patch from '$LAST' -> $NEXT"
+          echo "tag=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+      - name: Create and push tag
+        if: steps.compute.outputs.release == 'true'
+        run: |
+          git tag "${{ steps.compute.outputs.tag }}"
+          git push origin "refs/tags/${{ steps.compute.outputs.tag }}"
+
+  release:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    permissions:
+      contents: write   # a called workflow is capped by the caller's permissions
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit

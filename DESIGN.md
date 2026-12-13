@@ -767,22 +767,25 @@ raw run data (ginkgo JSON + events + suite model) ──▶ Store ──▶ norm
 Each phase ships independently usable; nothing before phase 3 requires the
 runner.
 
-### 10.1 CI layout (both workflows live from phase 1)
+### 10.1 CI layout (two workflows)
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push + PR → `main` | `go build ./...` · `go vet ./...` · `go test ./...` (dry-run) · **`gokata lint ./examples/reference-suite`** (dogfood — from 0.1.5) |
-| `version.yml` | push → `main` | derive next patch tag from existing tags (`v0.N.(x+1)`) → push tag → invoke release |
-| `release.yml` | tag `v*` *(Stage B adds `*/v\*`)* **or** called by `version.yml` | re-test → cross-build `gokata` binaries → `gh release create --generate-notes` (+assets; `--prerelease` on `v0.*`) |
+| `ci.yml` | push + PR → `main` | `test`: build · vet · dry-run tests · **`gokata lint ./examples/reference-suite`** (dogfood, from 0.1.5). `version` (push to `main` only, needs `test`): derive next patch tag → push tag. `release` (needs `version`): calls `release.yml` |
+| `release.yml` | tag `v*` *(Stage B adds `*/v\*`)* **or** called by `ci.yml` | re-test → cross-build `gokata` binaries → `gh release create --generate-notes` (+assets; `--prerelease` on `v0.*`) |
 
-- **The patch number is CI's job**: `version.yml` derives `v0.N.(x+1)` from
+A merge therefore produces **two workflow runs** (`ci` + `release`); a PR
+produces one. Tagging is a job inside `ci`, not a separate workflow.
+
+- **The patch number is CI's job**: the `version` job derives `v0.N.(x+1)` from
   existing tags (`git tag -l 'v0.N.*' --sort=-v:refname`), so humans only ever
   decide *phase* (minor) boundaries — push `v0.1.0` to mark "phase 1 starts"
   and merges continue as `v0.1.1`, `v0.1.2`, …
-- **`version.yml` invokes `release.yml` via `workflow_call`** rather than
-  relying on the tag push: GitHub's recursion guard means tags pushed with
-  `GITHUB_TOKEN` never trigger `on: push` workflows. (Human-pushed tags still
-  trigger it directly.)
+- **`ci.yml` invokes `release.yml` via `workflow_call`** rather than relying on
+  the tag push: GitHub's recursion guard means tags pushed with `GITHUB_TOKEN`
+  never trigger `on: push` workflows. (Human-pushed tags still trigger it
+  directly.) The `version` job skips when HEAD is already tagged, so a manual
+  phase tag never double-releases.
 - **Release notes are never written by hand** — `--generate-notes` derives
   them from commits since the previous tag.
 - **Evolution:** phase 3 extends `release.yml` with cross-platform binary
@@ -927,7 +930,7 @@ survey. **Nothing here is scheduled** until promoted into §10.
    deviations from the handoff, verification output (build/vet/test/CI), and
    the proposed commit message.
 4. **Tags and releases follow the same rule:** proposed → approved → cut.
-   (Automated `version.yml` tagging inherits approval of the push that
+   (Automated patch tagging inherits approval of the push that
    triggers it: no push without review.)
 
 **Design nuance recorded (no decision needed):** the Katalon template
