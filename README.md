@@ -6,21 +6,20 @@ Keyword-driven API test automation framework built on Go + Ginkgo.
 
 | Module | Description |
 |--------|-------------|
-| `core/` | Test framework (fluent builder, context, tags, retry) |
+| `suite/ dsl/ state/ checks/ httpx/ events/ registry/ astx/ graph/` | Test framework packages (scenario model, keyword DSL, context, assertions, HTTP, event stream) |
 | `api/` | Backend API — run orchestration, GitLab, Jira (future) |
 | `web/` | SvelteKit frontend — scenario editor, run console (future) |
 
 ## Quick Start
 
 ```bash
-cd core
 run-tests.bat fast service products sit
 run-tests.bat list "products"
 ```
 
 ## Example
 ```
-❯ ./core/run-tests.bat run project PROJ-123 sit
+❯ ./run-tests.bat run project PROJ-123 sit
 Running Suite: Scenarios Suite - C:\LocalDev\gokata\core\tests\scenarios
 ========================================================================
 Random Seed: 1782279429
@@ -92,4 +91,4 @@ Ginkgo ran 1 suite in 16.83696s
 Test Suite Passed
 ```
 
-See [core/README.md](core/README.md) for framework docs.
+See [DESIGN.md](DESIGN.md) for the framework design contract.

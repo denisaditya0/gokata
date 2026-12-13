@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: go build ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./...
+        env:
+          # The suite runs stubbed in CI: no network, no credentials (§3.1).
+          # Real runs happen through the runner (phase 3) with fixtures+secrets.
+          DRY_RUN: "true"
+      # Dogfood gate (phase 1): the shipped linter must pass on the shipped
+      # example. Enabled from v0.1.1 when `gokata lint` exists.
+      # - name: Lint reference suite
+      #   run: go run ./cmd/gokata lint ./examples/reference-suite

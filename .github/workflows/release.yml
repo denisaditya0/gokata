@@ -1,0 +1,46 @@
+name: release
+
+on:
+  push:
+    tags: ['v*', '*\/v*']   # root tags + subdir tags (Stage B multi-module, §2.6)
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify
+        env:
+          DRY_RUN: "true"   # suite runs stubbed — no network/credentials in CI
+        run: |
+          go build ./...
+          go vet ./...
+          go test ./...
+      - name: Build gokata binaries
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          LDFLAGS="-X main.version=${VERSION}"
+          mkdir -p dist
+          for target in linux/amd64 windows/amd64 darwin/arm64; do
+            GOOS="${target%/*}"
+            GOARCH="${target##*/}"
+            EXT=""
+            if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
+            OUT="gokata_${VERSION}_${GOOS}_${GOARCH}${EXT}"
+            GOOS=$GOOS GOARCH=$GOARCH go build -ldflags "$LDFLAGS" -o "dist/$OUT" ./cmd/gokata
+          done
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          FLAGS="--generate-notes --verify-tag"
+          case "$GITHUB_REF_NAME" in v0.*) FLAGS="$FLAGS --prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" dist/* $FLAGS

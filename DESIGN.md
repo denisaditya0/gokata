@@ -113,6 +113,7 @@ gokata/
 ├── state/                     # TestContext (state.Ctx), fixtures, ${VAR} interpolation
 ├── httpx/                     # client, retry, logging, redaction
 ├── checks/                    # Validator + Checker strategy (Real/Dry) ← existing port precedent
+├── events/                    # NDJSON event stream (the EventSink port's default impl)
 ├── graph/                     # pure suite-model projections: journey, mindmap, dataflow, coverage
 │   └── render/                # formats: mermaid, markmap, OPML, dot, JSON
 │
@@ -286,7 +287,8 @@ decided now rather than discovered later.
 
 | Phase | Tag | Ships |
 |---|---|---|
-| 1 | **`v0.1.x`** | suite model + `astx` + `gokata lint` + renames + version layer |
+| plumbing | **`v0.0.2`** ✅ | package skeleton (§2.1 split, module at repo root), renames (`S`→`Scenario`, `ctx`→`state`), `suiteVersion` + `gokata --version`, **redaction (§5.3)**, `ci.yml` + `release.yml` |
+| 1 | **`v0.1.x`** | suite model + `astx` + `gokata lint` |
 | 2 | **`v0.2.x`** | `mode=scan`, graph/mindmap emits |
 | 3 | **`v0.3.x`** | `serve`, runner, store-fs, reports |
 | 4 | **`v0.4.x`** | scenario editing, LSP, MCP tools |
@@ -749,7 +751,7 @@ raw run data (ginkgo JSON + events + suite model) ──▶ Store ──▶ norm
 | Phase | Deliverable | Unblocks |
 |---|---|---|
 | **0** | This contract + glossary + suite schema sketch | — |
-| **1** | `suite/` + `astx/` + `registry/` + `mode=validate` (`gokata lint`) + phase-1 renames (`S`→`Scenario`, `ctx`→`state`) + **version layer** (§2.6: `suiteVersion` on every emit, `gokata --version`, tag-per-merge discipline) | parsing, mind map, IDE schema — *and a wire format versioned before anything ever persists it* |
+| **1** | `suite/` parser + `astx/` + `registry/` + `mode=validate` (`gokata lint`) — *skeleton, renames and version layer already shipped ahead in `v0.0.2`* | parsing, mind map, IDE schema |
 | **2** | `mode=scan` + `--emit` (port `graph_test.go`, add mindmap) | visualization experiment |
 | **3** | `gokata serve`: state machine + subprocess executor + SSE | web console, CI trigger, KRE replacement |
 | **4** | Scenario editing API + LSP + MCP tools | agentic authoring loop |
@@ -785,14 +787,17 @@ runner.
 
 #### Phase 1 — `v0.1.x`: lint core
 
+> The skeleton (package split, renames, `suiteVersion`, redaction, CI) shipped
+> **ahead of the phase as `v0.0.2`** — see §2.6. Patches below start at the
+> suite model.
+
 | Patch | Delivers | Acceptance gate |
 |---|---|---|
-| **0.1.1** | Package skeleton per §2.1; move `support/` into `suite·dsl·state·checks·httpx`; renames `S`→`Scenario`, `ctx`→`state` (aliases kept); `suiteVersion` on every emit; `gokata --version`; **redaction (§5.3) lands here with `httpx`**; `ci.yml` | existing suite runs green, report byte-identical |
-| **0.1.2** | `suite/` types (Scenario/Step/Keyword + `labels:` map per D10); YAML→model parser; generated `scenario.schema.json` (linter layer 1); `--emit suite` | reference scenarios parse + schema-validate |
-| **0.1.3** | `astx/`: `Execute*` endpoints, literal `case` conditions, `Set/Get/TD*` keys, `Validate*` literal args, `file:line`; `RegisterConditions` override; **K006 raw-`Expect` detection** | extraction matches a hand-audit of `auth`+`products` |
-| **0.1.4** | `gokata lint` verb; K-series (K001–K007) + static E/W subset; text + JSON findings; exit codes | seeded faults (typo'd condition, unknown service, raw `Expect`, missing producer) all caught |
-| **0.1.5** | `gokata.yml` client config: label namespaces, `enum`/`pattern` validation, `runContext` marker, `labelIndex` | unknown namespace/value errors *list the valid set* |
-| **0.1.6** | `examples/reference-suite/` (ported from `core/tests`); dogfood `gokata lint` job in `ci.yml`; README | **CI green including dogfood → phase 1 done** |
+| **0.1.1** | `suite/` types (Scenario/Step/Keyword + `labels:` map per D10); YAML→model parser; generated `scenario.schema.json` (linter layer 1); `--emit suite` | reference scenarios parse + schema-validate |
+| **0.1.2** | `astx/`: `Execute*` endpoints, literal `case` conditions, `Set/Get/TD*` keys, `Validate*` literal args, `file:line`; `RegisterConditions` override; **K006 raw-`Expect` detection** | extraction matches a hand-audit of `auth`+`products` |
+| **0.1.3** | `gokata lint` verb; K-series (K001–K007) + static E/W subset; text + JSON findings; exit codes | seeded faults (typo'd condition, unknown service, raw `Expect`, missing producer) all caught |
+| **0.1.4** | `gokata.yml` client config: label namespaces, `enum`/`pattern` validation, `runContext` marker, `labelIndex` | unknown namespace/value errors *list the valid set* |
+| **0.1.5** | `examples/reference-suite/` (ported from `core/tests`); dogfood `gokata lint` job in `ci.yml`; README | **CI green including dogfood → phase 1 done** |
 
 #### Phase 2 — `v0.2.x`: scan & visualization
 
