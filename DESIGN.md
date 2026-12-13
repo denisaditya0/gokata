@@ -764,12 +764,18 @@ runner.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push + PR → `main` | `go build ./...` · `go vet ./...` · `go test ./...` · **`gokata lint ./examples/reference-suite`** (dogfood — the shipped example must always pass the shipped linter) |
-| `release.yml` | tag `v*` *(Stage B adds `*/v*`)* | re-test → compute next patch → `gh release create --generate-notes` |
+| `ci.yml` | push + PR → `main` | `go build ./...` · `go vet ./...` · `go test ./...` (dry-run) · **`gokata lint ./examples/reference-suite`** (dogfood — from 0.1.5) |
+| `version.yml` | push → `main` | derive next patch tag from existing tags (`v0.N.(x+1)`) → push tag → invoke release |
+| `release.yml` | tag `v*` *(Stage B adds `*/v\*`)* **or** called by `version.yml` | re-test → cross-build `gokata` binaries → `gh release create --generate-notes` (+assets; `--prerelease` on `v0.*`) |
 
-- **The patch number is CI's job**: it derives `v0.N.(x+1)` from existing tags
-  (`git tag -l 'v0.N.*' --sort=-v:refname`), so humans only ever decide
-  *phase* (minor) boundaries. Tag-on-merge (§2.3 rule 3) becomes mechanical.
+- **The patch number is CI's job**: `version.yml` derives `v0.N.(x+1)` from
+  existing tags (`git tag -l 'v0.N.*' --sort=-v:refname`), so humans only ever
+  decide *phase* (minor) boundaries — push `v0.1.0` to mark "phase 1 starts"
+  and merges continue as `v0.1.1`, `v0.1.2`, …
+- **`version.yml` invokes `release.yml` via `workflow_call`** rather than
+  relying on the tag push: GitHub's recursion guard means tags pushed with
+  `GITHUB_TOKEN` never trigger `on: push` workflows. (Human-pushed tags still
+  trigger it directly.)
 - **Release notes are never written by hand** — `--generate-notes` derives
   them from commits since the previous tag.
 - **Evolution:** phase 3 extends `release.yml` with cross-platform binary

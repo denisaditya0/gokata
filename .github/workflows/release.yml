@@ -3,6 +3,8 @@ name: release
 on:
   push:
     tags: ['v*', '*\/v*']   # root tags + subdir tags (Stage B multi-module, §2.6)
+  workflow_call:            # invoked by version.yml (GITHUB_TOKEN tag pushes
+                            # don't trigger on:push — GitHub recursion guard)
 
 permissions:
   contents: write
