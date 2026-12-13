@@ -3,8 +3,8 @@ name: release
 on:
   push:
     tags: ['v*', '*\/v*']   # root tags + subdir tags (Stage B multi-module, §2.6)
-  workflow_call:            # invoked by version.yml (GITHUB_TOKEN tag pushes
-                            # don't trigger on:push — GitHub recursion guard)
+  workflow_call:            # called by ci.yml (GITHUB_TOKEN tag pushes don't
+                            # trigger on:push — GitHub recursion guard)
     inputs:
       tag:
         description: Tag to release — required when called, because the
@@ -34,25 +34,12 @@ jobs:
           go build ./...
           go vet ./...
           go test ./...
-      - name: Build gokata binaries
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          VERSION="${RELEASE_TAG#v}"
-          LDFLAGS="-X main.version=${VERSION}"
-          mkdir -p dist
-          for target in linux/amd64 windows/amd64 darwin/arm64; do
-            GOOS="${target%/*}"
-            GOARCH="${target##*/}"
-            EXT=""
-            if [ "$GOOS" = "windows" ]; then EXT=".exe"; fi
-            OUT="gokata_${VERSION}_${GOOS}_${GOARCH}${EXT}"
-            GOOS=$GOOS GOARCH=$GOARCH go build -ldflags "$LDFLAGS" -o "dist/$OUT" ./cmd/gokata
-          done
+      # Source-only release: consumers build with
+      #   go install github.com/denisaditya0/gokata/cmd/gokata@<tag>
       - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           FLAGS="--generate-notes --verify-tag"
           case "$RELEASE_TAG" in v0.*) FLAGS="$FLAGS --prerelease";; esac
-          gh release create "$RELEASE_TAG" dist/* $FLAGS
+          gh release create "$RELEASE_TAG" $FLAGS

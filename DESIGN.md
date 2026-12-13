@@ -773,7 +773,7 @@ runner.
 | Workflow | Trigger | Jobs |
 |---|---|---|
 | `ci.yml` | push + PR → `main` | `test`: build · vet · dry-run tests · **`gokata lint ./examples/reference-suite`** (dogfood, from 0.1.5). `version` (push to `main` only, needs `test`): derive next patch tag → push tag. `release` (needs `version`): calls `release.yml` |
-| `release.yml` | tag `v*` *(Stage B adds `*/v\*`)* **or** called by `ci.yml` | re-test → cross-build `gokata` binaries → `gh release create --generate-notes` (+assets; `--prerelease` on `v0.*`) |
+| `release.yml` | tag `v*` *(Stage B adds `*/v\*`)* **or** called by `ci.yml` | re-test → `gh release create --generate-notes` (source-only; `--prerelease` on `v0.*`). Binaries come from `go install …/cmd/gokata@<tag>`, not from release assets |
 
 A merge produces **one `ci` run**: `test` → `version` → `release` (the called
 workflow nests as a job in the same run). A PR produces one `ci` run with
@@ -788,16 +788,18 @@ workflow nests as a job in the same run). A PR produces one `ci` run with
   never trigger `on: push` workflows. (Human-pushed tags still trigger it
   directly.) The `version` job skips when HEAD is already tagged, so a manual
   phase tag never double-releases.
-- **Patch releases:** every merge produces tag `X.P.Q` and a GitHub release
-  with binaries. Phase starts are **manual `X.P.0` tags** — the auto-tagger
+- **Patch releases:** every merge produces tag `X.P.Q` and a source-only GitHub
+  release. Phase starts are **manual `X.P.0` tags** — the auto-tagger
   never invents a minor, it only increments the patch it finds. (`v0.1.0` was
   skipped when phase 1 was tagged `v0.1.1` directly.) Revisit granularity at
   phase 3, when suite repos start pinning versions.
 - **Release notes are never written by hand** — `--generate-notes` derives
   them from commits since the previous tag.
-- **Evolution:** phase 3 extends `release.yml` with cross-platform binary
-  builds (`gokata` for linux/windows/mac) + a container image for the runner;
-  Stage B swaps the single job for a tag-derived module matrix (§2.6).
+- **Binaries are built by the consumer**, the Go way:
+  `go install github.com/denisaditya0/gokata/cmd/gokata@vX.Y.Z`. No
+  cross-compiled assets are attached to releases (that is an app convention,
+  not a library one). Phase 3 still adds a **container image for the runner**,
+  since `serve` is deployed, not installed.
 - The linter-in-CI job doubles as the **acceptance gate for the whole
   product**: if `gokata lint` can't pass on `examples/reference-suite`, no
   release ships.
@@ -844,7 +846,7 @@ workflow nests as a job in the same run). A PR produces one `ci` run with
 | **0.3.3** | secrets injection (`${VAR}` from env / mounted secret files) |
 | **0.3.4** | REST: `/suite`, `/lint`, `/runs`, SSE from Store, idempotency (Queue port default) |
 | **0.3.5** | report pipeline: `RunResult` normalize + `json`/`junit` renderers + client templates (D12) |
-| **0.3.6** | `release.yml` cross-platform binaries + runner image; optional `basic` auth plugin (D5) |
+| **0.3.6** | runner container image; optional `basic` auth plugin (D5) |
 
 *Gate: a run triggered from CI/REST executes end-to-end, streams to the live
 console, and persists artifacts.*
