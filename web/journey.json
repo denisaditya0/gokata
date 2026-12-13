@@ -1,299 +1,53 @@
 {
-  "scenarios": [
+  "edges": [
     {
-      "name": "Login with valid credentials",
-      "service": "auth",
-      "services": [
-        "auth"
-      ],
-      "journey": false,
-      "env": [
-        "sit",
-        "staging"
-      ],
-      "project": [
-        "PROJ-123"
-      ],
-      "steps": [
-        {
-          "endpoint": "login",
-          "service": "auth",
-          "condition": "success",
-          "asserts": [
-            {
-              "kind": "status",
-              "expected": 200,
-              "desc": "status is 200"
-            },
-            {
-              "kind": "not-empty",
-              "path": "accessToken",
-              "expected": "not empty",
-              "desc": "accessToken is not empty"
-            }
-          ],
-          "produces": [
-            "token"
-          ]
-        }
-      ]
+      "crossService": false,
+      "from": "start_Login_with_valid_credentials",
+      "scenario": "Login with valid credentials",
+      "to": "n_auth_login_success"
     },
     {
-      "name": "Login with invalid credentials",
-      "service": "auth",
-      "services": [
-        "auth"
-      ],
-      "journey": false,
-      "env": [
-        "sit",
-        "staging"
-      ],
-      "project": [
-        "PROJ-123"
-      ],
-      "steps": [
-        {
-          "endpoint": "login",
-          "service": "auth",
-          "condition": "invalid-credentials",
-          "asserts": [
-            {
-              "kind": "status",
-              "expected": 400,
-              "desc": "status is 400"
-            }
-          ]
-        }
-      ]
+      "crossService": false,
+      "from": "start_Login_with_invalid_credentials",
+      "scenario": "Login with invalid credentials",
+      "to": "n_auth_login_invalid_credentials"
     },
     {
-      "name": "Get product by ID",
-      "service": "products",
-      "services": [
-        "products"
-      ],
-      "journey": false,
-      "env": [
-        "sit",
-        "staging"
-      ],
-      "project": [
-        "PROJ-123"
-      ],
-      "steps": [
-        {
-          "endpoint": "get-product",
-          "service": "products",
-          "condition": "success",
-          "asserts": [
-            {
-              "kind": "status",
-              "expected": 200,
-              "desc": "status is 200"
-            },
-            {
-              "kind": "not-empty",
-              "path": "title",
-              "expected": "not empty",
-              "desc": "title is not empty"
-            }
-          ],
-          "requires": [
-            "token"
-          ],
-          "produces": [
-            "product_title"
-          ]
-        }
-      ]
+      "crossService": false,
+      "from": "start_Get_product_by_ID",
+      "scenario": "Get product by ID",
+      "to": "n_products_get_product_success"
     },
     {
-      "name": "Get product not found",
-      "service": "products",
-      "services": [
-        "products"
-      ],
-      "journey": false,
-      "env": [
-        "sit",
-        "staging"
-      ],
-      "project": [],
-      "steps": [
-        {
-          "endpoint": "get-product",
-          "service": "products",
-          "condition": "not-found",
-          "asserts": [
-            {
-              "kind": "status",
-              "expected": 404,
-              "desc": "status is 404"
-            }
-          ],
-          "requires": [
-            "token"
-          ]
-        }
-      ]
+      "crossService": false,
+      "from": "start_Get_product_not_found",
+      "scenario": "Get product not found",
+      "to": "n_products_get_product_not_found"
     },
     {
-      "name": "Search products",
-      "service": "products",
-      "services": [
-        "products"
-      ],
-      "journey": false,
-      "env": [
-        "sit",
-        "staging",
-        "sanity"
-      ],
-      "project": [
-        "PROJ-456"
-      ],
-      "steps": [
-        {
-          "endpoint": "search-products",
-          "service": "products",
-          "condition": "success",
-          "asserts": [
-            {
-              "kind": "status",
-              "expected": 200,
-              "desc": "status is 200"
-            },
-            {
-              "kind": "jmespath",
-              "path": "products",
-              "desc": "products exists"
-            },
-            {
-              "kind": "gt",
-              "path": "total",
-              "expected": 0,
-              "desc": "total \u003e 0"
-            }
-          ],
-          "produces": [
-            "search_total"
-          ]
-        }
-      ]
+      "crossService": false,
+      "from": "start_Search_products",
+      "scenario": "Search products",
+      "to": "n_products_search_products_success"
     },
     {
-      "name": "Search products no results",
-      "service": "products",
-      "services": [
-        "products"
-      ],
-      "journey": false,
-      "env": [
-        "sit"
-      ],
-      "project": [
-        "PROJ-456"
-      ],
-      "steps": [
-        {
-          "endpoint": "search-products",
-          "service": "products",
-          "condition": "no-results",
-          "asserts": [
-            {
-              "kind": "status",
-              "expected": 200,
-              "desc": "status is 200"
-            },
-            {
-              "kind": "jmespath",
-              "path": "total",
-              "expected": 0,
-              "desc": "total is 0"
-            }
-          ]
-        }
-      ]
+      "crossService": false,
+      "from": "start_Search_products_no_results",
+      "scenario": "Search products no results",
+      "to": "n_products_search_products_no_results"
     },
     {
-      "name": "E2E: Login then get product",
-      "service": "products",
-      "services": [
-        "auth",
-        "products"
-      ],
-      "journey": true,
-      "env": [
-        "sit",
-        "staging"
-      ],
-      "project": [
-        "PROJ-123"
-      ],
-      "steps": [
-        {
-          "endpoint": "login",
-          "service": "auth",
-          "condition": "success",
-          "asserts": [
-            {
-              "kind": "status",
-              "expected": 200,
-              "desc": "status is 200"
-            },
-            {
-              "kind": "not-empty",
-              "path": "accessToken",
-              "expected": "not empty",
-              "desc": "accessToken is not empty"
-            }
-          ],
-          "produces": [
-            "token"
-          ]
-        },
-        {
-          "endpoint": "get-product",
-          "service": "products",
-          "condition": "success",
-          "asserts": [
-            {
-              "kind": "status",
-              "expected": 200,
-              "desc": "status is 200"
-            },
-            {
-              "kind": "not-empty",
-              "path": "title",
-              "expected": "not empty",
-              "desc": "title is not empty"
-            }
-          ],
-          "requires": [
-            "token"
-          ],
-          "produces": [
-            "product_title"
-          ]
-        }
-      ],
-      "deps": [
-        {
-          "from": "hit login from auth with condition success",
-          "to": "hit get-product from products with condition success",
-          "key": "token"
-        }
-      ]
+      "crossService": false,
+      "from": "start_E2E__Login_then_get_product",
+      "scenario": "E2E: Login then get product",
+      "to": "n_auth_login_success"
+    },
+    {
+      "crossService": true,
+      "from": "n_auth_login_success",
+      "scenario": "E2E: Login then get product",
+      "to": "n_products_get_product_success"
     }
-  ],
-  "services": [
-    "auth",
-    "products"
-  ],
-  "projects": [
-    "PROJ-123",
-    "PROJ-456"
   ],
   "envs": [
     "sanity",
@@ -302,96 +56,394 @@
   ],
   "nodes": [
     {
+      "condition": "success",
+      "endpoint": "login",
       "id": "n_auth_login_success",
       "label": "login/success",
-      "service": "auth",
-      "endpoint": "login",
-      "condition": "success"
+      "service": "auth"
     },
     {
+      "condition": "invalid-credentials",
+      "endpoint": "login",
       "id": "n_auth_login_invalid_credentials",
       "label": "login/invalid-credentials",
-      "service": "auth",
-      "endpoint": "login",
-      "condition": "invalid-credentials"
+      "service": "auth"
     },
     {
+      "condition": "success",
+      "endpoint": "get-product",
       "id": "n_products_get_product_success",
       "label": "get-product/success",
-      "service": "products",
-      "endpoint": "get-product",
-      "condition": "success"
+      "service": "products"
     },
     {
+      "condition": "not-found",
+      "endpoint": "get-product",
       "id": "n_products_get_product_not_found",
       "label": "get-product/not-found",
-      "service": "products",
-      "endpoint": "get-product",
-      "condition": "not-found"
+      "service": "products"
     },
     {
+      "condition": "success",
+      "endpoint": "search-products",
       "id": "n_products_search_products_success",
       "label": "search-products/success",
-      "service": "products",
-      "endpoint": "search-products",
-      "condition": "success"
+      "service": "products"
     },
     {
+      "condition": "no-results",
+      "endpoint": "search-products",
       "id": "n_products_search_products_no_results",
       "label": "search-products/no-results",
-      "service": "products",
-      "endpoint": "search-products",
-      "condition": "no-results"
+      "service": "products"
     }
   ],
-  "edges": [
+  "projects": [
+    "PROJ-123",
+    "PROJ-456"
+  ],
+  "scenarios": [
     {
-      "from": "start_Login_with_valid_credentials",
-      "to": "n_auth_login_success",
-      "scenario": "Login with valid credentials",
-      "crossService": false
+      "env": [
+        "sit",
+        "staging"
+      ],
+      "id": "start_Login_with_valid_credentials",
+      "journey": false,
+      "labels": [
+        "auth",
+        "sit",
+        "staging",
+        "PROJ-123"
+      ],
+      "name": "Login with valid credentials",
+      "project": [
+        "PROJ-123"
+      ],
+      "service": "auth",
+      "services": [
+        "auth"
+      ],
+      "steps": [
+        {
+          "asserts": [
+            {
+              "desc": "status is 200",
+              "expected": 200,
+              "kind": "status"
+            },
+            {
+              "desc": "accessToken is not empty",
+              "kind": "not-empty",
+              "path": "accessToken"
+            }
+          ],
+          "condition": "success",
+          "endpoint": "login",
+          "node": "n_auth_login_success",
+          "produces": [
+            "token"
+          ],
+          "service": "auth"
+        }
+      ]
     },
     {
-      "from": "start_Login_with_invalid_credentials",
-      "to": "n_auth_login_invalid_credentials",
-      "scenario": "Login with invalid credentials",
-      "crossService": false
+      "env": [
+        "sit",
+        "staging"
+      ],
+      "id": "start_Login_with_invalid_credentials",
+      "journey": false,
+      "labels": [
+        "auth",
+        "sit",
+        "staging",
+        "PROJ-123"
+      ],
+      "name": "Login with invalid credentials",
+      "project": [
+        "PROJ-123"
+      ],
+      "service": "auth",
+      "services": [
+        "auth"
+      ],
+      "steps": [
+        {
+          "asserts": [
+            {
+              "desc": "status is 400",
+              "expected": 400,
+              "kind": "status"
+            }
+          ],
+          "condition": "invalid-credentials",
+          "endpoint": "login",
+          "node": "n_auth_login_invalid_credentials",
+          "service": "auth"
+        }
+      ]
     },
     {
-      "from": "start_Get_product_by_ID",
-      "to": "n_products_get_product_success",
-      "scenario": "Get product by ID",
-      "crossService": false
+      "env": [
+        "sit",
+        "staging"
+      ],
+      "id": "start_Get_product_by_ID",
+      "journey": false,
+      "labels": [
+        "products",
+        "sit",
+        "staging",
+        "PROJ-123"
+      ],
+      "name": "Get product by ID",
+      "project": [
+        "PROJ-123"
+      ],
+      "service": "products",
+      "services": [
+        "products"
+      ],
+      "steps": [
+        {
+          "asserts": [
+            {
+              "desc": "status is 200",
+              "expected": 200,
+              "kind": "status"
+            },
+            {
+              "desc": "title is not empty",
+              "kind": "not-empty",
+              "path": "title"
+            }
+          ],
+          "condition": "success",
+          "endpoint": "get-product",
+          "node": "n_products_get_product_success",
+          "produces": [
+            "product_title"
+          ],
+          "requires": [
+            "token"
+          ],
+          "service": "products"
+        }
+      ]
     },
     {
-      "from": "start_Get_product_not_found",
-      "to": "n_products_get_product_not_found",
-      "scenario": "Get product not found",
-      "crossService": false
+      "env": [
+        "sit",
+        "staging"
+      ],
+      "id": "start_Get_product_not_found",
+      "journey": false,
+      "labels": [
+        "products",
+        "sit",
+        "staging"
+      ],
+      "name": "Get product not found",
+      "project": [],
+      "service": "products",
+      "services": [
+        "products"
+      ],
+      "steps": [
+        {
+          "asserts": [
+            {
+              "desc": "status is 404",
+              "expected": 404,
+              "kind": "status"
+            }
+          ],
+          "condition": "not-found",
+          "endpoint": "get-product",
+          "node": "n_products_get_product_not_found",
+          "requires": [
+            "token"
+          ],
+          "service": "products"
+        }
+      ]
     },
     {
-      "from": "start_Search_products",
-      "to": "n_products_search_products_success",
-      "scenario": "Search products",
-      "crossService": false
+      "env": [
+        "sit",
+        "staging",
+        "sanity"
+      ],
+      "id": "start_Search_products",
+      "journey": false,
+      "labels": [
+        "products",
+        "sit",
+        "staging",
+        "sanity",
+        "PROJ-456"
+      ],
+      "name": "Search products",
+      "project": [
+        "PROJ-456"
+      ],
+      "service": "products",
+      "services": [
+        "products"
+      ],
+      "steps": [
+        {
+          "asserts": [
+            {
+              "desc": "status is 200",
+              "expected": 200,
+              "kind": "status"
+            },
+            {
+              "desc": "products exists",
+              "kind": "jmespath",
+              "path": "products"
+            },
+            {
+              "desc": "total \u003e 0",
+              "expected": 0,
+              "kind": "gt",
+              "path": "total"
+            }
+          ],
+          "condition": "success",
+          "endpoint": "search-products",
+          "node": "n_products_search_products_success",
+          "produces": [
+            "search_total"
+          ],
+          "service": "products"
+        }
+      ]
     },
     {
-      "from": "start_Search_products_no_results",
-      "to": "n_products_search_products_no_results",
-      "scenario": "Search products no results",
-      "crossService": false
+      "env": [
+        "sit"
+      ],
+      "id": "start_Search_products_no_results",
+      "journey": false,
+      "labels": [
+        "products",
+        "sit",
+        "PROJ-456"
+      ],
+      "name": "Search products no results",
+      "project": [
+        "PROJ-456"
+      ],
+      "service": "products",
+      "services": [
+        "products"
+      ],
+      "steps": [
+        {
+          "asserts": [
+            {
+              "desc": "status is 200",
+              "expected": 200,
+              "kind": "status"
+            },
+            {
+              "desc": "total is 0",
+              "expected": 0,
+              "kind": "jmespath",
+              "path": "total"
+            }
+          ],
+          "condition": "no-results",
+          "endpoint": "search-products",
+          "node": "n_products_search_products_no_results",
+          "service": "products"
+        }
+      ]
     },
     {
-      "from": "start_E2E__Login_then_get_product",
-      "to": "n_auth_login_success",
-      "scenario": "E2E: Login then get product",
-      "crossService": false
-    },
-    {
-      "from": "n_auth_login_success",
-      "to": "n_products_get_product_success",
-      "scenario": "E2E: Login then get product",
-      "crossService": true
+      "deps": [
+        {
+          "from": "login",
+          "key": "token",
+          "to": "get-product"
+        }
+      ],
+      "env": [
+        "sit",
+        "staging"
+      ],
+      "id": "start_E2E__Login_then_get_product",
+      "journey": true,
+      "labels": [
+        "products",
+        "sit",
+        "staging",
+        "PROJ-123"
+      ],
+      "name": "E2E: Login then get product",
+      "project": [
+        "PROJ-123"
+      ],
+      "service": "products",
+      "services": [
+        "auth",
+        "products"
+      ],
+      "steps": [
+        {
+          "asserts": [
+            {
+              "desc": "status is 200",
+              "expected": 200,
+              "kind": "status"
+            },
+            {
+              "desc": "accessToken is not empty",
+              "kind": "not-empty",
+              "path": "accessToken"
+            }
+          ],
+          "condition": "success",
+          "endpoint": "login",
+          "node": "n_auth_login_success",
+          "produces": [
+            "token"
+          ],
+          "service": "auth"
+        },
+        {
+          "asserts": [
+            {
+              "desc": "status is 200",
+              "expected": 200,
+              "kind": "status"
+            },
+            {
+              "desc": "title is not empty",
+              "kind": "not-empty",
+              "path": "title"
+            }
+          ],
+          "condition": "success",
+          "endpoint": "get-product",
+          "node": "n_products_get_product_success",
+          "produces": [
+            "product_title"
+          ],
+          "requires": [
+            "token"
+          ],
+          "service": "products"
+        }
+      ]
     }
+  ],
+  "services": [
+    "auth",
+    "products"
   ]
 }

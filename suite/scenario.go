@@ -144,7 +144,7 @@ func RunScenarios(service string, scenarios []Scenario) {
 			// A failure aborts the spec body, so the end event and logs are
 			// emitted from the failure hook, before teardown clears them.
 			DeferOnFailure(func() {
-				emitScenarioEnd(sc.Name, "failed")
+				emitScenarioEnd(sc.Name, "failed", CurrentSpecReport().Failure.Message)
 				reportHTTPLogs()
 			})
 

@@ -89,6 +89,7 @@ gokata suite --events events.jsonl --steps tests/steps > suite.json
 | `suite/` | scenario model, YAML parser, JSON schema, versioned emit |
 | `astx/` | static keyword extraction (`go/ast`) |
 | `lint/` | K/E/W rules over the model + keywords |
+| `graph/`, `graph/render/` | pure projections (journey) and their formats (mermaid, JSON) |
 | `config/` | `gokata.yml`: label namespaces, runtime settings |
 | `dsl/`, `state/`, `checks/`, `httpx/`, `events/`, `registry/` | runtime: keyword execution, context, assertions, HTTP, events |
 | `scenarios/` | authoring YAML (this repo's reference suite) |

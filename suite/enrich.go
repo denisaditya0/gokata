@@ -2,7 +2,6 @@ package suite
 
 import (
 	"encoding/json"
-	"fmt"
 	"sort"
 
 	"github.com/denisaditya0/gokata/events"
@@ -60,7 +59,7 @@ func Enrich(m Model, records []events.Record) Model {
 			if json.Unmarshal(r.Data, &d) != nil || d.Service == "" || d.Endpoint == "" {
 				continue
 			}
-			a := Assert{Kind: d.Kind, Path: d.Path, Expected: d.Expected}
+			a := Assert{Kind: d.Kind, Path: d.Path, Expected: d.Expected, Desc: d.Desc}
 			kw := set.get(d.Service, d.Endpoint)
 			kw.addAssert(a)
 			kw.branch(d.Condition).addAssert(a)
@@ -98,6 +97,7 @@ type eventAssert struct {
 	Kind      string `json:"kind"`
 	Path      string `json:"path"`
 	Expected  any    `json:"expected"`
+	Desc      string `json:"desc"`
 }
 
 // --- keyword accumulation ---
@@ -163,11 +163,8 @@ func (k *Keyword) addProduces(key string) {
 }
 
 func (k *Keyword) addAssert(a Assert) {
-	if a.Kind == "" {
-		return
-	}
-	if !hasAssert(k.Asserts, a) {
-		k.Asserts = append(k.Asserts, a)
+	if a.Kind != "" {
+		k.Asserts = mergeAssert(k.Asserts, a)
 	}
 }
 
@@ -235,11 +232,8 @@ func (b *Branch) addProduces(key string) {
 }
 
 func (b *Branch) addAssert(a Assert) {
-	if a.Kind == "" {
-		return
-	}
-	if !hasAssert(b.Asserts, a) {
-		b.Asserts = append(b.Asserts, a)
+	if a.Kind != "" {
+		b.Asserts = mergeAssert(b.Asserts, a)
 	}
 }
 
@@ -270,13 +264,31 @@ func stepKeyID(service, endpoint, condition string) string {
 	return service + "\x00" + endpoint + "\x00" + condition
 }
 
-func hasAssert(list []Assert, a Assert) bool {
-	for _, x := range list {
-		if x.Kind == a.Kind && x.Path == a.Path && fmt.Sprint(x.Expected) == fmt.Sprint(a.Expected) {
-			return true
+// mergeAssert adds a unless an equivalent one exists; an existing assert
+// without a desc inherits the captured one, since astx cannot see the intent
+// string.
+func mergeAssert(list []Assert, a Assert) []Assert {
+	for i := range list {
+		x := list[i]
+		if x.Kind == a.Kind && x.Path == a.Path && sameValue(x.Expected, a.Expected) {
+			if x.Desc == "" && a.Desc != "" {
+				list[i].Desc = a.Desc
+			}
+			return list
 		}
 	}
-	return false
+	return append(list, a)
+}
+
+// sameValue compares expected values by their JSON form: map key order is
+// fixed, unlike fmt.Sprint.
+func sameValue(a, b any) bool {
+	ab, errA := json.Marshal(a)
+	bb, errB := json.Marshal(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	return string(ab) == string(bb)
 }
 
 func appendUniqueString(list []string, v string) []string {
@@ -293,7 +305,21 @@ func cloneScenarios(in []Scenario) []Scenario {
 	for i, sc := range in {
 		out[i] = sc
 		out[i].Steps = append([]Step(nil), sc.Steps...)
+		out[i].Labels = cloneLabels(sc.Labels)
 		out[i].Deps = nil
+	}
+	return out
+}
+
+// cloneLabels copies the map and every value slice, so a caller may mutate the
+// result without touching the input model.
+func cloneLabels(in map[string][]string) map[string][]string {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string][]string, len(in))
+	for k, v := range in {
+		out[k] = append([]string(nil), v...)
 	}
 	return out
 }

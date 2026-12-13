@@ -8,15 +8,14 @@ flows, filters (service / project / env), and per-scenario step detail.
 1. **Scan the suite** (no execution; HTTP is stubbed, validators record):
 
    ```bat
-   cd core
    set GOKATA_MODE=scan
    set GOKATA_EMIT=graph,events
    set GOKATA_EVENTS_FILE=events.jsonl
    go test ./tests/scenarios -run TestFeatures
    ```
 
-   This writes `core/tests/scenarios/journey.json` — the graph **plus the
-   validations each step performs and the context data flow** — and
+   This writes `tests/scenarios/journey.json` - the graph **plus the
+   validations each step performs and the context data flow** - and
    `journey.mmd`.
 
    > `GRAPH_MODE=true` + `DRY_RUN=true` + `EVENTS_FILE` still work as aliases.
@@ -28,7 +27,7 @@ flows, filters (service / project / env), and per-scenario step detail.
 
    ```bat
    cd web
-   copy ..\core\tests\scenarios\journey.json .\journey.json
+   copy ..\tests\scenarios\journey.json .\journey.json
    start index.html
    ```
 
@@ -76,8 +75,8 @@ flows, filters (service / project / env), and per-scenario step detail.
 
 ## Data model
 
-The dashboard reads `journey.json`, produced by
-`core/tests/scenarios/graph_test.go`:
+The dashboard reads `journey.json`, produced by the graph projection
+(`graph.BuildJourney`) during a scan via `tests/scenarios/graph_test.go`:
 
 | Field | Meaning |
 |---|---|
@@ -87,7 +86,7 @@ The dashboard reads `journey.json`, produced by
 | `scenarios[].project` | Jira ticket key |
 | `scenarios[].env` | sit / staging / sanity |
 | `scenarios[].steps` | the actual `{endpoint, service, condition}` steps |
-| `scenarios[].steps[].asserts` | validations the step performs (kind/path/expected) |
+| `scenarios[].steps[].asserts` | validations the step performs (kind/path/expected/desc); branch-specific |
 | `scenarios[].steps[].requires` | context keys the step reads (captured from `TestContext.Get`) |
 | `scenarios[].steps[].produces` | context keys the step writes (captured from `TestContext.Set`) |
 | `scenarios[].deps` | cross-step data edges `{from, to, key}` |

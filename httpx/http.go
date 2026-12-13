@@ -345,7 +345,7 @@ func ValidateJMESPathExists(data interface{}, query string) {
 func ValidateJMESPathNotEmpty(data interface{}, query string) {
 	result, _ := jmespath.Search(query, data)
 	checks.Assert(
-		checks.Assertion("not-empty", query, "not empty", result,
+		checks.Assertion("not-empty", query, nil, result,
 			fmt.Sprintf("%s is not empty", query)),
 		func() {
 			res, err := jmespath.Search(query, data)

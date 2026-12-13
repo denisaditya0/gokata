@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -99,10 +100,13 @@ func Redact(v interface{}) interface{} {
 }
 
 var (
-	eventsFile *os.File
-	eventsMu   sync.Mutex
-	eventsOn   = Path() != ""
+	eventsFile  *os.File
+	eventsMu    sync.Mutex
+	eventsOn    atomic.Bool
+	writeFailed bool
 )
+
+func init() { eventsOn.Store(Path() != "") }
 
 // Path returns the NDJSON destination: GOKATA_EVENTS_FILE, then legacy EVENTS_FILE.
 func Path() string {
@@ -113,14 +117,14 @@ func Path() string {
 }
 
 func InitEvents() {
-	if !eventsOn {
+	if !eventsOn.Load() {
 		return
 	}
 	// One stream per run: stale lines from a previous run would pollute capture.
 	var err error
 	eventsFile, err = os.OpenFile(Path(), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
-		eventsOn = false
+		eventsOn.Store(false)
 	}
 }
 
@@ -131,7 +135,7 @@ func CloseEvents() {
 }
 
 func EmitEvent(eventType string, data interface{}) {
-	if !eventsOn {
+	if !eventsOn.Load() {
 		return
 	}
 	raw, err := json.Marshal(data)
@@ -153,5 +157,8 @@ func EmitEvent(eventType string, data interface{}) {
 	}
 	eventsMu.Lock()
 	defer eventsMu.Unlock()
-	eventsFile.Write(append(line, '\n'))
+	if _, err := eventsFile.Write(append(line, '\n')); err != nil && !writeFailed {
+		writeFailed = true
+		fmt.Fprintf(os.Stderr, "events: cannot write %s: %v\n", Path(), err)
+	}
 }

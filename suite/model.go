@@ -11,6 +11,7 @@ type Assert struct {
 	Kind     string `json:"kind"`
 	Path     string `json:"path,omitempty"`
 	Expected any    `json:"expected,omitempty"`
+	Desc     string `json:"desc,omitempty"` // intent, e.g. "status is 200"
 }
 
 // Branch is one condition-specific slice of a keyword (DESIGN §4.2).

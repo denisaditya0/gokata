@@ -763,7 +763,11 @@ migrates). The four verbs map 1:1 onto the four modes — **no hidden fifth verb
 
 ## 9. Visualization roadmap (the "lots of visualization later")
 
-All views are renderers over the suite model + events — no new data sources:
+All views are renderers over the suite model + events — no new data sources.
+`graph/` owns the projections (`Journey`, then `Mindmap`, dataflow, coverage);
+`graph/render/` owns the formats (mermaid, markmap, OPML, dot, JSON). A
+projection takes `suite.Model` and returns types with stable ids; a renderer
+walks only those types, so adding a format never touches capture or the model.
 
 1. **Journey graph** (exists): `nodes`/`edges`, cross-service hops dashed red.
 2. **Mind map** (new): tree `service → endpoint → condition → {asserts, requires, produces}`.
@@ -775,6 +779,10 @@ All views are renderers over the suite model + events — no new data sources:
    label, flake detection (same scenario failing across N runs).
 6. **Coverage** (new): which registry keywords/conditions are never referenced
    by any scenario — `K002`/`K003`, rendered as a matrix.
+
+Scenario step assertions come from the keyword branch matching the step's
+condition (falling back to the keyword rollup), so a graph never shows the
+`invalid-credentials` checks on a success step.
 
 ### 9.1 Report pipeline — designed from the start (D12)
 

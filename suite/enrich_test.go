@@ -121,6 +121,35 @@ func TestEnrichKeepsStaticKeywordDetail(t *testing.T) {
 	}
 }
 
+func TestEnrichFillsDescFromCaptureWithoutDuplicating(t *testing.T) {
+	model := Model{
+		SuiteVersion: ModelVersion,
+		Scenarios: []Scenario{{
+			Name:  "Login",
+			Steps: []Step{{Endpoint: "login", Service: "auth", Condition: "success"}},
+		}},
+		Keywords: []Keyword{{
+			Service:  "auth",
+			Endpoint: "login",
+			Asserts:  []Assert{{Kind: "status", Expected: float64(200)}},
+		}},
+	}
+	records := []events.Record{
+		event(t, events.EventAssertion, map[string]any{
+			"service": "auth", "endpoint": "login", "condition": "success",
+			"kind": "status", "expected": float64(200), "desc": "status is 200",
+		}),
+	}
+
+	login := findKeyword(t, Enrich(model, records), "auth", "login")
+	if len(login.Asserts) != 1 {
+		t.Fatalf("asserts = %+v, want one deduped assert", login.Asserts)
+	}
+	if login.Asserts[0].Desc != "status is 200" {
+		t.Errorf("desc = %q, want the captured intent", login.Asserts[0].Desc)
+	}
+}
+
 func TestRedactedJSONMasksNestedSecrets(t *testing.T) {
 	model := Model{
 		SuiteVersion: ModelVersion,
