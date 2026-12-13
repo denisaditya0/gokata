@@ -2,7 +2,6 @@ package products
 
 import (
 	"github.com/user/gokata/core/tests/support"
-	. "github.com/onsi/gomega"
 )
 
 func RequestGetProduct(id string, token string) *support.HTTPResponse {
@@ -21,8 +20,8 @@ func (s Steps) ExecuteGetProduct(condition string) {
 		resp := RequestGetProduct(ctx.TDString("product_id"), ctx.GetString("token"))
 		support.ValidateStatusCode(resp, 200)
 
+		support.ValidateJMESPathNotEmpty(resp.Body, "title")
 		title, _ := support.JMESPathQueryString(resp.Body, "title")
-		Expect(title).NotTo(BeEmpty(), "product title should not be empty")
 		ctx.Set("product_title", title)
 
 	case "not-found":

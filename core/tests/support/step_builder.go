@@ -83,14 +83,23 @@ func Ctx() *TestContext { return ctx }
 // Carryover
 func (c *TestContext) Set(key string, value interface{}) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.data[key] = value
+	c.mu.Unlock()
+	// Record the produce-edge (who writes this key) for the scan/graph.
+	if DryRun || ListMode {
+		EmitEvent(EventProduces, map[string]string{"step": currentStep, "key": key})
+	}
 }
 
 func (c *TestContext) Get(key string) interface{} {
 	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return c.data[key]
+	v := c.data[key]
+	c.mu.RUnlock()
+	// Record the require-edge (who reads this key).
+	if DryRun || ListMode {
+		EmitEvent(EventRequires, map[string]string{"step": currentStep, "key": key})
+	}
+	return v
 }
 
 func (c *TestContext) GetString(key string) string {
@@ -195,36 +204,33 @@ func (c *TestContext) Clear() {
 
 // --- Fluent Step Builder ---
 
-type Step struct {
+type StepBuilder struct {
 	endpoint string
 	service  string
 }
 
-func Hit(endpoint string) *Step {
-	return &Step{endpoint: endpoint}
+func Hit(endpoint string) *StepBuilder {
+	return &StepBuilder{endpoint: endpoint}
 }
 
-func (s *Step) FromService(service string) *Step {
+func (s *StepBuilder) FromService(service string) *StepBuilder {
 	s.service = service
 	return s
 }
 
-func (s *Step) WithCondition(condition string) {
+func (s *StepBuilder) WithCondition(condition string) {
 	s.execute(condition)
 }
 
-func (s *Step) Execute(condition string) interface{} {
+func (s *StepBuilder) Execute(condition string) interface{} {
 	return s.execute(condition)
 }
 
-func (s *Step) execute(condition string) interface{} {
-	if DryRun || ListMode {
-		fmt.Printf("  - hit %s from %s with condition %s\n", s.endpoint, s.service, condition)
-		return nil
-	}
-
+func (s *StepBuilder) execute(condition string) interface{} {
 	stepName := fmt.Sprintf("hit %s from %s with condition %s", s.endpoint, s.service, condition)
-	fmt.Printf("  ○ %s\n", stepName)
+	if !DryRun && !ListMode {
+		fmt.Printf("  ○ %s\n", stepName)
+	}
 	SetCurrentStep(stepName)
 	EmitEvent(EventStep, map[string]string{"name": stepName})
 
@@ -239,6 +245,9 @@ func (s *Step) execute(condition string) interface{} {
 		panic(fmt.Sprintf("Method '%s' not found in service '%s'", funcName, s.service))
 	}
 
+	// Steps run in every mode. In dry-run the HTTP layer is stubbed and
+	// validators record instead of asserting, so we still capture the full
+	// validation surface without touching the network.
 	results := method.Call([]reflect.Value{reflect.ValueOf(condition)})
 	if len(results) > 0 {
 		return results[0].Interface()

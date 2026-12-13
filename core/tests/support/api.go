@@ -76,6 +76,13 @@ var currentStep string
 func SetCurrentStep(step string) { currentStep = step }
 
 func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
+	if DryRun || ListMode {
+		// Dry-run: no network. Return an empty stub for the request and proceed
+		// so validators still run and *record* their assertions.
+		fmt.Printf("    ▷ (dry-run) %s %s\n", req.Method, req.URL.String())
+		return &HTTPResponse{StatusCode: 0, Body: map[string]interface{}{}}
+	}
+
 	client := getHTTPClient()
 	maxRetry := GetConfig().Retry
 
@@ -183,26 +190,54 @@ func GetScenarioLogs() []StepLog {
 
 func ResetScenarioLogs() { scenarioLogs = nil }
 
-// --- Validators (Gomega) ---
+// --- Validators (mode-agnostic; reporting is delegated to the Reporter) ---
+//
+// Every validator builds a structured Assertion and defers the real Gomega
+// check into a closure. The active Reporter decides whether to run the check
+// (real run) or just record it (dry run). No `if DryRun` appears here.
 
 func ValidateStatusCode(response *HTTPResponse, expectedStatus int) {
-	Expect(response.StatusCode).To(Equal(expectedStatus),
-		fmt.Sprintf("Expected status %d, got %d", expectedStatus, response.StatusCode))
+	Assert(
+		assertion("status", "", expectedStatus, response.StatusCode,
+			fmt.Sprintf("status is %d", expectedStatus)),
+		func() {
+			Expect(response.StatusCode).To(Equal(expectedStatus),
+				fmt.Sprintf("Expected status %d, got %d", expectedStatus, response.StatusCode))
+		},
+	)
 }
 
 func ValidateResponseBody(response *HTTPResponse, field string) {
-	Expect(response.Body).To(HaveKey(field),
-		fmt.Sprintf("Response missing field: %s", field))
+	Assert(
+		assertion("field", field, nil, response.Body,
+			fmt.Sprintf("has field '%s'", field)),
+		func() {
+			Expect(response.Body).To(HaveKey(field),
+				fmt.Sprintf("Response missing field: %s", field))
+		},
+	)
 }
 
 func ValidateErrorMessage(response *HTTPResponse, expectedMessage string) {
-	Expect(response.Error).NotTo(BeNil(), "Expected error but got none")
-	Expect(response.Error.Error()).To(Equal(expectedMessage))
+	Assert(
+		assertion("error", "", expectedMessage, errString(response.Error),
+			fmt.Sprintf("error is '%s'", expectedMessage)),
+		func() {
+			Expect(response.Error).NotTo(BeNil(), "Expected error but got none")
+			Expect(response.Error.Error()).To(Equal(expectedMessage))
+		},
+	)
 }
 
 func ValidateBodyField(response *HTTPResponse, field string, expectedValue interface{}) {
-	Expect(response.Body).To(HaveKey(field))
-	Expect(response.Body[field]).To(Equal(expectedValue))
+	Assert(
+		assertion("field", field, expectedValue, response.Body[field],
+			fmt.Sprintf("field '%s' is %v", field, expectedValue)),
+		func() {
+			Expect(response.Body).To(HaveKey(field))
+			Expect(response.Body[field]).To(Equal(expectedValue))
+		},
+	)
 }
 
 // --- JMESPath ---
@@ -241,16 +276,79 @@ func JMESPathQueryInt(data interface{}, query string) (int, error) {
 	}
 }
 
-// --- JMESPath Validators (Gomega) ---
+// --- JMESPath Validators (mode-agnostic) ---
 
 func ValidateJMESPathValue(data interface{}, query string, expectedValue interface{}) {
-	result, err := jmespath.Search(query, data)
-	Expect(err).NotTo(HaveOccurred(), "JMESPath query failed")
-	Expect(result).To(Equal(expectedValue), fmt.Sprintf("JMESPath '%s'", query))
+	result, _ := jmespath.Search(query, data)
+	Assert(
+		assertion("jmespath", query, expectedValue, result,
+			fmt.Sprintf("%s is %v", query, expectedValue)),
+		func() {
+			res, err := jmespath.Search(query, data)
+			Expect(err).NotTo(HaveOccurred(), "JMESPath query failed")
+			Expect(res).To(Equal(expectedValue), fmt.Sprintf("JMESPath '%s'", query))
+		},
+	)
 }
 
 func ValidateJMESPathExists(data interface{}, query string) {
-	result, err := jmespath.Search(query, data)
-	Expect(err).NotTo(HaveOccurred())
-	Expect(result).NotTo(BeNil(), fmt.Sprintf("JMESPath '%s' returned nil", query))
+	result, _ := jmespath.Search(query, data)
+	Assert(
+		assertion("jmespath", query, nil, result,
+			fmt.Sprintf("%s exists", query)),
+		func() {
+			res, err := jmespath.Search(query, data)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(res).NotTo(BeNil(), fmt.Sprintf("JMESPath '%s' returned nil", query))
+		},
+	)
+}
+
+// ValidateJMESPathNotEmpty asserts a JMESPath value is present and non-empty.
+func ValidateJMESPathNotEmpty(data interface{}, query string) {
+	result, _ := jmespath.Search(query, data)
+	Assert(
+		assertion("not-empty", query, "not empty", result,
+			fmt.Sprintf("%s is not empty", query)),
+		func() {
+			res, err := jmespath.Search(query, data)
+			Expect(err).NotTo(HaveOccurred(), "JMESPath query failed")
+			Expect(res).NotTo(BeNil(), fmt.Sprintf("JMESPath '%s' returned nil", query))
+			Expect(fmt.Sprintf("%v", res)).NotTo(BeEmpty(), fmt.Sprintf("JMESPath '%s' should not be empty", query))
+		},
+	)
+}
+
+// ValidateJMESPathGreaterThan asserts a numeric JMESPath value exceeds a bound.
+func ValidateJMESPathGreaterThan(data interface{}, query string, bound float64) {
+	result, _ := jmespath.Search(query, data)
+	Assert(
+		assertion("gt", query, bound, result,
+			fmt.Sprintf("%s > %v", query, bound)),
+		func() {
+			res, err := jmespath.Search(query, data)
+			Expect(err).NotTo(HaveOccurred(), "JMESPath query failed")
+			Expect(toFloat(res)).To(BeNumerically(">", bound), fmt.Sprintf("JMESPath '%s' should be > %v", query, bound))
+		},
+	)
+}
+
+func toFloat(v interface{}) float64 {
+	switch n := v.(type) {
+	case float64:
+		return n
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	default:
+		return 0
+	}
+}
+
+func errString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }

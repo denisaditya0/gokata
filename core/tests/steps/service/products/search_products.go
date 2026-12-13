@@ -2,7 +2,6 @@ package products
 
 import (
 	"github.com/user/gokata/core/tests/support"
-	. "github.com/onsi/gomega"
 )
 
 func RequestSearchProducts(query string) *support.HTTPResponse {
@@ -19,8 +18,8 @@ func (s Steps) ExecuteSearchProducts(condition string) {
 		support.ValidateStatusCode(resp, 200)
 
 		support.ValidateJMESPathExists(resp.Body, "products")
+		support.ValidateJMESPathGreaterThan(resp.Body, "total", 0)
 		total, _ := support.JMESPathQueryInt(resp.Body, "total")
-		Expect(total).To(BeNumerically(">", 0), "search should return results")
 		ctx.Set("search_total", total)
 
 	case "no-results":

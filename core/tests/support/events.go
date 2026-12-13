@@ -14,6 +14,9 @@ const (
 	EventScenarioEnd   = "scenario_end"
 	EventStep          = "step"
 	EventHTTP          = "http"
+	EventAssertion     = "assertion"
+	EventProduces      = "produces"
+	EventRequires      = "requires"
 )
 
 type Event struct {

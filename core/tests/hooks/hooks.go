@@ -4,14 +4,15 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/user/gokata/core/tests/support"
 	. "github.com/onsi/ginkgo/v2"
+	"github.com/user/gokata/core/tests/support"
 )
 
 var _ = SynchronizedBeforeSuite(
 	func() []byte {
 		fmt.Println("🚀 Starting Test Suite")
 		support.ValidateServices("auth", "products")
+		support.InitMode()
 		support.InitEvents()
 
 		mode := os.Getenv("DATA_MODE")

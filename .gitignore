@@ -9,6 +9,16 @@
 Thumbs.db
 core/reports/
 events.jsonl
+core/tests/scenarios/events.jsonl
+
+# Generated scan artifacts (regenerate with GRAPH_MODE=true)
+core/tests/scenarios/journey.json
+core/tests/scenarios/journey.mmd
+core/dryrun*.json
+
+# web/journey.json is intentionally tracked as sample data for the dashboard
+!web/journey.json
+
 vendor/
 node_modules/
 go.work

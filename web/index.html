@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gokata — Journey Flow</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --border: #2d3646;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --journey: #d29922;
+    --cross: #f85149;
+    --service: #3fb950;
+    --project: #bc8cff;
+    --env: #39c5cf;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); overflow: hidden;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  header {
+    padding: 12px 20px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: var(--bg); position: relative; z-index: 20;
+  }
+  h1 { font-size: 15px; margin: 0; font-weight: 600; white-space: nowrap; }
+  h1 span { color: var(--accent); }
+  .filters { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .filter-group { display: flex; gap: 4px; align-items: center; }
+  .filter-group > label {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--muted); margin-right: 3px;
+  }
+  .chip {
+    border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    padding: 2px 9px; border-radius: 999px; cursor: pointer; font-size: 11.5px;
+    transition: all .12s; user-select: none;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--text); }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #04101f; font-weight: 600; }
+  .chip.on[data-axis="service"] { background: var(--service); border-color: var(--service); }
+  .chip.on[data-axis="project"] { background: var(--project); border-color: var(--project); }
+  .chip.on[data-axis="env"] { background: var(--env); border-color: var(--env); }
+  .clear { color: var(--cross); border-color: #432; }
+  .count { color: var(--muted); font-size: 12px; margin-left: auto; white-space: nowrap; }
+
+  .stage-wrap { position: absolute; inset: 62px 0 0 0; overflow: auto; }
+  .gokata-stage { padding: 24px; min-width: 100%; min-height: 100%; display: inline-block; }
+  .gokata-svg { display: block; }
+  .gokata-node rect { transition: filter .1s; }
+  .legend {
+    position: absolute; left: 20px; bottom: 16px; z-index: 10;
+    background: rgba(22,27,34,.92); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; font-size: 11.5px;
+    display: flex; flex-direction: column; gap: 6px; backdrop-filter: blur(4px);
+  }
+  .legend .row { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .legend .swatch { width: 22px; height: 3px; border-radius: 2px; }
+  .legend .swatch.dash { height: 0; border-top: 2px dashed var(--cross); }
+
+  /* Drawer */
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100vh; width: min(440px, 92vw);
+    background: var(--panel); border-left: 1px solid var(--border);
+    transform: translateX(102%); transition: transform .18s ease; z-index: 40;
+    display: flex; flex-direction: column; box-shadow: -12px 0 32px rgba(0,0,0,.4);
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .drawer-head h2 { margin: 0; font-size: 14px; }
+  .close { background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; line-height: 1; }
+  .close:hover { color: var(--text); }
+  .drawer-body { padding: 16px 18px; overflow-y: auto; }
+  .section-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; }
+  .section-label:first-child { margin-top: 0; }
+  .kv { display: grid; grid-template-columns: 92px 1fr; gap: 6px 12px; margin: 0; }
+  .kv dt { color: var(--muted); font-size: 12px; }
+  .kv dd { margin: 0; font-size: 13px; }
+  .step-detail {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 8px;
+  }
+  .step-detail .idx { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+  .flow-item { font-size: 12px; padding: 2px 0; }
+  .flow-item .key { color: var(--journey); font-family: ui-monospace, monospace; font-size: 11.5px; }
+  .dep-row { font-size: 12px; padding: 3px 0; color: #adbac7; font-family: ui-monospace, monospace; }
+  .dep-row .key { color: var(--journey); font-weight: 600; }
+  .asserts-label { font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 8px 0 4px; }
+  .assert { font-size: 12px; padding: 2px 0; color: #adbac7; }
+  .assert b { color: var(--env); font-weight: 600; }
+  .assert code { color: var(--env); font-family: ui-monospace, monospace; font-size: 11.5px; }
+  .assert .tick { color: var(--service); margin-right: 4px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; }
+  .hl { color: var(--accent); }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); display: inline-block; margin-right: 4px; }
+  .tag.service { color: var(--service); border-color: rgba(63,185,80,.35); }
+  .tag.project { color: var(--project); border-color: rgba(188,140,255,.35); }
+  .tag.env { color: var(--env); border-color: rgba(57,197,207,.35); }
+  .empty { grid-column: 1/-1; text-align: center; color: var(--muted); padding: 60px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gokata <span>Journey Flow</span></h1>
+  <div class="filters" id="filters"></div>
+  <div class="count" id="count"></div>
+</header>
+
+<div class="stage-wrap"><div id="graph"></div></div>
+
+<div class="legend">
+  <div class="row"><span class="swatch" style="background:#6e7681"></span> same-service edge</div>
+  <div class="row"><span class="swatch dash"></span> cross-service (journey)</div>
+</div>
+
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h2 id="drawer-title">Scenario</h2>
+    <button class="close" id="drawer-close">&times;</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<script src="./graph.js"></script>
+<script>
+async function boot() {
+  let DATA = window.__GOKATA__;
+  if (!DATA) {
+    try {
+      const res = await fetch("./journey.json", { cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      DATA = await res.json();
+    } catch (err) {
+      document.getElementById("graph").innerHTML =
+        '<div class="empty">Could not load journey.json (' + err.message + ').<br/><br/>' +
+        'Export it from core:<br/><code>GRAPH_MODE=true DRY_RUN=true go test ./tests/scenarios -run TestFeatures</code><br/><br/>' +
+        'Then copy <code>core/tests/scenarios/journey.json</code> next to this file, or serve:<br/>' +
+        '<code>cd web &amp;&amp; python -m http.server 8080</code></div>';
+      return;
+    }
+  }
+  init(DATA);
+}
+
+function init(DATA) {
+  // Which scenarios pass the current filters. Edges/nodes not on a passing
+  // scenario path are dimmed so the graph stays readable.
+  const state = { service: new Set(), project: new Set(), env: new Set() };
+
+  const scenarioPasses = (sc) => {
+    const ok = (set, vals) => set.size === 0 || vals.some((v) => set.has(v));
+    return ok(state.service, [sc.service, ...sc.services]) &&
+           ok(state.project, sc.project) &&
+           ok(state.env, sc.env);
+  };
+
+  function render() {
+    const pinned = new Set(
+      DATA.scenarios.filter(scenarioPasses).map((s) => s.name)
+    );
+    document.getElementById("count").textContent =
+      pinned.size + " / " + DATA.scenarios.length + " scenarios";
+
+    // Node ids on any passing scenario path.
+    const active = new Set();
+    DATA.scenarios.forEach((sc) => {
+      if (!pinned.has(sc.name)) return;
+      active.add("start_" + GokataGraph.sanitize(sc.name));
+      sc.steps.forEach((st) => active.add(
+        "n_" + GokataGraph.sanitize(st.service + "_" + st.endpoint + "_" + st.condition)
+      ));
+    });
+
+    GokataGraph.mount(document.getElementById("graph"), DATA, {
+      onScenarioClick: openScenario,
+      onNodeClick: openNode,
+      activeIds: active,
+      dimming: (state.service.size || state.project.size || state.env.size) > 0,
+    });
+  }
+
+  // --- Drawer (scenario detail — the JSON you showed) ---
+  function openScenario(sc) {
+    document.getElementById("drawer-title").textContent = sc.name;
+    const body = document.getElementById("drawer-body");
+    body.innerHTML = "";
+
+    const section = (t) => {
+      const l = document.createElement("div");
+      l.className = "section-label"; l.textContent = t; body.appendChild(l);
+    };
+    const kvBlock = (rows) => {
+      const dl = document.createElement("dl");
+      dl.className = "kv";
+      rows.forEach(([k, v]) => {
+        const dt = document.createElement("dt"); dt.textContent = k;
+        const dd = document.createElement("dd"); dd.innerHTML = v;
+        dl.appendChild(dt); dl.appendChild(dd);
+      });
+      body.appendChild(dl);
+    };
+
+    section("Classification");
+    kvBlock([
+      ["Service", `<span class="hl">${sc.service || "—"}</span>`],
+      ["Touches", sc.services.map((s) => `<span class="tag service">${s}</span>`).join(" ") || "—"],
+      ["Journey", sc.journey ? 'yes <span class="mono">(cross-service)</span>' : "no"],
+      ["Project", sc.project.map((p) => `<span class="tag project">${p}</span>`).join(" ") || "—"],
+      ["Env", sc.env.map((e) => `<span class="tag env">${e}</span>`).join(" ") || "—"],
+    ]);
+
+    section("Steps (" + sc.steps.length + ")");
+    sc.steps.forEach((st, i) => {
+      const d = document.createElement("div");
+      d.className = "step-detail";
+      const asserts = (st.asserts || []).map((a) => `<div class="assert"><span class="tick">✓</span> ${assertLabel(a)}</div>`).join("");
+      const flows = flowHtml(st);
+      d.innerHTML = `<div class="idx">Step ${i + 1}</div>
+        <dl class="kv">
+          <dt>Endpoint</dt><dd class="mono">${st.endpoint}</dd>
+          <dt>Service</dt><dd class="mono"><span class="hl">${st.service}</span></dd>
+          <dt>Condition</dt><dd class="mono">${st.condition}</dd>
+        </dl>
+        ${asserts ? `<div class="asserts-label">validates</div>${asserts}` : ""}
+        ${flows}`;
+      body.appendChild(d);
+    });
+
+    if (sc.deps && sc.deps.length) {
+      section("Data flow (" + sc.deps.length + ")");
+      sc.deps.forEach((dp) => {
+        const d = document.createElement("div");
+        d.className = "dep-row";
+        d.innerHTML = `${dp.from.split(" ")[1] || dp.from} ──<span class="key">${dp.key}</span>──▶ ${dp.to.split(" ")[1] || dp.to}`;
+        body.appendChild(d);
+      });
+    }
+
+    section("Raw");
+    const pre = document.createElement("div");
+    pre.className = "step-detail mono";
+    pre.style.whiteSpace = "pre-wrap";
+    pre.textContent = JSON.stringify(sc.steps, null, 2);
+    body.appendChild(pre);
+
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  function openNode(meta, data) {
+    // Show which scenarios traverse this step node.
+    const users = data.scenarios.filter((sc) =>
+      sc.steps.some((st) =>
+        st.service === meta.service && st.endpoint === meta.endpoint && st.condition === meta.condition
+      )
+    );
+    document.getElementById("drawer-title").textContent = meta.label;
+    const body = document.getElementById("drawer-body");
+    body.innerHTML = "";
+    const section = (t) => {
+      const l = document.createElement("div");
+      l.className = "section-label"; l.textContent = t; body.appendChild(l);
+    };
+
+    section("Step");
+    const kv = document.createElement("dl");
+    kv.className = "kv";
+    [["Endpoint", meta.endpoint], ["Service", meta.service], ["Condition", meta.condition]]
+      .forEach(([k, v]) => {
+        const dt = document.createElement("dt"); dt.textContent = k;
+        const dd = document.createElement("dd"); dd.className = "mono"; dd.textContent = v;
+        kv.appendChild(dt); kv.appendChild(dd);
+      });
+    body.appendChild(kv);
+
+    section("Used by " + users.length + " scenario(s)");
+    users.forEach((sc) => {
+      const d = document.createElement("div");
+      d.className = "step-detail";
+      d.style.cursor = "pointer";
+      d.innerHTML = `${sc.name}${sc.journey ? ' <span class="tag" style="color:var(--journey);border-color:rgba(210,153,34,.4)">journey</span>' : ""}`;
+      d.onclick = () => openScenario(sc);
+      body.appendChild(d);
+    });
+
+    document.getElementById("drawer").classList.add("open");
+  }
+
+  // --- Filters ---
+  function chipsFor(axis, values, container) {
+    const wrap = document.createElement("div");
+    wrap.className = "filter-group";
+    const label = document.createElement("label");
+    label.textContent = axis;
+    wrap.appendChild(label);
+    values.forEach((v) => {
+      const c = document.createElement("span");
+      c.className = "chip"; c.dataset.axis = axis; c.textContent = v;
+      c.onclick = () => {
+        state[axis].has(v) ? state[axis].delete(v) : state[axis].add(v);
+        c.classList.toggle("on");
+        render();
+      };
+      wrap.appendChild(c);
+    });
+    container.appendChild(wrap);
+  }
+
+  const filters = document.getElementById("filters");
+  chipsFor("service", DATA.services, filters);
+  chipsFor("project", DATA.projects, filters);
+  chipsFor("env", DATA.envs, filters);
+  const clear = document.createElement("span");
+  clear.className = "chip clear"; clear.textContent = "clear";
+  clear.onclick = () => {
+    Object.values(state).forEach((s) => s.clear());
+    document.querySelectorAll(".chip.on").forEach((c) => c.classList.remove("on"));
+    render();
+  };
+  filters.appendChild(clear);
+
+  document.getElementById("drawer-close").onclick = () =>
+    document.getElementById("drawer").classList.remove("open");
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") document.getElementById("drawer").classList.remove("open");
+  });
+
+  render();
+}
+
+function flowHtml(st) {
+  const parts = [];
+  if (st.requires && st.requires.length) {
+    parts.push(`<div class="flow-item">uses <span class="key">${st.requires.join(", ")}</span></div>`);
+  }
+  if (st.produces && st.produces.length) {
+    parts.push(`<div class="flow-item">sets <span class="key">${st.produces.join(", ")}</span></div>`);
+  }
+  return parts.length ? `<div class="asserts-label">context</div>${parts.join("")}` : "";
+}
+
+function assertLabel(a) {
+  if (a.desc) return a.desc;
+  switch (a.kind) {
+    case "status": return `status == <b>${a.expected}</b>`;
+    case "not-empty": return `<b>${a.path}</b> not empty`;
+    case "jmespath": return a.expected !== undefined && a.expected !== null
+      ? `<b>${a.path}</b> == <b>${a.expected}</b>` : `<b>${a.path}</b> exists`;
+    case "gt": return `<b>${a.path}</b> &gt; <b>${a.expected}</b>`;
+    case "field": return `field <b>${a.path}</b>`;
+    default: return a.message || a.kind;
+  }
+}
+
+boot();
+</script>
+</body>
+</html>

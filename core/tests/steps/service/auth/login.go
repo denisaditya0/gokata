@@ -2,7 +2,6 @@ package auth
 
 import (
 	"github.com/user/gokata/core/tests/support"
-	. "github.com/onsi/gomega"
 )
 
 type LoginRequest struct {
@@ -24,8 +23,9 @@ func (s Steps) ExecuteLogin(condition string) {
 		resp := RequestLogin(ctx.TDString("username"), ctx.TDString("password"))
 		support.ValidateStatusCode(resp, 200)
 
+		// Record/assert the token without leaking Gomega into the step.
+		support.ValidateJMESPathNotEmpty(resp.Body, "accessToken")
 		token, _ := support.JMESPathQueryString(resp.Body, "accessToken")
-		Expect(token).NotTo(BeEmpty(), "accessToken should not be empty")
 		ctx.Set("token", token)
 
 	case "invalid-credentials":
