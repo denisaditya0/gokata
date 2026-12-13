@@ -481,9 +481,17 @@ Reserved for later (do not implement yet, but do not paint us into a corner):
     { "service": "auth", "endpoint": "login",
       "conditions": ["success", "invalid-credentials"],   // declared (RegisterConditions)
       "asserts":   [ {"kind":"status","expected":200},
-                     {"kind":"not-empty","path":"accessToken"} ],  // captured by mode=scan
+                     {"kind":"not-empty","path":"accessToken"} ],  // union across branches
+      "branches": [                                   // per-condition detail (astx, D11)
+        { "condition": "success",             "produces": ["token"],
+          "fixtures": ["username","password"],
+          "asserts": [ {"kind":"status","expected":200},
+                       {"kind":"not-empty","path":"accessToken"} ] },
+        { "condition": "invalid-credentials", "fixtures": ["username","password"],
+          "asserts": [ {"kind":"status","expected":400} ] }
+      ],
       "requires": [], "produces": ["token"],
-      "source": "steps/service/auth/login.go:18" }
+      "source": "tests/steps/service/auth/login.go:18" }
   ],
   "scenarios": [
     { "name": "E2E: Login then get product",
@@ -700,6 +708,7 @@ keywords[]`, so lint results and the graph can never disagree.
 
 ```
 gokata lint   [path]                     # mode=validate
+gokata astx   [path]                     # static keyword extraction (tooling verb)
 gokata scan   [path] --emit graph,mindmap,events,suite
 gokata run    [path] --filter "stage:sit && tier:smoke" --data project PROJ-123 sit
               # ── example client namespaces (§2.4); another client's CLI looks different ──

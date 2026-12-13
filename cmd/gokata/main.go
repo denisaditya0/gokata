@@ -2,10 +2,12 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 
+	"github.com/denisaditya0/gokata/astx"
 	"github.com/denisaditya0/gokata/suite"
 )
 
@@ -23,6 +25,8 @@ func main() {
 		fmt.Printf("gokata %s (suite model v%d)\n", version, suite.ModelVersion)
 	case "suite":
 		os.Exit(runSuite(args[1:]))
+	case "astx":
+		os.Exit(runAstx(args[1:]))
 	case "--help", "-h", "help":
 		usage(os.Stdout)
 	default:
@@ -37,8 +41,33 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  version           print CLI version and suite-model version")
 	fmt.Fprintln(w, "  suite [path]      parse scenarios (dir or file, default ./scenarios) -> suite model JSON")
 	fmt.Fprintln(w, "  suite --schema    print scenario.schema.json (linter layer 1)")
+	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "verbs lint | scan | run | serve | gen ship with their phases; see DESIGN.md §10.2")
+}
+
+// runAstx implements `gokata astx`: static keyword extraction + findings.
+func runAstx(args []string) int {
+	path := "tests/steps"
+	if len(args) > 0 {
+		if len(args) > 1 || strings.HasPrefix(args[0], "-") {
+			fmt.Fprintln(os.Stderr, "astx: usage: gokata astx [dir]")
+			return 2
+		}
+		path = args[0]
+	}
+	scan, err := astx.ScanDir(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "astx: %v\n", err)
+		return 1
+	}
+	data, err := json.MarshalIndent(scan, "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "astx: render: %v\n", err)
+		return 1
+	}
+	fmt.Println(string(data))
+	return 0
 }
 
 // runSuite implements `gokata suite`: parse scenarios, or print the schema.
