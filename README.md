@@ -60,9 +60,13 @@ run-tests.bat list "products"
 Any platform:
 
 ```bash
-DRY_RUN=true go test ./tests/scenarios        # stubbed, no network
+GOKATA_MODE=scan go test ./tests/scenarios     # stubbed, no network
 go test ./tests/scenarios -args --ginkgo.label-filter="auth && sit"
 ```
+
+`GOKATA_MODE` is `validate | scan | dry | real`; `GOKATA_EMIT` selects
+artifacts (`graph,mindmap,events,suite`). The previous `DRY_RUN`/`LIST_MODE`/
+`GRAPH_MODE` flags remain as aliases for one release.
 
 ## Layout
 

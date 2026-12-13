@@ -140,7 +140,7 @@ async function boot() {
     } catch (err) {
       document.getElementById("graph").innerHTML =
         '<div class="empty">Could not load journey.json (' + err.message + ').<br/><br/>' +
-        'Export it from core:<br/><code>GRAPH_MODE=true DRY_RUN=true go test ./tests/scenarios -run TestFeatures</code><br/><br/>' +
+        'Export it from core:<br/><code>GOKATA_MODE=scan GOKATA_EMIT=graph go test ./tests/scenarios -run TestFeatures</code><br/><br/>' +
         'Then copy <code>core/tests/scenarios/journey.json</code> next to this file, or serve:<br/>' +
         '<code>cd web &amp;&amp; python -m http.server 8080</code></div>';
       return;

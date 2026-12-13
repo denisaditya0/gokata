@@ -31,15 +31,23 @@ type Event struct {
 var (
 	eventsFile *os.File
 	eventsMu   sync.Mutex
-	eventsOn   = os.Getenv("EVENTS_FILE") != ""
+	eventsOn   = Path() != ""
 )
+
+// Path returns the NDJSON destination: GOKATA_EVENTS_FILE, then legacy EVENTS_FILE.
+func Path() string {
+	if p := os.Getenv("GOKATA_EVENTS_FILE"); p != "" {
+		return p
+	}
+	return os.Getenv("EVENTS_FILE")
+}
 
 func InitEvents() {
 	if !eventsOn {
 		return
 	}
 	var err error
-	eventsFile, err = os.OpenFile(os.Getenv("EVENTS_FILE"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	eventsFile, err = os.OpenFile(Path(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
 	if err != nil {
 		eventsOn = false
 	}

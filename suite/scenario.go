@@ -131,7 +131,7 @@ func RunScenarios(service string, scenarios []Scenario) {
 				"name": sc.Name, "labels": labels,
 			})
 
-			if state.ListMode {
+			if state.CurrentMode() == state.Validate {
 				fmt.Printf("\n%s\n", sc.Name)
 			}
 			sc.runSteps()

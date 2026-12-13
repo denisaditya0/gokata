@@ -9,9 +9,9 @@ flows, filters (service / project / env), and per-scenario step detail.
 
    ```bat
    cd core
-   set GRAPH_MODE=true
-   set DRY_RUN=true
-   set EVENTS_FILE=events.jsonl
+   set GOKATA_MODE=scan
+   set GOKATA_EMIT=graph,events
+   set GOKATA_EVENTS_FILE=events.jsonl
    go test ./tests/scenarios -run TestFeatures
    ```
 
@@ -19,7 +19,8 @@ flows, filters (service / project / env), and per-scenario step detail.
    validations each step performs and the context data flow** — and
    `journey.mmd`.
 
-   > Use `go test` with `DRY_RUN=true`, **not** `ginkgo run --dry-run`:
+   > `GRAPH_MODE=true` + `DRY_RUN=true` + `EVENTS_FILE` still work as aliases.
+   > Use `go test` with `GOKATA_MODE=scan`, **not** `ginkgo run --dry-run`:
    > Ginkgo's own `--dry-run` skips `It` bodies entirely, so the validators
    > never run and nothing gets captured.
 
@@ -98,8 +99,8 @@ The dashboard reads `journey.json`, produced by
 Validators route through a swappable `support.Checker`:
 
 - **real run** → `RealChecker` → real Gomega assert (failures fail the spec)
-- **dry run** → `DryChecker` → records + emits, never asserts
+- **scan/dry run** → `DryChecker` → records + emits, never asserts
 
-So dry-run executes the step code (capturing the full validation surface)
-while the HTTP layer returns a stub and nothing fails. No `if DryRun`
-appears in the validators — the mode is chosen once via `support.InitMode()`.
+So a scan executes the step code (capturing the full validation surface)
+while the HTTP layer returns a stub and nothing fails. No mode branch appears
+in the validators — the mode is chosen once via `checks.InitMode()`.

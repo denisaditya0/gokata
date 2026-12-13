@@ -2,15 +2,7 @@ name: release
 
 on:
   push:
-    tags: ['v*', '*\/v*']   # root tags + subdir tags (Stage B multi-module, §2.6)
-  workflow_call:            # called by ci.yml (GITHUB_TOKEN tag pushes don't
-                            # trigger on:push — GitHub recursion guard)
-    inputs:
-      tag:
-        description: Tag to release — required when called, because the
-                     caller's ref (main) would otherwise shadow github.ref_name
-        required: false
-        type: string
+    tags: ['v*', '*\/v*']   # milestone tags, pushed by hand
 
 permissions:
   contents: write
@@ -19,9 +11,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      # workflow_call keeps the caller's ref (main), so the tag must arrive
-      # as an input; on a tag push, github.ref_name IS the tag.
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -41,5 +31,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           FLAGS="--generate-notes --verify-tag"
-          case "$RELEASE_TAG" in v0.*) FLAGS="$FLAGS --prerelease";; esac
+          # Prerelease only for explicit pre-release tags (v0.2.0-rc.1, -beta).
+          case "$RELEASE_TAG" in *-*) FLAGS="$FLAGS --prerelease";; esac
           gh release create "$RELEASE_TAG" $FLAGS

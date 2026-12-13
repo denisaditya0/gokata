@@ -1,6 +1,6 @@
 // Package checks is the assertion seam. Validators build a structured Check
 // plus a deferred closure; the active Checker decides whether to run it
-// (real run) or just record it (dry run). No `if DryRun` appears in validators.
+// (real run) or just record it (scan/dry run). No mode branch appears in validators.
 package checks
 
 import (
@@ -30,10 +30,10 @@ type Check struct {
 type AssertFn func()
 
 // Checker is the strategy that decides what happens to a Check. This is
-// the seam that keeps `if DryRun` out of every validator:
+// the seam that keeps mode branches out of every validator:
 //
-//	real run -> RealChecker -> runs AssertFn() (Gomega; failure fails the spec)
-//	dry run  -> DryChecker  -> records + emits the Check (never fails)
+//	real run      -> RealChecker -> runs AssertFn() (Gomega; failure fails the spec)
+//	scan/dry run  -> DryChecker  -> records + emits the Check (never fails)
 //
 // Callers never branch on mode; they just call Check(...).
 type Checker interface {
@@ -62,7 +62,7 @@ func SetChecker(r Checker) {
 
 // InitMode selects the checker based on the run mode. Call once at suite start.
 func InitMode() {
-	if state.DryRun || state.ListMode {
+	if state.Recording() {
 		SetChecker(&DryChecker{})
 	} else {
 		SetChecker(&RealChecker{})

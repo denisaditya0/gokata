@@ -136,9 +136,9 @@ func redactJSON(v interface{}, raw []byte) []byte {
 var HTTPLog = true
 
 func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
-	if state.DryRun || state.ListMode {
-		// Dry-run: no network. Return an empty stub for the request and proceed
-		// so validators still run and *record* their assertions.
+	if state.Recording() {
+		// Non-real run: no network. Return an empty stub for the request and
+		// proceed so validators still run and *record* their assertions.
 		fmt.Printf("    ▷ (dry-run) %s %s\n", req.Method, req.URL.String())
 		return &HTTPResponse{StatusCode: 0, Body: map[string]interface{}{}}
 	}

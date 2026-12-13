@@ -8,8 +8,9 @@ package features_test
 // each scenario is a directed edge labelled with the scenario name. Scenario
 // labels (env + project) are collected and shown on the entry node.
 //
-// Enable with GRAPH_MODE=true and DRY_RUN=true, e.g.:
-//   GRAPH_MODE=true DRY_RUN=true EVENTS_FILE=events.jsonl go test ./tests/scenarios -run TestFeatures
+// Enable with GOKATA_MODE=scan and GOKATA_EMIT=graph (legacy: GRAPH_MODE=true
+// DRY_RUN=true), e.g.:
+//   GOKATA_MODE=scan GOKATA_EMIT=graph,events GOKATA_EVENTS_FILE=events.jsonl go test ./tests/scenarios -run TestFeatures
 //
 // Note: use `go test` (not `ginkgo run --dry-run`). Ginkgo's own --dry-run
 // skips It bodies, so the validators never run and nothing gets captured.
@@ -23,11 +24,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/denisaditya0/gokata/events"
+	"github.com/denisaditya0/gokata/state"
 	"github.com/denisaditya0/gokata/suite"
 	. "github.com/onsi/ginkgo/v2"
 )
 
-var graphMode = os.Getenv("GRAPH_MODE") == "true"
+var graphMode = state.HasEmit(state.EmitGraph)
 
 var _ = ReportAfterSuite("journey scanner", func(_ Report) {
 	if !graphMode {
@@ -105,7 +108,7 @@ type flowEvent struct {
 }
 
 func readFlow() (produces, requires []flowEvent) {
-	path := os.Getenv("EVENTS_FILE")
+	path := events.Path()
 	if path == "" {
 		return nil, nil
 	}
@@ -211,7 +214,7 @@ type assertionEvent struct {
 
 // readAssertions loads assertion events from the events file (if any).
 func readAssertions() []assertionEvent {
-	path := os.Getenv("EVENTS_FILE")
+	path := events.Path()
 	if path == "" {
 		return nil
 	}

@@ -14,10 +14,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Mode flags
-var DryRun = os.Getenv("DRY_RUN") == "true"
-var ListMode = os.Getenv("LIST_MODE") == "true"
-
 // --- Current step (tags logs, events and assertions) ---
 
 var (
@@ -109,7 +105,7 @@ func (c *TestContext) Set(key string, value interface{}) {
 	c.data[key] = value
 	c.mu.Unlock()
 	// Record the produce-edge (who writes this key) for the scan/graph.
-	if DryRun || ListMode {
+	if Recording() {
 		events.EmitEvent(events.EventProduces, map[string]string{"step": CurrentStep(), "key": key})
 	}
 }
@@ -119,7 +115,7 @@ func (c *TestContext) Get(key string) interface{} {
 	v := c.data[key]
 	c.mu.RUnlock()
 	// Record the require-edge (who reads this key).
-	if DryRun || ListMode {
+	if Recording() {
 		events.EmitEvent(events.EventRequires, map[string]string{"step": CurrentStep(), "key": key})
 	}
 	return v

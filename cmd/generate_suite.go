@@ -21,22 +21,22 @@ func main() {
 	content := fmt.Sprintf(`package features_test
 
 import (
-	"os"
 	"testing"
 
 	_ "%s/tests/hooks"
 
 	// Auto-generated: register all services
 %s
+	"github.com/denisaditya0/gokata/state"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 func TestFeatures(t *testing.T) {
-	if os.Getenv("DRY_RUN") == "true" || os.Getenv("LIST_MODE") == "true" {
-		// Safety net: in scan/dry-run modes a stray Gomega assertion must not
-		// abort the suite. Validators normally record instead of asserting, but
-		// this guards against raw Expect(...) calls added to steps later.
+	if state.Recording() {
+		// Safety net: in non-real runs a stray Gomega assertion must not abort
+		// the suite. Validators record instead of asserting, but this guards
+		// against raw Expect(...) calls added to steps later.
 		RegisterFailHandler(func(message string, _ ...int) {})
 	} else {
 		RegisterFailHandler(Fail)

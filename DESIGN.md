@@ -166,9 +166,9 @@ a clone boundary anyway. Three rules keep that split cheap:
    run it in CI — living documentation that cannot drift. *While monorepo:* the
    repo's own `scenarios/` + `tests/` are that suite (CI dogfoods them every
    push); they move under `examples/` at the phase-3 split.
-3. **Tag on every merge to main** (`v0.x` until the suite schema freezes, then `v1.0.0`).
-   When suites become separate repos they already know how to `require` and
-   bump a version.
+3. **Tag milestones by hand** (`v0.1.9` = phase 1, `v0.2.0` = phase 2, …;
+   `v1.0.0` when the suite schema freezes). Merges are untagged — pin commits
+   with Go pseudo-versions until suite repos exist (phase 3).
 
 Suite repos (one per team, created at phase 3) contain only `scenarios/`,
 `steps/`, `data/`, `gokata.yml` — and `require github.com/<org>/gokata vX`.
@@ -293,7 +293,7 @@ it natively — but the split is *earned*, not assumed.
 **Landing order:** Axis 2 (`suiteVersion`) ships in **phase 1** — a version
 field must exist *before the first byte is persisted*, because retrofitting
 versions into stored data is the classic impossible task. Axis 1's discipline
-= tag on every merge from day 1 (§2.3 rule 3). Axis 3 (`/v1`) arrives with
+= milestone tags from day 1 (§2.3 rule 3). Axis 3 (`/v1`) arrives with
 `serve` in phase 3. Layering them this way is cheap precisely because it's
 decided now rather than discovered later.
 
@@ -301,20 +301,20 @@ decided now rather than discovered later.
 
 | Phase | Tag | Ships |
 |---|---|---|
-| plumbing | **`v0.0.2`** ✅ | package skeleton (§2.1 split, module at repo root), renames (`S`→`Scenario`, `ctx`→`state`), `suiteVersion` + `gokata --version`, **redaction (§5.3)**, `ci.yml` + `release.yml` |
-| 1 | **`v0.1.x`** ✅ complete | suite model + `astx` + `gokata lint` + `gokata.yml` |
-| 2 | **`v0.2.x`** | `mode=scan`, graph/mindmap emits |
-| 3 | **`v0.3.x`** | `serve`, runner, store-fs, reports |
-| 4 | **`v0.4.x`** | scenario editing, LSP, MCP tools |
-| 5 | **`v0.5.x`** | history/trend, store plugins |
+| plumbing | `v0.0.x` ✅ | package skeleton (§2.1 split, module at repo root), renames (`S`→`Scenario`, `ctx`→`state`), `suiteVersion` + `gokata --version`, **redaction (§5.3)**, CI |
+| 1 | **`v0.1.9`** ✅ | suite model + `astx` + `gokata lint` + `gokata.yml` |
+| 2 | **`v0.2.0`** | `mode=scan`, graph/mindmap emits |
+| 3 | **`v0.3.0`** | `serve`, runner, store-fs, reports |
+| 4 | **`v0.4.0`** | scenario editing, LSP, MCP tools |
+| 5 | **`v0.5.0`** | history/trend, store plugins |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
 
-Rules: **patch (`x`) increments on every merge to `main`** (CI computes it —
-nobody names a patch by hand); **minor bumps only at phase boundaries**, and
-those are **manual `X.P.0` tags** (the tagger never invents a minor); on
-`0.x`, breaking changes are allowed in a minor (standard SemVer pre-1.0
-contract) — which is precisely why `v1.0.0` is tied to the *schema freeze*, not
-to a calendar.
+Rules: **releases are milestones** — a maintainer tags by hand when a phase (or
+a noteworthy unit) ships; merges stay untagged. On `0.x`, breaking changes are
+allowed in a minor (standard SemVer pre-1.0 contract), which is why `v1.0.0` is
+tied to the *schema freeze*, not to a calendar. A tag with a suffix
+(`v0.2.0-rc.1`, `-beta`) publishes as a pre-release; plain tags publish as
+Latest.
 
 **Axis 1 — module semver (Go API).** Deferred ladder:
 
@@ -426,6 +426,11 @@ LIST_MODE=true                    → mode=validate --print
 GRAPH_MODE=true + DRY_RUN=true    → mode=scan --emit graph,mindmap,events
 DATA_MODE/NAME/ENV                → run context (env/name), not a mode
 ```
+
+Wire names: `GOKATA_MODE` selects the enum, `GOKATA_EMIT` takes the comma
+list of emits, `GOKATA_EVENTS_FILE` the NDJSON path. The legacy flags above
+are accepted as aliases for one release. Today the test process reads the env
+vars; the `--emit` flag belongs to `gokata scan` and lands with that verb.
 
 `scan` and `dry` differ only in *intent and default emits*; they may share an
 implementation. If we collapse them, keep both names as aliases — agents and
@@ -803,29 +808,17 @@ runner.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push + PR → `main` | `test`: build · vet · dry-run tests · **`gokata lint ./examples/reference-suite`** (dogfood, from 0.1.5). `version` (push to `main` only, needs `test`): derive next patch tag → push tag. `release` (needs `version`): calls `release.yml` |
-| `release.yml` | tag `v*` *(Stage B adds `*/v\*`)* **or** called by `ci.yml` | re-test → `gh release create --generate-notes` (source-only; `--prerelease` on `v0.*`). Binaries come from `go install …/cmd/gokata@<tag>`, not from release assets |
+| `ci.yml` | push + PR → `main` | `test`: gofmt · build · vet · `go test -race` (dry-run) · dogfood `suite` → `astx` → `lint` |
+| `release.yml` | milestone tag `v*` pushed by hand *(Stage B adds `*/v\*`)* | re-test → `gh release create --generate-notes` (source-only; `--prerelease` only for `-rc`/`-beta` tags) |
 
-A merge produces **one `ci` run**: `test` → `version` → `release` (the called
-workflow nests as a job in the same run). A PR produces one `ci` run with
-`test` only. A human-pushed tag triggers `release.yml` directly as its own run.
+A merge produces one `ci` run. A milestone tag produces one `release` run. Merges are not tagged automatically.
 
-- **The patch number is CI's job**: the `version` job derives `v0.N.(x+1)` from
-  existing tags (`git tag -l 'v0.N.*' --sort=-v:refname`), so humans only ever
-  decide *phase* (minor) boundaries — push `v0.1.0` to mark "phase 1 starts"
-  and merges continue as `v0.1.1`, `v0.1.2`, …
-- **`ci.yml` invokes `release.yml` via `workflow_call`** rather than relying on
-  the tag push: GitHub's recursion guard means tags pushed with `GITHUB_TOKEN`
-  never trigger `on: push` workflows. (Human-pushed tags still trigger it
-  directly.) The `version` job skips when HEAD is already tagged, so a manual
-  phase tag never double-releases.
-- **Patch releases:** every merge produces tag `X.P.Q` and a source-only GitHub
-  release. Phase starts are **manual `X.P.0` tags** — the auto-tagger
-  never invents a minor, it only increments the patch it finds. (`v0.1.0` was
-  skipped when phase 1 was tagged `v0.1.1` directly.) Revisit granularity at
-  phase 3, when suite repos start pinning versions.
-- **Release notes are never written by hand** — `--generate-notes` derives
-  them from commits since the previous tag.
+- **Releases are milestones.** Tag by hand when a phase ships:
+  `git tag -a v0.2.0 -m "phase 2" && git push origin v0.2.0`. Merges stay
+  untagged; pin commits with Go pseudo-versions until suite repos exist
+  (phase 3).
+- **Release notes are short** — highlights plus the install line, edited on the
+  release page. `--generate-notes` only provides the starting skeleton.
 - **Binaries are built by the consumer**, the Go way:
   `go install github.com/denisaditya0/gokata/cmd/gokata@vX.Y.Z`. No
   cross-compiled assets are attached to releases (that is an app convention,
@@ -837,11 +830,9 @@ workflow nests as a job in the same run). A PR produces one `ci` run with
 
 ### 10.2 Patch roadmap (ordered merge units)
 
-> Patch numbers auto-increment per merge (§10.1) — so treat these entries as
-> **ordered units of work with acceptance gates**, not hand-picked tags.
-> Released tags may run ahead of the unit labels: the CI consolidation shipped
-> as `v0.1.2`, so the `astx` unit ships as `v0.1.3`. Every
-> patch must leave `main` releasable; the gate is what proves it.
+> Unit labels are ordered work items, not tags. Milestone tags mark phases
+> (`v0.1.9` shipped phase 1; phase 2 ships as `v0.2.0`). Every unit must leave
+> `main` releasable; the gate is what proves it.
 
 #### Phase 1 — `v0.1.x`: lint core
 

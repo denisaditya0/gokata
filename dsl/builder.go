@@ -35,7 +35,7 @@ func (s *StepBuilder) Execute(condition string) interface{} {
 
 func (s *StepBuilder) execute(condition string) interface{} {
 	stepName := fmt.Sprintf("hit %s from %s with condition %s", s.endpoint, s.service, condition)
-	if !state.DryRun && !state.ListMode {
+	if state.IsReal() {
 		fmt.Printf("  ○ %s\n", stepName)
 	}
 	state.SetCurrentStep(stepName)

@@ -1,7 +1,6 @@
 package features_test
 
 import (
-	"os"
 	"testing"
 
 	_ "github.com/denisaditya0/gokata/tests/hooks"
@@ -10,15 +9,16 @@ import (
 	_ "github.com/denisaditya0/gokata/tests/steps/service/auth"
 	_ "github.com/denisaditya0/gokata/tests/steps/service/products"
 
+	"github.com/denisaditya0/gokata/state"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 func TestFeatures(t *testing.T) {
-	if os.Getenv("DRY_RUN") == "true" || os.Getenv("LIST_MODE") == "true" {
-		// Safety net: in scan/dry-run modes, a stray Gomega assertion must never
-		// abort the suite. Reporters normally prevent assertions from running,
-		// but this guards against future raw Expect(...) calls in steps.
+	if state.Recording() {
+		// Safety net: in non-real runs a stray Gomega assertion must not abort
+		// the suite. Validators record instead of asserting, but this guards
+		// against raw Expect(...) calls added to steps later.
 		RegisterFailHandler(func(message string, _ ...int) {})
 	} else {
 		RegisterFailHandler(Fail)

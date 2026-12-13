@@ -54,6 +54,5 @@ DESIGN.md §13.
 | `tests/` | Ginkgo suite, hooks, keyword implementations |
 | `cmd/gokata/` | CLI (`version`, `suite`; more verbs with their phases) |
 
-Release train: `v0.0.x` = plumbing (done), `v0.1.x` = phase 1 (lint),
-then `v0.2.x`… per DESIGN.md §10.2. Patches are assigned by CI on every merge;
-a phase starts with a manual `X.P.0` tag.
+Release train: milestones tagged by hand — `v0.1.9` = phase 1, `v0.2.0` =
+phase 2, … Merges are untagged.
