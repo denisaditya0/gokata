@@ -770,8 +770,12 @@ projection takes `suite.Model` and returns types with stable ids; a renderer
 walks only those types, so adding a format never touches capture or the model.
 
 1. **Journey graph** (exists): `nodes`/`edges`, cross-service hops dashed red.
-2. **Mind map** (new): tree `service → endpoint → condition → {asserts, requires, produces}`.
-   Render targets: mermaid `mindmap`, markmap, OPML. Pure model walk.
+2. **Mind map** (exists): tree `service → endpoint → condition → {asserts, requires, produces}`.
+   `graph.BuildMindmap` uses `keywords[]` as the tree; scenario steps only add
+   condition-specific dataflow where a keyword has no branch. Render targets:
+   mermaid `mindmap` (`MINDMAP_OUT`) and markmap markdown (`MARKMAP_OUT`).
+   OPML stays on the roadmap.
+
 3. **Dataflow view** (exists, underused): `deps` edges `login ──token──▶ get-product`.
 4. **Live run console** (new): SSE → timeline of the §5.2 hierarchy; the
    existing `web/` drawer already renders step detail from the same JSON.
