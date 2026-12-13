@@ -4,6 +4,7 @@ package suite
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/denisaditya0/gokata/dsl"
 	"github.com/denisaditya0/gokata/events"
@@ -21,14 +22,22 @@ type Step struct {
 	Condition string `json:"condition" yaml:"condition"`
 }
 
+// Scenario is the unit of execution and reporting; the YAML format (§4.1)
+// unmarshals straight into it.
 type Scenario struct {
-	Name      string
-	Service   string // set from the Describe container label by RunScenarios
-	Env       []string
-	Project   []string
-	Serial    bool
-	Steps     []Step
-	StepsFunc func() // optional escape hatch for dynamic steps; runs after Steps
+	Name    string              `json:"name" yaml:"scenario"`
+	Service string              `json:"service" yaml:"service"` // owner; set by RunScenarios from the Describe label
+	Data    string              `json:"data,omitempty" yaml:"data,omitempty"`     // fixture key (D8), never the display name
+	Labels  map[string][]string `json:"labels,omitempty" yaml:"labels,omitempty"` // client namespaces (D10)
+	Serial  bool                `json:"serial,omitempty" yaml:"serial,omitempty"` // opt out of parallel runs (D6)
+	Steps   []Step              `json:"steps" yaml:"steps"`
+
+	// Legacy flat labels of the Go-table runtime path; superseded by Labels,
+	// removed together with it (D10).
+	Env     []string `json:"-" yaml:"-"`
+	Project []string `json:"-" yaml:"-"`
+
+	StepsFunc func() `json:"-" yaml:"-"` // runtime-only; never serialized
 }
 
 // S is a deprecated alias for Scenario (D7). It will be removed at v1.0.0.
@@ -72,13 +81,23 @@ func ServicesOf(sc Scenario) []string {
 // IsJourney reports whether a scenario crosses more than one service boundary.
 func IsJourney(sc Scenario) bool { return len(ServicesOf(sc)) > 1 }
 
-// LabelsFor returns the flattened labels for a scenario (service + env + project).
+// LabelsFor flattens service + legacy labels + client namespace values (D10),
+// namespaces in sorted order for stable output.
 func LabelsFor(sc Scenario) []string {
 	var groups [][]string
 	if sc.Service != "" {
 		groups = append(groups, []string{sc.Service})
 	}
 	groups = append(groups, sc.Env, sc.Project)
+
+	namespaces := make([]string, 0, len(sc.Labels))
+	for ns := range sc.Labels {
+		namespaces = append(namespaces, ns)
+	}
+	sort.Strings(namespaces)
+	for _, ns := range namespaces {
+		groups = append(groups, sc.Labels[ns])
+	}
 	return buildLabels(groups...)
 }
 

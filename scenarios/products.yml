@@ -1,0 +1,41 @@
+# $schema: https://raw.githubusercontent.com/denisaditya0/gokata/main/scenario.schema.json
+scenarios:
+  - scenario: Get product by ID
+    service: products
+    labels:
+      stage: [sit, staging]
+      ticket: [PROJ-123]
+    steps:
+      - {endpoint: get-product, service: products, condition: success}
+
+  - scenario: Get product not found
+    service: products
+    labels:
+      stage: [sit, staging]
+    steps:
+      - {endpoint: get-product, service: products, condition: not-found}
+
+  - scenario: Search products
+    service: products
+    labels:
+      stage: [sit, staging, sanity]
+      ticket: [PROJ-456]
+    steps:
+      - {endpoint: search-products, service: products, condition: success}
+
+  - scenario: Search products no results
+    service: products
+    labels:
+      stage: [sit]
+      ticket: [PROJ-456]
+    steps:
+      - {endpoint: search-products, service: products, condition: no-results}
+
+  - scenario: "E2E: Login then get product"
+    service: products
+    labels:
+      stage: [sit, staging]
+      ticket: [PROJ-123]
+    steps:
+      - {endpoint: login, service: auth, condition: success}
+      - {endpoint: get-product, service: products, condition: success}

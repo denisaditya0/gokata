@@ -1,12 +1,10 @@
 // Command gokata is the CLI for the gokata test framework.
-//
-// Verb surface (lint | scan | run | serve | gen) arrives with its phase
-// (§10.2); --version exists from v0.0.2 so every build is identifiable.
 package main
 
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/denisaditya0/gokata/suite"
 )
@@ -15,11 +13,89 @@ import (
 var version = "0.0.2-dev"
 
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "version") {
-		fmt.Printf("gokata %s (suite model v%d)\n", version, suite.ModelVersion)
-		return
+	args := os.Args[1:]
+	if len(args) == 0 {
+		usage(os.Stderr)
+		os.Exit(2)
 	}
-	fmt.Fprintln(os.Stderr, "usage: gokata --version | <verb> ...")
-	fmt.Fprintln(os.Stderr, "verbs (lint | scan | run | serve | gen) ship with their phases; see DESIGN.md §10.2")
-	os.Exit(2)
+	switch args[0] {
+	case "--version", "version":
+		fmt.Printf("gokata %s (suite model v%d)\n", version, suite.ModelVersion)
+	case "suite":
+		os.Exit(runSuite(args[1:]))
+	case "--help", "-h", "help":
+		usage(os.Stdout)
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\n", args[0])
+		usage(os.Stderr)
+		os.Exit(2)
+	}
+}
+
+func usage(w *os.File) {
+	fmt.Fprintln(w, "usage: gokata <command> [args]")
+	fmt.Fprintln(w, "  version           print CLI version and suite-model version")
+	fmt.Fprintln(w, "  suite [path]      parse scenarios (dir or file, default ./scenarios) -> suite model JSON")
+	fmt.Fprintln(w, "  suite --schema    print scenario.schema.json (linter layer 1)")
+	fmt.Fprintln(w, "")
+	fmt.Fprintln(w, "verbs lint | scan | run | serve | gen ship with their phases; see DESIGN.md §10.2")
+}
+
+// runSuite implements `gokata suite`: parse scenarios, or print the schema.
+func runSuite(args []string) int {
+	wantSchema := false
+	path := ""
+	for _, a := range args {
+		switch {
+		case a == "--schema":
+			wantSchema = true
+		case strings.HasPrefix(a, "-"):
+			fmt.Fprintf(os.Stderr, "suite: unknown flag %q\n", a)
+			return 2
+		default:
+			if path != "" {
+				fmt.Fprintln(os.Stderr, "suite: only one path allowed")
+				return 2
+			}
+			path = a
+		}
+	}
+
+	if wantSchema {
+		data, err := suite.ScenarioSchema()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "suite: schema: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(data))
+		return 0
+	}
+
+	if path == "" {
+		path = "scenarios"
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "suite: %v\n", err)
+		return 1
+	}
+
+	var scenarios []suite.Scenario
+	if info.IsDir() {
+		scenarios, err = suite.LoadScenarioDir(path)
+	} else {
+		scenarios, err = suite.LoadScenarioFile(path)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "✗ %v\n", err)
+		return 1
+	}
+
+	data, err := suite.BuildModel(scenarios).JSON()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "suite: render: %v\n", err)
+		return 1
+	}
+	fmt.Println(string(data))
+	return 0
 }
