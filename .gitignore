@@ -14,6 +14,7 @@ tests/scenarios/events.jsonl
 # Generated scan artifacts (regenerate with GOKATA_MODE=scan GOKATA_EMIT=graph)
 tests/scenarios/journey.json
 tests/scenarios/journey.mmd
+tests/scenarios/suite.json
 dryrun*.json
 bin/
 

@@ -11,6 +11,7 @@ import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/state"
 	. "github.com/onsi/ginkgo/v2"
+	"github.com/onsi/ginkgo/v2/types"
 )
 
 // Step is a single introspectable test step. Unlike a closure, a Step is
@@ -20,6 +21,10 @@ type Step struct {
 	Endpoint  string `json:"endpoint" yaml:"endpoint"`
 	Service   string `json:"service" yaml:"service"`
 	Condition string `json:"condition" yaml:"condition"`
+
+	// Captured by mode=scan; never authored in YAML.
+	Requires []string `json:"requires,omitempty" yaml:"-" jsonschema:"-"`
+	Produces []string `json:"produces,omitempty" yaml:"-" jsonschema:"-"`
 }
 
 // Scenario is the unit of execution and reporting; the YAML format (§4.1)
@@ -31,6 +36,7 @@ type Scenario struct {
 	Labels  map[string][]string `json:"labels,omitempty" yaml:"labels,omitempty"` // client namespaces (D10)
 	Serial  bool                `json:"serial,omitempty" yaml:"serial,omitempty"` // opt out of parallel runs (D6)
 	Steps   []Step              `json:"steps" yaml:"steps"`
+	Deps    []Dep               `json:"deps,omitempty" yaml:"-" jsonschema:"-"` // captured dataflow edges
 
 	// Legacy flat labels of the Go-table runtime path; superseded by Labels,
 	// removed together with it (D10).
@@ -134,15 +140,26 @@ func RunScenarios(service string, scenarios []Scenario) {
 			if state.CurrentMode() == state.Validate {
 				fmt.Printf("\n%s\n", sc.Name)
 			}
-			sc.runSteps()
 
-			events.EmitEvent(events.EventScenarioEnd, map[string]interface{}{
-				"name": sc.Name, "status": "passed",
+			// A failure aborts the spec body, so the end event and logs are
+			// emitted from the failure hook, before teardown clears them.
+			DeferOnFailure(func() {
+				emitScenarioEnd(sc.Name, "failed")
+				reportHTTPLogs()
 			})
 
-			if logs := httpx.GetScenarioLogs(); len(logs) > 0 {
-				AddReportEntry("http_logs", ReportEntryVisibilityNever, logs)
+			if state.Recording() {
+				// Scan/dry: run against stubs and capture a stray failure
+				// instead of letting it abort the spec.
+				specState, failure := InterceptSpecState(sc.runSteps)
+				emitScenarioEnd(sc.Name, scenarioStatus(specState), failure.Message)
+				reportHTTPLogs()
+				return
 			}
+
+			sc.runSteps()
+			emitScenarioEnd(sc.Name, "passed")
+			reportHTTPLogs()
 		}
 
 		if sc.Serial {
@@ -167,4 +184,31 @@ func buildLabels(groups ...[]string) []string {
 		labels = append(labels, group...)
 	}
 	return labels
+}
+
+// emitScenarioEnd writes the terminal event; an error message is included
+// only when capture saw a failure.
+func emitScenarioEnd(name, status string, errMessage ...string) {
+	data := map[string]interface{}{"name": name, "status": status}
+	if len(errMessage) > 0 && errMessage[0] != "" {
+		data["error"] = errMessage[0]
+	}
+	events.EmitEvent(events.EventScenarioEnd, data)
+}
+
+func scenarioStatus(st types.SpecState) string {
+	switch {
+	case st.Is(types.SpecStateFailureStates):
+		return "failed"
+	case st.Is(types.SpecStateSkipped):
+		return "skipped"
+	default:
+		return "passed"
+	}
+}
+
+func reportHTTPLogs() {
+	if logs := httpx.GetScenarioLogs(); len(logs) > 0 {
+		AddReportEntry("http_logs", ReportEntryVisibilityNever, logs)
+	}
 }

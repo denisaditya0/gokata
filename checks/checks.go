@@ -14,13 +14,16 @@ import (
 // mode-agnostic: the same Check is produced whether we are in a real run or
 // a dry run. Only how it is *reported* differs.
 type Check struct {
-	Step     string      `json:"step"`
-	Kind     string      `json:"kind"`               // status | jmespath | not-empty | gt | field | error
-	Path     string      `json:"path,omitempty"`     // jmespath / field path
-	Expected interface{} `json:"expected,omitempty"` // expected value
-	Actual   interface{} `json:"actual,omitempty"`   // observed value (real run only)
-	Desc     string      `json:"desc,omitempty"`     // intent: "status is 200"
-	Passed   bool        `json:"passed"`             // real run: true/false
+	Step      string      `json:"step"`
+	Service   string      `json:"service,omitempty"`
+	Endpoint  string      `json:"endpoint,omitempty"`
+	Condition string      `json:"condition,omitempty"`
+	Kind      string      `json:"kind"`               // status | jmespath | not-empty | gt | field | error
+	Path      string      `json:"path,omitempty"`     // jmespath / field path
+	Expected  interface{} `json:"expected,omitempty"` // expected value
+	Actual    interface{} `json:"actual,omitempty"`   // observed value (real run only)
+	Desc      string      `json:"desc,omitempty"`     // intent: "status is 200"
+	Passed    bool        `json:"passed"`             // real run: true/false
 }
 
 // AssertFn is the actual Gomega check for a validator, deferred so it only runs
@@ -73,9 +76,7 @@ func InitMode() {
 type RealChecker struct{}
 
 func (RealChecker) Check(c Check, assert AssertFn) {
-	if c.Step == "" {
-		c.Step = state.CurrentStep()
-	}
+	c.fillStep()
 	if assert != nil {
 		assert()
 	}
@@ -86,24 +87,29 @@ func (RealChecker) Check(c Check, assert AssertFn) {
 type DryChecker struct{}
 
 func (DryChecker) Check(c Check, _ AssertFn) {
-	if c.Step == "" {
-		c.Step = state.CurrentStep()
-	}
+	c.fillStep()
 	// In dry-run nothing is observed, so drop Actual and mark informational.
 	c.Actual = nil
 	c.Passed = true
 	events.EmitEvent(events.EventAssertion, c)
 }
 
+// fillStep copies the current step identity when a closure left it empty.
+func (c *Check) fillStep() {
+	if c.Step != "" {
+		return
+	}
+	ref := state.CurrentStepRef()
+	c.Step, c.Service, c.Endpoint, c.Condition = ref.Name, ref.Service, ref.Endpoint, ref.Condition
+}
+
 // Assertion builds a Check with the current step pre-filled. `desc` is the
 // *intent* ("status is 200"), never a failure message.
 func Assertion(kind, path string, expected, actual interface{}, desc string) Check {
+	ref := state.CurrentStepRef()
 	return Check{
-		Step:     state.CurrentStep(),
-		Kind:     kind,
-		Path:     path,
-		Expected: expected,
-		Actual:   actual,
-		Desc:     desc,
+		Step: ref.Name, Service: ref.Service,
+		Endpoint: ref.Endpoint, Condition: ref.Condition,
+		Kind: kind, Path: path, Expected: expected, Actual: actual, Desc: desc,
 	}
 }

@@ -27,20 +27,15 @@ import (
 
 	// Auto-generated: register all services
 %s
-	"github.com/denisaditya0/gokata/state"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
 
 func TestFeatures(t *testing.T) {
-	if state.Recording() {
-		// Safety net: in non-real runs a stray Gomega assertion must not abort
-		// the suite. Validators record instead of asserting, but this guards
-		// against raw Expect(...) calls added to steps later.
-		RegisterFailHandler(func(message string, _ ...int) {})
-	} else {
-		RegisterFailHandler(Fail)
-	}
+	// Both real and scan runs use Fail: suite.RunScenarios wraps each scenario
+	// in InterceptSpecState during a scan, so a stray assertion is captured
+	// instead of swallowed.
+	RegisterFailHandler(Fail)
 	RunSpecs(t, "Scenarios Suite")
 }
 `, module, imports.String())

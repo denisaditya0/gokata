@@ -35,11 +35,15 @@ func (s *StepBuilder) Execute(condition string) interface{} {
 
 func (s *StepBuilder) execute(condition string) interface{} {
 	stepName := fmt.Sprintf("hit %s from %s with condition %s", s.endpoint, s.service, condition)
+	ref := state.StepRef{
+		Name: stepName, Service: s.service,
+		Endpoint: s.endpoint, Condition: condition,
+	}
 	if state.IsReal() {
 		fmt.Printf("  ○ %s\n", stepName)
 	}
-	state.SetCurrentStep(stepName)
-	events.EmitEvent(events.EventStep, map[string]string{"name": stepName})
+	state.SetCurrentStepRef(ref)
+	events.EmitEvent(events.EventStep, ref)
 
 	svc, exists := registry.Lookup(s.service)
 	if !exists {

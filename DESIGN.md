@@ -309,12 +309,13 @@ decided now rather than discovered later.
 | 5 | **`v0.5.0`** | history/trend, store plugins |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
 
-Rules: **releases are milestones** — a maintainer tags by hand when a phase (or
-a noteworthy unit) ships; merges stay untagged. On `0.x`, breaking changes are
+Rules: **tags are hand-made.** Unit tags are small pre-releases
+(`v0.2.0-rc.1`, `-rc.2`, …); the phase closer is a plain tag (`v0.2.0`) whose
+notes carry the detail. Merges stay untagged. On `0.x`, breaking changes are
 allowed in a minor (standard SemVer pre-1.0 contract), which is why `v1.0.0` is
-tied to the *schema freeze*, not to a calendar. A tag with a suffix
-(`v0.2.0-rc.1`, `-beta`) publishes as a pre-release; plain tags publish as
-Latest.
+tied to the *schema freeze*, not to a calendar. A tag with a suffix publishes
+as a pre-release; plain tags publish as Latest. PRs are optional while the core
+moves fast; the maintainer may adopt a PR flow for later phases.
 
 **Axis 1 — module semver (Go API).** Deferred ladder:
 
@@ -443,6 +444,11 @@ humans search for "dry run".
 default `report` = Ginkgo's own JSON (the "basic" one), with `report:html`,
 `report:pdf`, `report:junit`, … as renderers come online (§9).
 
+`suite` is the enriched model: `keywords[]` carries captured asserts and
+dataflow, scenario steps carry the keys they read/write, and `scenarios[].deps`
+records the dataflow edges. It is produced by `mode=scan` and redacted (§5.3)
+before it leaves the process.
+
 **Mode decides behavior; emit decides artifacts.** Never add a new mode just
 to get a new file. (Naming note: `scan` is a *mode* — execution behavior; the
 projections it feeds live in the `graph/` package. Mode ≠ package.)
@@ -556,6 +562,12 @@ Capture sources: `asserts` + `requires`/`produces` on **keywords[]** and
 (they require executing step code against a stubbed HTTP layer); everything
 else comes from `mode=validate` alone. This is the contract between the cheap
 linter and the expensive scanner.
+
+Two ways to obtain the enriched model, same merge:
+`GOKATA_MODE=scan GOKATA_EMIT=suite` writes it during the run (`SUITE_OUT`
+picks the path), or `gokata suite --events <ndjson> --steps <dir>` merges a
+finished stream with astx detail offline. Events carry the step identity
+(`service`/`endpoint`/`condition`), so neither path parses display names.
 
 ### 4.3 Validation rules — two passes, two granularities
 
@@ -736,6 +748,7 @@ keywords[]`, so lint results and the graph can never disagree.
 ```
 gokata lint   [path]                     # mode=validate
 gokata astx   [path]                     # static keyword extraction (tooling verb)
+gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 gokata scan   [path] --emit graph,mindmap,events,suite
 gokata run    [path] --filter "stage:sit && tier:smoke" --data project PROJ-123 sit
               # ── example client namespaces (§2.4); another client's CLI looks different ──
@@ -811,10 +824,11 @@ runner.
 | `ci.yml` | push + PR → `main` | `test`: gofmt · build · vet · `go test -race` (dry-run) · dogfood `suite` → `astx` → `lint` |
 | `release.yml` | milestone tag `v*` pushed by hand *(Stage B adds `*/v\*`)* | re-test → `gh release create --generate-notes` (source-only; `--prerelease` only for `-rc`/`-beta` tags) |
 
-A merge produces one `ci` run. A milestone tag produces one `release` run. Merges are not tagged automatically.
+A merge produces one `ci` run. A tag produces one `release` run. Merges are not tagged automatically.
 
-- **Releases are milestones.** Tag by hand when a phase ships:
-  `git tag -a v0.2.0 -m "phase 2" && git push origin v0.2.0`. Merges stay
+- **Tags are made by hand.** Units ship as small pre-releases
+  (`git tag -a v0.2.0-rc.1 -m "0.2.1" && git push origin v0.2.0-rc.1`); the
+  phase closer is a plain tag (`v0.2.0`) with the detailed notes. Merges stay
   untagged; pin commits with Go pseudo-versions until suite repos exist
   (phase 3).
 - **Release notes are short** — highlights plus the install line, edited on the
@@ -830,9 +844,9 @@ A merge produces one `ci` run. A milestone tag produces one `release` run. Merge
 
 ### 10.2 Patch roadmap (ordered merge units)
 
-> Unit labels are ordered work items, not tags. Milestone tags mark phases
-> (`v0.1.9` shipped phase 1; phase 2 ships as `v0.2.0`). Every unit must leave
-> `main` releasable; the gate is what proves it.
+> Unit labels are ordered work items, not tags. Unit tags are pre-releases
+> (`v0.2.0-rc.N`); the phase closer (`v0.2.0`) carries the detail. Every unit
+> must leave `main` releasable; the gate is what proves it.
 
 #### Phase 1 — `v0.1.x`: lint core
 

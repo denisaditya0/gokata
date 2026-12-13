@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -77,55 +76,16 @@ func BuildRequest(method, endpoint string, body interface{}) *http.Request {
 
 // --- Redaction (§5.3) ---
 //
-// Values under credential-shaped keys are masked in console output, the event
-// stream and stored logs alike. Validators always see the real values —
-// redaction happens only at the logging/emit boundary.
-
-var sensitiveFragments = []string{
-	"password", "token", "authorization", "secret", "cookie",
-	"api_key", "apikey", "credential",
-}
-
-func isSensitive(key string) bool {
-	lk := strings.ToLower(key)
-	for _, f := range sensitiveFragments {
-		if strings.Contains(lk, f) {
-			return true
-		}
-	}
-	return false
-}
-
-// redact returns a deep copy with values under sensitive keys masked.
-func redact(v interface{}) interface{} {
-	switch t := v.(type) {
-	case map[string]interface{}:
-		out := make(map[string]interface{}, len(t))
-		for k, val := range t {
-			if isSensitive(k) {
-				out[k] = "***"
-			} else {
-				out[k] = redact(val)
-			}
-		}
-		return out
-	case []interface{}:
-		out := make([]interface{}, len(t))
-		for i, val := range t {
-			out[i] = redact(val)
-		}
-		return out
-	default:
-		return v
-	}
-}
+// Values under credential-shaped keys are masked in console output and stored
+// logs alike. Validators always see the real values — redaction happens only
+// at the logging/emit boundary (the event stream masks at its own boundary).
 
 // redactJSON marshals a redacted view of v for display; falls back to raw.
 func redactJSON(v interface{}, raw []byte) []byte {
 	if v == nil {
 		return raw
 	}
-	if b, err := json.Marshal(redact(v)); err == nil {
+	if b, err := json.Marshal(events.Redact(v)); err == nil {
 		return b
 	}
 	return raw
@@ -214,9 +174,9 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 		Step:     state.CurrentStep(),
 		Method:   req.Method,
 		URL:      req.URL.String(),
-		Request:  redact(reqBody),
+		Request:  events.Redact(reqBody),
 		Status:   resp.StatusCode,
-		Response: redact(body),
+		Response: events.Redact(body),
 		Duration: duration.Round(time.Millisecond).String(),
 	}
 	scenarioLogs = appendScenarioLog(logEntry)

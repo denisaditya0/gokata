@@ -68,6 +68,20 @@ go test ./tests/scenarios -args --ginkgo.label-filter="auth && sit"
 artifacts (`graph,mindmap,events,suite`). The previous `DRY_RUN`/`LIST_MODE`/
 `GRAPH_MODE` flags remain as aliases for one release.
 
+Scan capture writes the enriched suite model (keywords, dataflow, deps):
+
+```bash
+GOKATA_MODE=scan GOKATA_EMIT=suite,events \
+  GOKATA_EVENTS_FILE=events.jsonl SUITE_OUT=suite.json \
+  go test ./tests/scenarios
+```
+
+The same merge runs offline over a finished stream:
+
+```bash
+gokata suite --events events.jsonl --steps tests/steps > suite.json
+```
+
 ## Layout
 
 | Path | Contents |

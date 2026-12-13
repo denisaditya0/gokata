@@ -54,5 +54,7 @@ DESIGN.md §13.
 | `tests/` | Ginkgo suite, hooks, keyword implementations |
 | `cmd/gokata/` | CLI (`version`, `suite`; more verbs with their phases) |
 
-Release train: milestones tagged by hand — `v0.1.9` = phase 1, `v0.2.0` =
-phase 2, … Merges are untagged.
+Release train: tags are made by hand. Each shipped unit gets a small
+pre-release (`v0.2.0-rc.1`, `-rc.2`, …); the phase closer is a plain tag
+(`v0.2.0`) with the detailed notes. Merges stay untagged; PRs are used for
+later phases.

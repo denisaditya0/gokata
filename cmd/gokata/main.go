@@ -10,6 +10,7 @@ import (
 
 	"github.com/denisaditya0/gokata/astx"
 	"github.com/denisaditya0/gokata/config"
+	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/lint"
 	"github.com/denisaditya0/gokata/suite"
 )
@@ -46,6 +47,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  version           print CLI version and suite-model version")
 	fmt.Fprintln(w, "  suite [path]      parse scenarios (dir or file, default ./scenarios) -> suite model JSON")
 	fmt.Fprintln(w, "  suite --schema    print scenario.schema.json (linter layer 1)")
+	fmt.Fprintln(w, "  suite --events F --steps DIR  enrich the model with a scan stream + astx detail")
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
 	fmt.Fprintln(w, "")
@@ -115,14 +117,33 @@ func runAstx(args []string) int {
 	return 0
 }
 
-// runSuite implements `gokata suite`: parse scenarios, or print the schema.
+// runSuite implements `gokata suite`: parse scenarios into the model, then
+// optionally enrich it with astx keyword detail and a scan event stream.
 func runSuite(args []string) int {
-	wantSchema := false
-	path := ""
-	for _, a := range args {
+	var (
+		wantSchema                 bool
+		eventsPath, stepsDir, path string
+	)
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
 		case a == "--schema":
 			wantSchema = true
+		case a == "--events", a == "--steps":
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "suite: %s needs a value\n", a)
+				return 2
+			}
+			i++
+			if a == "--events" {
+				eventsPath = args[i]
+			} else {
+				stepsDir = args[i]
+			}
+		case strings.HasPrefix(a, "--events="):
+			eventsPath = strings.TrimPrefix(a, "--events=")
+		case strings.HasPrefix(a, "--steps="):
+			stepsDir = strings.TrimPrefix(a, "--steps=")
 		case strings.HasPrefix(a, "-"):
 			fmt.Fprintf(os.Stderr, "suite: unknown flag %q\n", a)
 			return 2
@@ -133,6 +154,9 @@ func runSuite(args []string) int {
 			}
 			path = a
 		}
+	}
+	if path == "" {
+		path = "scenarios"
 	}
 
 	if wantSchema {
@@ -145,9 +169,6 @@ func runSuite(args []string) int {
 		return 0
 	}
 
-	if path == "" {
-		path = "scenarios"
-	}
 	info, err := os.Stat(path)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "suite: %v\n", err)
@@ -165,11 +186,81 @@ func runSuite(args []string) int {
 		return 1
 	}
 
-	data, err := suite.BuildModel(scenarios).JSON()
+	model := suite.BuildModel(scenarios)
+	if stepsDir != "" {
+		scan, err := astx.ScanDir(stepsDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "suite: %v\n", err)
+			return 1
+		}
+		model.Keywords = astxKeywords(scan.Keywords)
+	}
+	if eventsPath != "" {
+		records, err := events.ReadFile(eventsPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "suite: %v\n", err)
+			return 1
+		}
+		model = suite.Enrich(model, records)
+	}
+
+	data, err := model.RedactedJSON()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "suite: render: %v\n", err)
 		return 1
 	}
 	fmt.Println(string(data))
 	return 0
+}
+
+// astxKeywords converts static extraction into the suite-model shape (the
+// declared condition list wins over the literal cases, per D11).
+func astxKeywords(in []astx.Keyword) []suite.Keyword {
+	out := make([]suite.Keyword, 0, len(in))
+	for _, k := range in {
+		conditions := k.Declared
+		if len(conditions) == 0 {
+			conditions = k.Conditions
+		}
+		out = append(out, suite.Keyword{
+			Service:    k.Service,
+			Endpoint:   k.Endpoint,
+			Conditions: conditions,
+			Requires:   k.Requires,
+			Produces:   k.Produces,
+			Fixtures:   k.Fixtures,
+			Asserts:    astxAsserts(k.Asserts),
+			Branches:   astxBranches(k.Branches),
+			Source:     k.Source,
+		})
+	}
+	return out
+}
+
+func astxAsserts(in []astx.Assert) []suite.Assert {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]suite.Assert, len(in))
+	for i, a := range in {
+		out[i] = suite.Assert{Kind: a.Kind, Path: a.Path, Expected: a.Expected}
+	}
+	return out
+}
+
+func astxBranches(in []astx.Branch) []suite.Branch {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]suite.Branch, len(in))
+	for i, b := range in {
+		out[i] = suite.Branch{
+			Condition: b.Condition,
+			Requires:  b.Requires,
+			Produces:  b.Produces,
+			Fixtures:  b.Fixtures,
+			Asserts:   astxAsserts(b.Asserts),
+		}
+	}
+	return out
 }

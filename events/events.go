@@ -5,7 +5,9 @@ package events
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -28,6 +30,74 @@ type Event struct {
 	Data      interface{} `json:"data"`
 }
 
+// Record is one decoded line of the NDJSON stream.
+type Record struct {
+	Type      string          `json:"type"`
+	Timestamp string          `json:"timestamp"`
+	Data      json.RawMessage `json:"data"`
+}
+
+// ReadFile decodes every record in path.
+func ReadFile(path string) ([]Record, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var out []Record
+	for i, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var r Record
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			return nil, fmt.Errorf("%s:%d: invalid event: %w", path, i+1, err)
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// sensitiveFragments are the key fragments §5.3 requires masking.
+var sensitiveFragments = []string{
+	"password", "token", "authorization", "secret", "cookie",
+	"api_key", "apikey", "credential",
+}
+
+func isSensitive(key string) bool {
+	lk := strings.ToLower(key)
+	for _, f := range sensitiveFragments {
+		if strings.Contains(lk, f) {
+			return true
+		}
+	}
+	return false
+}
+
+// Redact returns a deep copy with values under sensitive keys masked.
+func Redact(v interface{}) interface{} {
+	switch t := v.(type) {
+	case map[string]interface{}:
+		out := make(map[string]interface{}, len(t))
+		for k, val := range t {
+			if isSensitive(k) {
+				out[k] = "***"
+			} else {
+				out[k] = Redact(val)
+			}
+		}
+		return out
+	case []interface{}:
+		out := make([]interface{}, len(t))
+		for i, val := range t {
+			out[i] = Redact(val)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
 var (
 	eventsFile *os.File
 	eventsMu   sync.Mutex
@@ -46,8 +116,9 @@ func InitEvents() {
 	if !eventsOn {
 		return
 	}
+	// One stream per run: stale lines from a previous run would pollute capture.
 	var err error
-	eventsFile, err = os.OpenFile(Path(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	eventsFile, err = os.OpenFile(Path(), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 	if err != nil {
 		eventsOn = false
 	}
@@ -63,14 +134,24 @@ func EmitEvent(eventType string, data interface{}) {
 	if !eventsOn {
 		return
 	}
-	eventsMu.Lock()
-	defer eventsMu.Unlock()
-
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	var generic interface{}
+	if err := json.Unmarshal(raw, &generic); err != nil {
+		return
+	}
 	event := Event{
 		Type:      eventType,
 		Timestamp: time.Now().Format(time.RFC3339Nano),
-		Data:      data,
+		Data:      Redact(generic),
 	}
-	line, _ := json.Marshal(event)
+	line, err := json.Marshal(event)
+	if err != nil {
+		return
+	}
+	eventsMu.Lock()
+	defer eventsMu.Unlock()
 	eventsFile.Write(append(line, '\n'))
 }

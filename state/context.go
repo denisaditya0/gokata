@@ -16,22 +16,40 @@ import (
 
 // --- Current step (tags logs, events and assertions) ---
 
+// StepRef identifies the step currently executing. The name is for display;
+// service/endpoint/condition let the scan attribute captured data without
+// parsing that name.
+type StepRef struct {
+	Name      string `json:"name"`
+	Service   string `json:"service,omitempty"`
+	Endpoint  string `json:"endpoint,omitempty"`
+	Condition string `json:"condition,omitempty"`
+}
+
 var (
 	stepMu      sync.RWMutex
-	currentStep string
+	currentStep StepRef
 )
 
-func SetCurrentStep(step string) {
+// SetCurrentStepRef records the whole step identity.
+func SetCurrentStepRef(ref StepRef) {
 	stepMu.Lock()
-	currentStep = step
+	currentStep = ref
 	stepMu.Unlock()
 }
 
-func CurrentStep() string {
+// SetCurrentStep records only the display name.
+func SetCurrentStep(step string) {
+	SetCurrentStepRef(StepRef{Name: step})
+}
+
+func CurrentStepRef() StepRef {
 	stepMu.RLock()
 	defer stepMu.RUnlock()
 	return currentStep
 }
+
+func CurrentStep() string { return CurrentStepRef().Name }
 
 // --- Test Data Store ---
 
@@ -106,7 +124,7 @@ func (c *TestContext) Set(key string, value interface{}) {
 	c.mu.Unlock()
 	// Record the produce-edge (who writes this key) for the scan/graph.
 	if Recording() {
-		events.EmitEvent(events.EventProduces, map[string]string{"step": CurrentStep(), "key": key})
+		events.EmitEvent(events.EventProduces, stepKey(CurrentStepRef(), key))
 	}
 }
 
@@ -116,9 +134,18 @@ func (c *TestContext) Get(key string) interface{} {
 	c.mu.RUnlock()
 	// Record the require-edge (who reads this key).
 	if Recording() {
-		events.EmitEvent(events.EventRequires, map[string]string{"step": CurrentStep(), "key": key})
+		events.EmitEvent(events.EventRequires, stepKey(CurrentStepRef(), key))
 	}
 	return v
+}
+
+// stepKey is the payload of a produces/requires event: the step identity plus
+// the context key, so the scan never has to parse the display name.
+func stepKey(ref StepRef, key string) map[string]string {
+	return map[string]string{
+		"step": ref.Name, "service": ref.Service, "endpoint": ref.Endpoint,
+		"condition": ref.Condition, "key": key,
+	}
 }
 
 func (c *TestContext) GetString(key string) string {
