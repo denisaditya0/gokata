@@ -45,6 +45,7 @@ DESIGN.md §13.
 | `dsl/` | `Hit().FromService().WithCondition()` keyword builder |
 | `state/` | test context, fixtures, mode flags |
 | `checks/` | assertion seam (real vs dry checker) |
+| `config/` | `gokata.yml` loader, label namespaces, run context |
 | `httpx/` | HTTP client, validators, config, redaction |
 | `events/` | NDJSON event stream |
 | `registry/` | service → keyword map |

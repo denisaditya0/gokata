@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
+	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/suite"
 )
 
@@ -33,8 +34,7 @@ type Report struct {
 	Warnings int       `json:"warnings"`
 }
 
-func (r *Report) add(f Finding) {
-	if f.Severity == Error {
+func (r *Report) add(f Finding) {	if f.Severity == Error {
 		r.Errors++
 	} else {
 		r.Warnings++
@@ -42,8 +42,18 @@ func (r *Report) add(f Finding) {
 	r.Findings = append(r.Findings, f)
 }
 
-// RunPaths loads the suite and keyword scan, then lints them.
+// RunPaths loads the suite and keyword scan, then lints them with the config
+// found by searching upward from the working directory.
 func RunPaths(scenariosDir, stepsDir string) (*Report, error) {
+	cfg, err := config.Load("")
+	if err != nil {
+		return nil, err
+	}
+	return RunPathsWithConfig(scenariosDir, stepsDir, cfg)
+}
+
+// RunPathsWithConfig is RunPaths with an explicit config.
+func RunPathsWithConfig(scenariosDir, stepsDir string, cfg *config.Config) (*Report, error) {
 	scenarios, err := suite.LoadScenarioDir(scenariosDir)
 	if err != nil {
 		return nil, err
@@ -52,12 +62,12 @@ func RunPaths(scenariosDir, stepsDir string) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Run(suite.BuildModel(scenarios), scan), nil
+	return Run(suite.BuildModel(scenarios), scan, cfg), nil
 }
 
 // Run applies the K-series to the keyword scan and the E/W-series to the
 // scenario model.
-func Run(model suite.Model, scan *astx.Scan) *Report {
+func Run(model suite.Model, scan *astx.Scan, cfg *config.Config) *Report {
 	r := &Report{}
 	keywords := indexKeywords(scan)
 
@@ -78,6 +88,12 @@ func Run(model suite.Model, scan *astx.Scan) *Report {
 		if !used[key(kw.Service, kw.Endpoint)] {
 			r.add(Finding{Code: "K002", Severity: Warning, File: file, Line: line, Where: where,
 				Message: "keyword is not referenced by any scenario"})
+		}
+		for _, declared := range kw.Declared {
+			if !contains(kw.Conditions, declared) {
+				r.add(Finding{Code: "K001", Severity: Error, File: file, Line: line, Where: where,
+					Message: fmt.Sprintf("declared condition %q has no implemented branch", declared)})
+			}
 		}
 		for _, b := range kw.Branches {
 			if b.Condition == "default" {
@@ -123,6 +139,11 @@ func Run(model suite.Model, scan *astx.Scan) *Report {
 		if len(sc.Labels) == 0 {
 			r.add(Finding{Code: "W101", Severity: Warning, Where: sc.Name,
 				Message: "scenario declares no labels; it will never match a run filter"})
+		}
+		if cfg != nil {
+			for _, msg := range cfg.CheckLabels(sc.Labels) {
+				r.add(Finding{Code: "E006", Severity: Error, Where: sc.Name, Message: msg})
+			}
 		}
 
 		checkScenario(r, sc, keywords)

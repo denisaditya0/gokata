@@ -1,0 +1,19 @@
+suite: gokata
+base_url: https://dummyjson.com
+timeout: 30s
+retry: 3
+run_context: stage
+
+# Label namespaces for this suite (DESIGN.md §2.4, D9). The framework ships
+# none of these; lint rejects values outside them (E006).
+labels:
+  stage:  {enum: [sit, staging, sanity]}
+  ticket: {pattern: "^[A-Z][A-Z0-9]+-[0-9]+$"}
+  tier:   {enum: [smoke, regression, sanity]}
+
+# Extension points. Unknown top-level keys are rejected (typos fail loudly);
+# client-specific data goes here instead of asking for a framework field.
+# extra:
+#   team_contact: qa@example.com
+# plugins:
+#   store: {type: filesystem}

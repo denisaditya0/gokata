@@ -30,6 +30,7 @@ type Branch struct {
 type Keyword struct {
 	Service    string   `json:"service"`
 	Endpoint   string   `json:"endpoint"`
+	Declared   []string `json:"declared,omitempty"`
 	Conditions []string `json:"conditions,omitempty"`
 	Branches   []Branch `json:"branches,omitempty"`
 	// Flat rollups: the union across branches and unconditional code.
@@ -57,6 +58,7 @@ type Scan struct {
 func ScanDir(root string) (*Scan, error) {
 	scan := &Scan{}
 	fset := token.NewFileSet()
+	declared := map[string][]string{} // service\x00endpoint -> conditions
 
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -65,10 +67,17 @@ func ScanDir(root string) (*Scan, error) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		return scanFile(scan, fset, path, filepath.Base(filepath.Dir(path)))
+		return scanFile(scan, declared, fset, path, filepath.Base(filepath.Dir(path)))
 	})
 	if err != nil {
 		return nil, err
+	}
+
+	// Declarations may live in another file of the same package (usually
+	// init.go), so they are applied after the whole walk.
+	for i := range scan.Keywords {
+		kw := &scan.Keywords[i]
+		kw.Declared = declared[kw.Service+"\x00"+kw.Endpoint]
 	}
 
 	sort.Slice(scan.Keywords, func(i, j int) bool {
@@ -86,10 +95,13 @@ func ScanDir(root string) (*Scan, error) {
 	return scan, nil
 }
 
-func scanFile(scan *Scan, fset *token.FileSet, path, service string) error {
+func scanFile(scan *Scan, declared map[string][]string, fset *token.FileSet, path, service string) error {
 	file, err := parser.ParseFile(fset, path, nil, 0)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
+	}
+	for endpoint, conds := range declaredConditions(file) {
+		declared[service+"\x00"+endpoint] = conds
 	}
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -100,15 +112,45 @@ func scanFile(scan *Scan, fset *token.FileSet, path, service string) error {
 		if !strings.HasPrefix(name, "Execute") || name == "Execute" {
 			continue
 		}
+		endpoint := CamelToKebab(strings.TrimPrefix(name, "Execute"))
 		kw := Keyword{
 			Service:  service,
-			Endpoint: CamelToKebab(strings.TrimPrefix(name, "Execute")),
+			Endpoint: endpoint,
 			Source:   fmt.Sprintf("%s:%d", path, fset.Position(fn.Pos()).Line),
 		}
 		extract(scan, fset, path, fn.Body, firstParam(fn), &kw)
 		scan.Keywords = append(scan.Keywords, kw)
 	}
 	return nil
+}
+
+// declaredConditions reads RegisterConditions("endpoint", "cond", ...) calls,
+// which normally live in init() (D11).
+func declaredConditions(file *ast.File) map[string][]string {
+	out := map[string][]string{}
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		_, name := callee(call)
+		if name != "RegisterConditions" || len(call.Args) < 1 {
+			return true
+		}
+		endpoint, ok := stringLit(call.Args[0])
+		if !ok {
+			return true
+		}
+		var conds []string
+		for _, a := range call.Args[1:] {
+			if s, ok := stringLit(a); ok {
+				conds = append(conds, s)
+			}
+		}
+		out[endpoint] = conds
+		return true
+	})
+	return out
 }
 
 // CamelToKebab converts an exported method suffix to its endpoint form:

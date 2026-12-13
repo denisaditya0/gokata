@@ -218,6 +218,18 @@ Rules:
 > run-context namespace because that is this team's word. `env` is an accepted
 > alias during migration; the framework itself never assumes either.
 
+**Implemented in unit 0.1.4:** `config.Load` (searches upward for `gokata.yml`,
+then `config.yaml`), `LabelRule` with `enum`/`pattern`, `run_context`, and
+`E006` enforcement in `gokata lint`. `httpx` now reads the same file for
+`base_url`/`timeout`/`retry`; `config.yaml` is deleted (still accepted as a
+fallback filename).
+
+**Config extensibility (decided):** parsing is **strict** — an unknown
+top-level key is an error, so a typo fails at load instead of being ignored.
+Clients extend the file through two sanctioned doors:
+`extra:` (free-form data, passed through) and `plugins.<port>:` (config for a
+port implementation, §2.5). Label namespace names remain fully open.
+
 ### 2.5 Pillars & plugin ports (the scalable shape)
 
 Four pillars, one dependency direction — **adapters → runner/store → core**.
@@ -575,9 +587,10 @@ linter and the expensive scanner.
 calls it before spawning anything.**
 
 **Implemented in unit 0.1.3:** `K002`, `K003`, `K006`, `K007`, `K008`,
-`E001`–`E005`, `W101`, `W105`. Deferred: `K001` (needs `RegisterConditions`,
-unit 0.1.4), `K004`/`K005` (need the runtime registry), `E006`/`E007`/
-`W103`/`W104` (need `gokata.yml` + data resolution).
+`E001`–`E005`, `W101`, `W105`. **Unit 0.1.4 added:** `K001` (declared vs
+implemented conditions, read statically from `RegisterConditions` calls) and
+`E006` (label namespaces and values). Deferred: `K004`/`K005` (need the runtime
+registry), `E007`/`W103`/`W104` (need data resolution).
 
 > **How details are extracted (D11) — basic AST, same trick as Ginkgo:**
 > Ginkgo itself ships `ginkgo/outline` — a pure `go/ast` walker over

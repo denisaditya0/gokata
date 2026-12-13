@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/denisaditya0/gokata/astx"
+	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/suite"
 )
 
@@ -202,7 +203,7 @@ func TestDuplicateScenarioName(t *testing.T) {
 		Service: "a", Endpoint: "x", Conditions: []string{"ok"},
 		Branches: []astx.Branch{{Condition: "ok"}},
 	}}}
-	r := Run(model, scan)
+	r := Run(model, scan, &config.Config{})
 	mustFind(t, r, "E005")
 }
 
@@ -214,13 +215,98 @@ func TestNoLabelsWarns(t *testing.T) {
 		Service: "a", Endpoint: "x", Conditions: []string{"ok"},
 		Branches: []astx.Branch{{Condition: "ok"}},
 	}}}
-	r := Run(model, scan)
+	r := Run(model, scan, &config.Config{})
 	if f := mustFind(t, r, "W101"); f.Severity != Warning {
 		t.Errorf("W101 severity = %s, want warning", f.Severity)
 	}
 }
 
+func TestDeclaredConditionWithoutBranchIsK001(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+import "github.com/denisaditya0/gokata/registry"
+func init() { registry.RegisterConditions("x", "ok", "ghost") }
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok":
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: uses x
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	})
+	f := mustFind(t, r, "K001")
+	if f.Severity != Error || !strings.Contains(f.Message, "ghost") {
+		t.Errorf("K001 = %+v, want error mentioning ghost", f)
+	}
+}
+
+func TestUnknownLabelNamespaceIsE006(t *testing.T) {
+	cfg := &config.Config{Labels: map[string]config.LabelRule{
+		"stage": {Enum: []string{"sit", "uat"}},
+	}}
+	r := lintTempCfg(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok":
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: bad labels
+    labels: {stage: [prod], team: [checkout]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	}, cfg)
+	joined := r.Text()
+	for _, want := range []string{`"prod" is not one of [sit uat]`, `unknown label namespace "team"`} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in:\n%s", want, joined)
+		}
+	}
+	if got := countCode(r, "E006"); got != 2 {
+		t.Errorf("E006 findings = %d, want 2:\n%s", got, joined)
+	}
+}
+
 // --- helpers ---
+
+func lintTempCfg(t *testing.T, files map[string]string, cfg *config.Config) *Report {
+	t.Helper()
+	base := t.TempDir()
+	for rel, body := range files {
+		path := filepath.Join(base, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := RunPathsWithConfig(filepath.Join(base, "scenarios"), filepath.Join(base, "steps"), cfg)
+	if err != nil {
+		t.Fatalf("lint: %v", err)
+	}
+	return r
+}
+
+func countCode(r *Report, code string) int {
+	n := 0
+	for _, f := range r.Findings {
+		if f.Code == code {
+			n++
+		}
+	}
+	return n
+}
 
 func lintTemp(t *testing.T, files map[string]string) *Report {
 	t.Helper()

@@ -34,6 +34,20 @@ func Services() []string {
 	return out
 }
 
+// RegisterConditions declares the conditions an endpoint implements (D11).
+// The declaration is the contract static checks compare against; endpoints must
+// be unique across services for this registry.
+func RegisterConditions(endpoint string, conditions ...string) {
+	declared[endpoint] = append([]string(nil), conditions...)
+}
+
+// Conditions returns the declared conditions for an endpoint, if any.
+func Conditions(endpoint string) []string {
+	return declared[endpoint]
+}
+
+var declared = map[string][]string{}
+
 // ValidateServices fails fast when a required service was never registered
 // (typically a missing blank import in the suite bootstrap).
 func ValidateServices(services ...string) {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
+	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/lint"
 	"github.com/denisaditya0/gokata/suite"
 )
@@ -57,11 +58,17 @@ func runLint(args []string) int {
 	jsonOut := fs.Bool("json", false, "print findings as JSON")
 	scenarios := fs.String("scenarios", "scenarios", "scenario directory")
 	steps := fs.String("steps", "tests/steps", "keyword source directory")
+	configPath := fs.String("config", "", "config file (default: search for gokata.yml)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 
-	report, err := lint.RunPaths(*scenarios, *steps)
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lint: %v\n", err)
+		return 1
+	}
+	report, err := lint.RunPathsWithConfig(*scenarios, *steps, cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "lint: %v\n", err)
 		return 1

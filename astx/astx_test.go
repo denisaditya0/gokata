@@ -17,6 +17,7 @@ func TestScanReferenceKeywords(t *testing.T) {
 	}
 
 	login := find(t, scan, "auth", "login")
+	assertStrings(t, "declared", login.Declared, "success", "invalid-credentials")
 	assertStrings(t, "conditions", login.Conditions, "success", "invalid-credentials")
 	assertStrings(t, "produces", login.Produces, "token")
 	assertStrings(t, "fixtures", login.Fixtures, "username", "password")

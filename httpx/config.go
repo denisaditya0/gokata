@@ -4,22 +4,25 @@ import (
 	"os"
 	"time"
 
-	"github.com/denisaditya0/gokata/state"
-	"gopkg.in/yaml.v3"
+	"github.com/denisaditya0/gokata/config"
 )
 
-type Config struct {
-	BaseURL string `yaml:"base_url"`
-	Timeout string `yaml:"timeout"`
-	Retry   int    `yaml:"retry"`
-}
+var cfg *config.Config
 
-var cfg *Config
-
-func GetConfig() *Config {
-	if cfg == nil {
-		cfg = loadConfig()
+// GetConfig returns the client config loaded from gokata.yml (config.yaml is
+// accepted as a fallback name). BASE_URL overrides the file.
+func GetConfig() *config.Config {
+	if cfg != nil {
+		return cfg
 	}
+	loaded, err := config.Load("")
+	if err != nil || loaded == nil {
+		loaded = &config.Config{BaseURL: "http://localhost:8080", Timeout: "30s"}
+	}
+	if url := os.Getenv("BASE_URL"); url != "" {
+		loaded.BaseURL = url
+	}
+	cfg = loaded
 	return cfg
 }
 
@@ -29,30 +32,4 @@ func GetTimeout() time.Duration {
 		return 30 * time.Second
 	}
 	return d
-}
-
-func loadConfig() *Config {
-	c := &Config{
-		BaseURL: "http://localhost:8080",
-		Timeout: "30s",
-		Retry:   0,
-	}
-
-	data, err := os.ReadFile("config.yaml")
-	if err != nil {
-		root := state.ProjectRoot()
-		data, err = os.ReadFile(root + string(os.PathSeparator) + "config.yaml")
-		if err != nil {
-			return c
-		}
-	}
-
-	yaml.Unmarshal(data, c)
-
-	// Env vars override config
-	if url := os.Getenv("BASE_URL"); url != "" {
-		c.BaseURL = url
-	}
-
-	return c
 }
