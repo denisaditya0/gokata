@@ -34,7 +34,8 @@ type Report struct {
 	Warnings int       `json:"warnings"`
 }
 
-func (r *Report) add(f Finding) {	if f.Severity == Error {
+func (r *Report) add(f Finding) {
+	if f.Severity == Error {
 		r.Errors++
 	} else {
 		r.Warnings++
@@ -160,12 +161,21 @@ func Run(model suite.Model, scan *astx.Scan, cfg *config.Config) *Report {
 
 func checkScenario(r *Report, sc suite.Scenario, keywords map[string]astx.Keyword) {
 	available := map[string]bool{}
+	services := map[string]bool{}
+	for _, kw := range keywords {
+		services[kw.Service] = true
+	}
 
 	for i, st := range sc.Steps {
 		kw, ok := keywords[key(st.Service, st.Endpoint)]
 		if !ok {
-			r.add(Finding{Code: "E001", Severity: Error, Where: sc.Name,
-				Message: fmt.Sprintf("step %d: unknown service %q", i+1, st.Service)})
+			if services[st.Service] {
+				r.add(Finding{Code: "E002", Severity: Error, Where: sc.Name,
+					Message: fmt.Sprintf("step %d: service %q has no endpoint %q", i+1, st.Service, st.Endpoint)})
+			} else {
+				r.add(Finding{Code: "E001", Severity: Error, Where: sc.Name,
+					Message: fmt.Sprintf("step %d: unknown service %q", i+1, st.Service)})
+			}
 			continue
 		}
 		if !contains(kw.Conditions, st.Condition) {

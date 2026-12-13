@@ -2,27 +2,30 @@ package httpx
 
 import (
 	"os"
+	"sync"
 	"time"
 
 	"github.com/denisaditya0/gokata/config"
 )
 
-var cfg *config.Config
+var (
+	cfg     *config.Config
+	cfgOnce sync.Once
+)
 
 // GetConfig returns the client config loaded from gokata.yml (config.yaml is
 // accepted as a fallback name). BASE_URL overrides the file.
 func GetConfig() *config.Config {
-	if cfg != nil {
-		return cfg
-	}
-	loaded, err := config.Load("")
-	if err != nil || loaded == nil {
-		loaded = &config.Config{BaseURL: "http://localhost:8080", Timeout: "30s"}
-	}
-	if url := os.Getenv("BASE_URL"); url != "" {
-		loaded.BaseURL = url
-	}
-	cfg = loaded
+	cfgOnce.Do(func() {
+		loaded, err := config.Load("")
+		if err != nil || loaded == nil {
+			loaded = &config.Config{BaseURL: "http://localhost:8080", Timeout: "30s"}
+		}
+		if url := os.Getenv("BASE_URL"); url != "" {
+			loaded.BaseURL = url
+		}
+		cfg = loaded
+	})
 	return cfg
 }
 

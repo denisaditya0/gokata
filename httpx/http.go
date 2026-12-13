@@ -219,7 +219,7 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 		Response: redact(body),
 		Duration: duration.Round(time.Millisecond).String(),
 	}
-	scenarioLogs = append(scenarioLogs, logEntry)
+	scenarioLogs = appendScenarioLog(logEntry)
 	events.EmitEvent(events.EventHTTP, logEntry)
 
 	return &HTTPResponse{
@@ -241,15 +241,31 @@ type StepLog struct {
 	Duration string      `json:"duration"`
 }
 
-var scenarioLogs []StepLog
+var (
+	logsMu       sync.Mutex
+	scenarioLogs []StepLog
+)
+
+func appendScenarioLog(entry StepLog) []StepLog {
+	logsMu.Lock()
+	defer logsMu.Unlock()
+	scenarioLogs = append(scenarioLogs, entry)
+	return scenarioLogs
+}
 
 func GetScenarioLogs() []StepLog {
+	logsMu.Lock()
+	defer logsMu.Unlock()
 	logs := scenarioLogs
 	scenarioLogs = nil
 	return logs
 }
 
-func ResetScenarioLogs() { scenarioLogs = nil }
+func ResetScenarioLogs() {
+	logsMu.Lock()
+	scenarioLogs = nil
+	logsMu.Unlock()
+}
 
 // --- Validators (mode-agnostic; reporting is delegated to the Checker) ---
 //

@@ -20,10 +20,22 @@ var ListMode = os.Getenv("LIST_MODE") == "true"
 
 // --- Current step (tags logs, events and assertions) ---
 
-var currentStep string
+var (
+	stepMu      sync.RWMutex
+	currentStep string
+)
 
-func SetCurrentStep(step string) { currentStep = step }
-func CurrentStep() string        { return currentStep }
+func SetCurrentStep(step string) {
+	stepMu.Lock()
+	currentStep = step
+	stepMu.Unlock()
+}
+
+func CurrentStep() string {
+	stepMu.RLock()
+	defer stepMu.RUnlock()
+	return currentStep
+}
 
 // --- Test Data Store ---
 
@@ -98,7 +110,7 @@ func (c *TestContext) Set(key string, value interface{}) {
 	c.mu.Unlock()
 	// Record the produce-edge (who writes this key) for the scan/graph.
 	if DryRun || ListMode {
-		events.EmitEvent(events.EventProduces, map[string]string{"step": currentStep, "key": key})
+		events.EmitEvent(events.EventProduces, map[string]string{"step": CurrentStep(), "key": key})
 	}
 }
 
@@ -108,7 +120,7 @@ func (c *TestContext) Get(key string) interface{} {
 	c.mu.RUnlock()
 	// Record the require-edge (who reads this key).
 	if DryRun || ListMode {
-		events.EmitEvent(events.EventRequires, map[string]string{"step": currentStep, "key": key})
+		events.EmitEvent(events.EventRequires, map[string]string{"step": CurrentStep(), "key": key})
 	}
 	return v
 }

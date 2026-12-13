@@ -565,7 +565,7 @@ linter and the expensive scanner.
 | `K004` | error | keyword requires a fixture key no scenario's `data:` provides |
 | `K005` | error | service registered with no keywords |
 | `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `support.Validate*` or `support.Assert(check, fn)` *(custom validators allowed through the seam; escape hatch: `//gokata:allow-gomega`)* |
-| `K007` | warning | non-literal `case` in a condition switch → not statically analyzable, must be covered by explicit `RegisterConditions` |
+| `K007` | warning | not statically analyzable: non-literal `case`, unnamed condition parameter, or nested `switch` on the condition — declare conditions with `RegisterConditions` |
 | `K008` | warning | branch condition is not referenced by any scenario (dead condition) |
 
 **Pass 2 — scenario reference level (`E`/`W`-series):**

@@ -1,7 +1,10 @@
 package suite
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,7 +25,9 @@ func LoadScenarioFile(path string) ([]Scenario, error) {
 		return nil, err
 	}
 	var f ScenarioFile
-	if err := yaml.Unmarshal(raw, &f); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true) // a typo'd key is an error, not silently empty
+	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: invalid YAML: %w", path, err)
 	}
 	if len(f.Scenarios) == 0 {

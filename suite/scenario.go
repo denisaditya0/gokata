@@ -26,7 +26,7 @@ type Step struct {
 // unmarshals straight into it.
 type Scenario struct {
 	Name    string              `json:"name" yaml:"scenario"`
-	Service string              `json:"service" yaml:"service"` // owner; set by RunScenarios from the Describe label
+	Service string              `json:"service" yaml:"service"`                   // owner; set by RunScenarios from the Describe label
 	Data    string              `json:"data,omitempty" yaml:"data,omitempty"`     // fixture key (D8), never the display name
 	Labels  map[string][]string `json:"labels,omitempty" yaml:"labels,omitempty"` // client namespaces (D10)
 	Serial  bool                `json:"serial,omitempty" yaml:"serial,omitempty"` // opt out of parallel runs (D6)
@@ -42,6 +42,15 @@ type Scenario struct {
 
 // S is a deprecated alias for Scenario (D7). It will be removed at v1.0.0.
 type S = Scenario
+
+// fixtureKey returns the test-data key for a scenario: the explicit `data:`
+// value when set, otherwise the display name (D8).
+func fixtureKey(sc Scenario) string {
+	if sc.Data != "" {
+		return sc.Data
+	}
+	return sc.Name
+}
 
 // runSteps executes the declarative Steps slice, then the optional StepsFunc.
 func (sc Scenario) runSteps() {
@@ -116,7 +125,7 @@ func RunScenarios(service string, scenarios []Scenario) {
 		runFunc := func() {
 			state.Ctx().Clear()
 			httpx.ResetScenarioLogs()
-			state.Ctx().LoadTestData(sc.Name)
+			state.Ctx().LoadTestData(fixtureKey(sc))
 
 			events.EmitEvent(events.EventScenarioStart, map[string]interface{}{
 				"name": sc.Name, "labels": labels,

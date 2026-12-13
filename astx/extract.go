@@ -1,6 +1,7 @@
 package astx
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"strconv"
@@ -26,21 +27,37 @@ func (d *draft) mergeInto(kw *Keyword) {
 	for _, v := range d.Fixtures {
 		kw.Fixtures = appendUnique(kw.Fixtures, v)
 	}
-	kw.Asserts = append(kw.Asserts, d.Asserts...)
+	// The flat rollup is a union across branches: drop duplicates so a shared
+	// assert (same kind/path/expected) is listed once.
+	for _, a := range d.Asserts {
+		if !containsAssert(kw.Asserts, a) {
+			kw.Asserts = append(kw.Asserts, a)
+		}
+	}
+}
+
+func containsAssert(list []Assert, a Assert) bool {
+	for _, x := range list {
+		if x.Kind == a.Kind && x.Path == a.Path && fmt.Sprint(x.Expected) == fmt.Sprint(a.Expected) {
+			return true
+		}
+	}
+	return false
 }
 
 func extract(scan *Scan, fset *token.FileSet, path string, body *ast.BlockStmt, condParam string, kw *Keyword) {
 	shared := &draft{}
+	ctxVars := contextVars(body)
 
 	ast.Inspect(body, func(n ast.Node) bool {
 		switch node := n.(type) {
 		case *ast.SwitchStmt:
 			if id, ok := node.Tag.(*ast.Ident); ok && id.Name == condParam {
-				collectBranches(scan, fset, path, node, kw)
+				collectBranches(scan, fset, path, node, kw, ctxVars, condParam)
 				return false // branches handled; do not double-visit
 			}
 		case *ast.CallExpr:
-			handleCall(scan, fset, path, node, shared)
+			handleCall(scan, fset, path, node, shared, ctxVars)
 		}
 		return true
 	})
@@ -48,7 +65,46 @@ func extract(scan *Scan, fset *token.FileSet, path string, body *ast.BlockStmt, 
 	shared.mergeInto(kw)
 }
 
-func collectBranches(scan *Scan, fset *token.FileSet, path string, sw *ast.SwitchStmt, kw *Keyword) {
+// contextVars finds identifiers bound from Ctx()/state.Ctx(), so only those
+// receivers are treated as test-context access. A `map.Set` must not count.
+func contextVars(body *ast.BlockStmt) map[string]bool {
+	vars := map[string]bool{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		assign, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for i, rhs := range assign.Rhs {
+			call, ok := rhs.(*ast.CallExpr)
+			if !ok {
+				continue
+			}
+			if _, name := callee(call); name != "Ctx" {
+				continue
+			}
+			if i < len(assign.Lhs) {
+				if id, ok := assign.Lhs[i].(*ast.Ident); ok {
+					vars[id.Name] = true
+				}
+			}
+		}
+		return true
+	})
+	return vars
+}
+
+func isContextReceiver(sel *ast.SelectorExpr, vars map[string]bool) bool {
+	switch x := sel.X.(type) {
+	case *ast.Ident:
+		return vars[x.Name] || x.Name == "ctx"
+	case *ast.CallExpr:
+		_, name := callee(x)
+		return name == "Ctx"
+	}
+	return false
+}
+
+func collectBranches(scan *Scan, fset *token.FileSet, path string, sw *ast.SwitchStmt, kw *Keyword, ctxVars map[string]bool, condParam string) {
 	for _, stmt := range sw.Body.List {
 		cc, ok := stmt.(*ast.CaseClause)
 		if !ok {
@@ -77,8 +133,20 @@ func collectBranches(scan *Scan, fset *token.FileSet, path string, sw *ast.Switc
 			d := &draft{}
 			for _, st := range cc.Body {
 				ast.Inspect(st, func(n ast.Node) bool {
-					if call, ok := n.(*ast.CallExpr); ok {
-						handleCall(scan, fset, path, call, d)
+					switch node := n.(type) {
+					case *ast.SwitchStmt:
+						// A nested switch on the condition is invisible to the
+						// branch model; say so instead of dropping it.
+						if id, ok := node.Tag.(*ast.Ident); ok && id.Name == condParam {
+							scan.Findings = append(scan.Findings, Finding{
+								Code:    "K007",
+								File:    path,
+								Line:    fset.Position(node.Pos()).Line,
+								Message: "nested switch on the condition inside a case; inner conditions are not analyzed",
+							})
+						}
+					case *ast.CallExpr:
+						handleCall(scan, fset, path, node, d, ctxVars)
 					}
 					return true
 				})
@@ -98,7 +166,7 @@ func collectBranches(scan *Scan, fset *token.FileSet, path string, sw *ast.Switc
 	}
 }
 
-func handleCall(scan *Scan, fset *token.FileSet, path string, call *ast.CallExpr, d *draft) {
+func handleCall(scan *Scan, fset *token.FileSet, path string, call *ast.CallExpr, d *draft, ctxVars map[string]bool) {
 	sel, name := callee(call)
 	if name == "" {
 		return
@@ -112,14 +180,23 @@ func handleCall(scan *Scan, fset *token.FileSet, path string, call *ast.CallExpr
 
 	switch {
 	case name == "Set":
+		if sel == nil || !isContextReceiver(sel, ctxVars) {
+			return
+		}
 		if s, ok := firstArg(); ok {
 			d.Produces = appendUnique(d.Produces, s)
 		}
 	case name == "Get", name == "GetString", name == "GetInt", name == "Has":
+		if sel == nil || !isContextReceiver(sel, ctxVars) {
+			return
+		}
 		if s, ok := firstArg(); ok {
 			d.Requires = appendUnique(d.Requires, s)
 		}
 	case name == "TD", name == "TDString", name == "TDInt", name == "TDBool", name == "HasTD":
+		if sel == nil || !isContextReceiver(sel, ctxVars) {
+			return
+		}
 		if s, ok := firstArg(); ok {
 			d.Fixtures = appendUnique(d.Fixtures, s)
 		}

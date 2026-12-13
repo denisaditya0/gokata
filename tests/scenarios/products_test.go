@@ -1,8 +1,8 @@
 package features_test
 
 import (
-	. "github.com/onsi/ginkgo/v2"
 	"github.com/denisaditya0/gokata/suite"
+	. "github.com/onsi/ginkgo/v2"
 )
 
 var _ = Describe("Products", Label(suite.Products), func() {

@@ -48,7 +48,8 @@ func TestLoadScenarioFileRejectsBadInput(t *testing.T) {
 		yaml string
 		want string
 	}{
-		{"no list", "scenario: X\nsteps: []\n", "no scenarios found"},
+		{"empty list", "scenarios: []\n", "no scenarios found"},
+		{"unknown key", "scenarios:\n  - scenario: X\n    servce: auth\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n", "servce"},
 		{"missing name", "scenarios:\n  - service: auth\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n", "name is required"},
 		{"no steps", "scenarios:\n  - scenario: X\n    service: auth\n", "has no steps"},
 		{"step missing condition", "scenarios:\n  - scenario: X\n    steps:\n      - {endpoint: login, service: auth}\n", "needs endpoint, service and condition"},
@@ -107,6 +108,15 @@ func TestBuildModelEmitsSuiteVersion(t *testing.T) {
 	}
 	if decoded.Scenarios[0].Name == "" {
 		t.Error("scenario name missing in emit")
+	}
+}
+
+func TestFixtureKey(t *testing.T) {
+	if got := fixtureKey(Scenario{Name: "display", Data: "e2e-login"}); got != "e2e-login" {
+		t.Errorf("fixtureKey = %q, want the data: key", got)
+	}
+	if got := fixtureKey(Scenario{Name: "display"}); got != "display" {
+		t.Errorf("fixtureKey = %q, want the name fallback", got)
 	}
 }
 

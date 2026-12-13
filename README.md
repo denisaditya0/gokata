@@ -1,109 +1,89 @@
-# Gokata
+# gokata
 
-Keyword-driven API test automation framework built on Go + Ginkgo.
+Keyword-driven API test framework for Go, built on Ginkgo.
 
-## Modules
+Scenarios are data, keywords are Go, and the suite is checked **statically**
+before anything runs: parse → extract → lint, no network, no execution.
 
-| Module | Description |
-|--------|-------------|
-| `suite/ dsl/ state/ checks/ httpx/ events/ registry/ astx/ graph/` | Test framework packages (scenario model, keyword DSL, context, assertions, HTTP, event stream) |
-| `api/` | Backend API — run orchestration, GitLab, Jira (future) |
-| `web/` | SvelteKit frontend — scenario editor, run console (future) |
+**Status: phase 1 complete.** The suite model, AST keyword extraction and the
+linter ship and run in the CI dogfood gate. The runner and REST server (phase 3)
+are not built yet — see [DESIGN.md](DESIGN.md) §10.
 
-## Quick Start
+## Install
 
 ```bash
-run-tests.bat fast service products sit
-run-tests.bat list "products"
+go install github.com/denisaditya0/gokata/cmd/gokata@latest
 ```
 
 ## CLI
 
 ```bash
-go run ./cmd/gokata suite            # scenarios/*.yml -> suite model JSON
-go run ./cmd/gokata suite --schema   # editor schema (linter layer 1)
-go run ./cmd/gokata astx             # keyword extraction from tests/steps
-go run ./cmd/gokata lint             # K/E/W findings; exit 1 on errors
+gokata suite            # scenarios/*.yml  -> versioned suite model (JSON)
+gokata suite --schema   # JSON Schema for scenario files (editor completion)
+gokata astx             # tests/steps/**/*.go -> keywords, conditions, asserts
+gokata lint             # K/E/W findings; exit 1 on errors
 ```
 
-Install a pinned version:
+`gokata lint` output:
+
+```
+⚠ W105 Get product by ID: step 1 reads context key "token" before any step produces it
+✗ E003 Search products: step 1: products/search-products has no condition "sucess";
+        supported: success, no-results
+
+errors: 1 · warnings: 1
+```
+
+## How it works
+
+```
+scenarios/*.yml ──parse──▶ suite model ──┐
+steps/**/*.go   ──astx──▶ keywords ──────┼──▶ gokata lint
+gokata.yml      ──config─▶ labels/runtime ┘
+```
+
+- **Scenario** = ordered steps + labels (`{endpoint, service, condition}`).
+- **Keyword** = `Execute<Endpoint>(condition)` in `tests/steps/service/<svc>/`.
+  Conditions are declared once: `registry.RegisterConditions("login", "success", …)`.
+- **`gokata.yml`** holds the client's own vocabulary (label namespaces, runtime
+  settings). The framework ships none of it.
+
+## Running the suite
+
+Windows:
+
+```bat
+run-tests.bat fast service products sit
+run-tests.bat list "products"
+```
+
+Any platform:
 
 ```bash
-go install github.com/denisaditya0/gokata/cmd/gokata@v0.1.8
+DRY_RUN=true go test ./tests/scenarios        # stubbed, no network
+go test ./tests/scenarios -args --ginkgo.label-filter="auth && sit"
 ```
 
-## Example
-```
-❯ ./run-tests.bat run project PROJ-123 sit
-Running Suite: Scenarios Suite - C:\LocalDev\gokata\core\tests\scenarios
-========================================================================
-Random Seed: 1782279429
+## Layout
 
-Will run 4 of 7 specs
-------------------------------
-[SynchronizedBeforeSuite] 
-C:/LocalDev/gokata/core/tests/hooks/hooks.go:11
-🚀 Starting Test Suite
-📂 Loaded test data: tests/data/project/PROJ-123/sit.yaml
-[SynchronizedBeforeSuite] PASSED [0.002 seconds]
-------------------------------
-Products E2E: Login then get product [products, sit, staging, PROJ-123]
-C:/LocalDev/gokata/core/tests/support/scenario.go:53
-  ○ hit login from auth with condition success
-    ▶ POST https://dummyjson.com/auth/login
-      Request: {"username":"emilys","password":"emilyspass"}
-    ◀ 200 (507ms)
-      Response: {"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwidXNlcm5hbWUiOiJlbWlseXMiLCJlbWFpbCI6ImVtaWx5LmpvaG5zb25AeC5kdW1teWpzb24uY29tIiwiZmlyc3ROYW1lIjoiRW1pbHkiLCJsYXN0TmFtZSI6IkpvaG5zb24iLCJ...
-  ○ hit get-product from products with condition success
-    ▶ GET https://dummyjson.com/products/1
-    ◀ 200 (42ms)
-      Response: {"id":1,"title":"Essence Mascara Lash Princess","description":"The Essence Mascara Lash Princess is a popular mascara known for its volumizing and lengthening effects. Achieve dramatic lashes with thi...
-+ [0.554 seconds]
-------------------------------
-Products Get product by ID [products, sit, staging, PROJ-123]
-C:/LocalDev/gokata/core/tests/support/scenario.go:53
-  ○ hit get-product from products with condition success
-    ▶ GET https://dummyjson.com/products/1
-    ◀ 200 (359ms)
-      Response: {"id":1,"title":"Essence Mascara Lash Princess","description":"The Essence Mascara Lash Princess is a popular mascara known for its volumizing and lengthening effects. Achieve dramatic lashes with thi...
-+ [0.359 seconds]
-------------------------------
-SSS
-------------------------------
-Auth Login with invalid credentials [auth, sit, staging, PROJ-123]
-C:/LocalDev/gokata/core/tests/support/scenario.go:53
-  ○ hit login from auth with condition invalid-credentials
-    ▶ POST https://dummyjson.com/auth/login
-      Request: {"username":"baduser","password":"badpass"}
-    ◀ 400 (856ms)
-      Response: {"message":"Invalid credentials"}
-+ [0.857 seconds]
-------------------------------
-Auth Login with valid credentials [auth, sit, staging, PROJ-123]
-C:/LocalDev/gokata/core/tests/support/scenario.go:53
-  ○ hit login from auth with condition success
-    ▶ POST https://dummyjson.com/auth/login
-      Request: {"username":"emilys","password":"emilyspass"}
-    ◀ 200 (279ms)
-      Response: {"accessToken":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6MSwidXNlcm5hbWUiOiJlbWlseXMiLCJlbWFpbCI6ImVtaWx5LmpvaG5zb25AeC5kdW1teWpzb24uY29tIiwiZmlyc3ROYW1lIjoiRW1pbHkiLCJsYXN0TmFtZSI6IkpvaG5zb24iLCJ...
-+ [0.280 seconds]
-------------------------------
-[AfterSuite] 
-C:/LocalDev/gokata/core/tests/hooks/hooks.go:43
-✅ Finished Test Suite
-[AfterSuite] PASSED [0.001 seconds]
-------------------------------
-[ReportAfterSuite] Autogenerated ReportAfterSuite for --json-report
-autogenerated by Ginkgo
-[ReportAfterSuite] PASSED [0.005 seconds]
-------------------------------
+| Path | Contents |
+|---|---|
+| `suite/` | scenario model, YAML parser, JSON schema, versioned emit |
+| `astx/` | static keyword extraction (`go/ast`) |
+| `lint/` | K/E/W rules over the model + keywords |
+| `config/` | `gokata.yml`: label namespaces, runtime settings |
+| `dsl/`, `state/`, `checks/`, `httpx/`, `events/`, `registry/` | runtime: keyword execution, context, assertions, HTTP, events |
+| `scenarios/` | authoring YAML (this repo's reference suite) |
+| `tests/` | Ginkgo suite, hooks, keyword implementations, fixtures |
+| `web/` | journey dashboard (phase 2 work in progress) |
 
-Ran 4 of 7 Specs in 2.211 seconds
-SUCCESS! -- 4 Passed | 0 Failed | 0 Pending | 3 Skipped
-PASS
+## Docs
 
-Ginkgo ran 1 suite in 16.83696s
-Test Suite Passed
-```
+- [DESIGN.md](DESIGN.md) — the contract: vocabulary, suite model, run lifecycle, phases
+- [AGENTS.md](AGENTS.md) — code style and working agreement for contributors
+- [docs/handoffs/](docs/handoffs/) — per-release handoff notes
+- [SECURITY.md](SECURITY.md) — disclosure and redaction scope
 
-See [DESIGN.md](DESIGN.md) for the framework design contract.
+## License
+
+MIT — see [LICENSE](LICENSE).

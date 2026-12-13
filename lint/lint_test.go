@@ -76,6 +76,32 @@ scenarios:
 	}
 }
 
+func TestUnknownEndpointIsE002(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok":
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: bad endpoint
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: missing, service: a, condition: ok}
+`,
+	})
+	f := mustFind(t, r, "E002")
+	if !strings.Contains(f.Message, `no endpoint "missing"`) {
+		t.Errorf("message = %q, want the endpoint name", f.Message)
+	}
+	if hasCode(r, "E001") {
+		t.Errorf("E001 must not fire when the service exists:\n%s", r.Text())
+	}
+}
+
 func TestRequiredKeyProducedNowhereIsError(t *testing.T) {
 	r := lintTemp(t, map[string]string{
 		"steps/a/kw.go": `

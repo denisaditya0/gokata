@@ -47,7 +47,7 @@ func TestScanReferenceKeywords(t *testing.T) {
 	assertStrings(t, "conditions", search.Conditions, "success", "no-results")
 	assertStrings(t, "fixtures", search.Fixtures, "search_query")
 	assertStrings(t, "produces", search.Produces, "search_total")
-	assertKinds(t, search.Asserts, "status", "jmespath", "gt", "status", "jmespath")
+	assertKinds(t, search.Asserts, "status", "jmespath", "gt", "jmespath") // 200 shared → deduped
 	assertBranches(t, search, "success", "no-results")
 
 	if len(scan.Findings) != 0 {
@@ -118,6 +118,100 @@ func (s Steps) ExecuteThing(condition string) {
 		t.Fatalf("scan: %v", err)
 	}
 	assertStrings(t, "conditions", scan.Keywords[0].Conditions, "a", "b")
+}
+
+func TestNonContextReceiverIsIgnored(t *testing.T) {
+	dir := tempSteps(t, "x", `package x
+
+import "net/http"
+
+func (s Steps) ExecuteThing(condition string) {
+	ctx := Ctx()
+	h := http.Header{}
+	h.Set("x-trace", "1")
+	switch condition {
+	case "ok":
+		ctx.Set("real", 1)
+	}
+}
+`)
+	scan, err := ScanDir(dir)
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	kw := scan.Keywords[0]
+	assertStrings(t, "produces", kw.Produces, "real")
+}
+
+func TestSharedAssertIsDedupedInRollup(t *testing.T) {
+	dir := tempSteps(t, "x", `package x
+
+import "github.com/denisaditya0/gokata/httpx"
+
+func (s Steps) ExecuteThing(condition string) {
+	resp := httpx.BuildRequest("GET", "/x", nil)
+	switch condition {
+	case "a", "b":
+		httpx.ValidateStatusCode(resp, 200)
+	}
+}
+`)
+	scan, err := ScanDir(dir)
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	kw := scan.Keywords[0]
+	if len(kw.Branches) != 2 {
+		t.Fatalf("branches = %d, want 2", len(kw.Branches))
+	}
+	if len(kw.Asserts) != 1 {
+		t.Errorf("flat asserts = %d, want 1 (deduped): %v", len(kw.Asserts), assertKindsOf(kw.Asserts))
+	}
+}
+
+func TestUnnamedConditionParamIsK007(t *testing.T) {
+	dir := tempSteps(t, "x", `package x
+
+func (s Steps) ExecuteThing(string) {}
+`)
+	scan, err := ScanDir(dir)
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	if len(scan.Findings) != 1 {
+		t.Fatalf("findings = %v, want one", scan.Findings)
+	}
+	f := scan.Findings[0]
+	if f.Code != "K007" || !strings.Contains(f.Message, "unnamed") {
+		t.Errorf("finding = %+v, want K007 about an unnamed parameter", f)
+	}
+}
+
+func TestNestedSwitchIsK007(t *testing.T) {
+	dir := tempSteps(t, "x", `package x
+
+func (s Steps) ExecuteThing(condition string) {
+	switch condition {
+	case "a":
+		switch condition {
+		case "b":
+		}
+	}
+}
+`)
+	scan, err := ScanDir(dir)
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	found := false
+	for _, f := range scan.Findings {
+		if f.Code == "K007" && strings.Contains(f.Message, "nested switch") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("findings = %v, want K007 about the nested switch", scan.Findings)
+	}
 }
 
 func TestCamelToKebab(t *testing.T) {

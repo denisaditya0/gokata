@@ -7,26 +7,37 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 )
 
-var serviceCache = make(map[string]reflect.Value)
+var (
+	mu           sync.RWMutex
+	serviceCache = make(map[string]reflect.Value)
+	declared     = map[string][]string{}
+)
 
 // Steps is the embeddable base type for keyword Sets.
 type Steps struct{}
 
 // RegisterServiceSteps registers a service's keyword set under its name.
 func RegisterServiceSteps(service string, steps interface{}) {
+	mu.Lock()
 	serviceCache[service] = reflect.ValueOf(steps)
+	mu.Unlock()
 }
 
 // Lookup returns the registered keyword set for a service.
 func Lookup(service string) (reflect.Value, bool) {
+	mu.RLock()
+	defer mu.RUnlock()
 	v, exists := serviceCache[service]
 	return v, exists
 }
 
 // Services returns every registered service name (for lint/IR).
 func Services() []string {
+	mu.RLock()
+	defer mu.RUnlock()
 	out := make([]string, 0, len(serviceCache))
 	for name := range serviceCache {
 		out = append(out, name)
@@ -38,25 +49,29 @@ func Services() []string {
 // The declaration is the contract static checks compare against; endpoints must
 // be unique across services for this registry.
 func RegisterConditions(endpoint string, conditions ...string) {
+	mu.Lock()
 	declared[endpoint] = append([]string(nil), conditions...)
+	mu.Unlock()
 }
 
 // Conditions returns the declared conditions for an endpoint, if any.
 func Conditions(endpoint string) []string {
+	mu.RLock()
+	defer mu.RUnlock()
 	return declared[endpoint]
 }
-
-var declared = map[string][]string{}
 
 // ValidateServices fails fast when a required service was never registered
 // (typically a missing blank import in the suite bootstrap).
 func ValidateServices(services ...string) {
+	mu.RLock()
 	var missing []string
 	for _, s := range services {
 		if _, exists := serviceCache[s]; !exists {
 			missing = append(missing, s)
 		}
 	}
+	mu.RUnlock()
 	if len(missing) > 0 {
 		fmt.Printf("\n❌ Services not registered: %v\n\n", missing)
 		fmt.Println("   Add blank imports in 0_suite_test.go:")

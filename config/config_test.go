@@ -76,9 +76,9 @@ labels:
 	}
 
 	bad := c.CheckLabels(map[string][]string{
-		"stage": {"prod"},
+		"stage":  {"prod"},
 		"ticket": {"nope"},
-		"team":  {"x"},
+		"team":   {"x"},
 	})
 	if len(bad) != 3 {
 		t.Fatalf("problems = %v, want 3", bad)

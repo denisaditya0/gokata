@@ -19,10 +19,12 @@ jobs:
           go-version-file: go.mod
       - name: Build
         run: go build ./...
+      - name: Format
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Vet
         run: go vet ./...
       - name: Test
-        run: go test ./...
+        run: go test -race ./...
         env:
           DRY_RUN: "true"
       - name: Build gokata CLI

@@ -113,12 +113,21 @@ func scanFile(scan *Scan, declared map[string][]string, fset *token.FileSet, pat
 			continue
 		}
 		endpoint := CamelToKebab(strings.TrimPrefix(name, "Execute"))
+		condParam := firstParam(fn)
+		if condParam == "" && fn.Type.Params != nil && len(fn.Type.Params.List) > 0 {
+			scan.Findings = append(scan.Findings, Finding{
+				Code:    "K007",
+				File:    path,
+				Line:    fset.Position(fn.Pos()).Line,
+				Message: "condition parameter is unnamed; conditions and branches cannot be attributed",
+			})
+		}
 		kw := Keyword{
 			Service:  service,
 			Endpoint: endpoint,
 			Source:   fmt.Sprintf("%s:%d", path, fset.Position(fn.Pos()).Line),
 		}
-		extract(scan, fset, path, fn.Body, firstParam(fn), &kw)
+		extract(scan, fset, path, fn.Body, condParam, &kw)
 		scan.Keywords = append(scan.Keywords, kw)
 	}
 	return nil
