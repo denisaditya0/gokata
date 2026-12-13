@@ -19,6 +19,17 @@ DESIGN.md §13.
 - Plain English, direct sentences. Short beats clever.
 - No enthusiasm comments, no marketing tone in code.
 
+## Non-negotiables
+
+1. **Neutral core.** No company vocabulary in framework code (`stage`, `ticket`,
+   `PROJ-`). Clients declare it in `gokata.yml` (D9).
+2. **The suite model is the single source of truth.** Views are functions of it;
+   run data flows through the event stream. Nothing else.
+3. **Ginkgo owns the scenario.** Everything finer (keywords, asserts) or coarser
+   (run lifecycle) is ours. Never nest spec structure into Ginkgo.
+4. **Handoff → review → commit.** No commit or tag without approval (DESIGN §13);
+   ship `docs/handoffs/vX.Y.Z.md` with the change.
+
 ## Workflow
 
 - **Handoff before code**: state the change, packages touched, files, risks,
@@ -43,4 +54,5 @@ DESIGN.md §13.
 | `cmd/gokata/` | CLI (`version`, `suite`; more verbs with their phases) |
 
 Release train: `v0.0.x` = plumbing (done), `v0.1.x` = phase 1 (lint),
-then `v0.2.x`… per DESIGN.md §10.2. Patch numbers are assigned by CI.
+then `v0.2.x`… per DESIGN.md §10.2. Patches are assigned by CI on every merge;
+a phase starts with a manual `X.P.0` tag.

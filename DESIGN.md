@@ -296,7 +296,8 @@ decided now rather than discovered later.
 | schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
 
 Rules: **patch (`x`) increments on every merge to `main`** (CI computes it —
-nobody names a patch by hand); **minor bumps only at phase boundaries**; on
+nobody names a patch by hand); **minor bumps only at phase boundaries**, and
+those are **manual `X.P.0` tags** (the tagger never invents a minor); on
 `0.x`, breaking changes are allowed in a minor (standard SemVer pre-1.0
 contract) — which is precisely why `v1.0.0` is tied to the *schema freeze*, not
 to a calendar.
@@ -774,8 +775,9 @@ runner.
 | `ci.yml` | push + PR → `main` | `test`: build · vet · dry-run tests · **`gokata lint ./examples/reference-suite`** (dogfood, from 0.1.5). `version` (push to `main` only, needs `test`): derive next patch tag → push tag. `release` (needs `version`): calls `release.yml` |
 | `release.yml` | tag `v*` *(Stage B adds `*/v\*`)* **or** called by `ci.yml` | re-test → cross-build `gokata` binaries → `gh release create --generate-notes` (+assets; `--prerelease` on `v0.*`) |
 
-A merge therefore produces **two workflow runs** (`ci` + `release`); a PR
-produces one. Tagging is a job inside `ci`, not a separate workflow.
+A merge produces **one `ci` run**: `test` → `version` → `release` (the called
+workflow nests as a job in the same run). A PR produces one `ci` run with
+`test` only. A human-pushed tag triggers `release.yml` directly as its own run.
 
 - **The patch number is CI's job**: the `version` job derives `v0.N.(x+1)` from
   existing tags (`git tag -l 'v0.N.*' --sort=-v:refname`), so humans only ever
@@ -786,6 +788,11 @@ produces one. Tagging is a job inside `ci`, not a separate workflow.
   never trigger `on: push` workflows. (Human-pushed tags still trigger it
   directly.) The `version` job skips when HEAD is already tagged, so a manual
   phase tag never double-releases.
+- **Patch releases:** every merge produces tag `X.P.Q` and a GitHub release
+  with binaries. Phase starts are **manual `X.P.0` tags** — the auto-tagger
+  never invents a minor, it only increments the patch it finds. (`v0.1.0` was
+  skipped when phase 1 was tagged `v0.1.1` directly.) Revisit granularity at
+  phase 3, when suite repos start pinning versions.
 - **Release notes are never written by hand** — `--generate-notes` derives
   them from commits since the previous tag.
 - **Evolution:** phase 3 extends `release.yml` with cross-platform binary
@@ -798,7 +805,9 @@ produces one. Tagging is a job inside `ci`, not a separate workflow.
 ### 10.2 Patch roadmap (ordered merge units)
 
 > Patch numbers auto-increment per merge (§10.1) — so treat these entries as
-> **ordered units of work with acceptance gates**, not hand-picked tags. Every
+> **ordered units of work with acceptance gates**, not hand-picked tags.
+> Released tags may run ahead of the unit labels: the CI consolidation shipped
+> as `v0.1.2`, so the `astx` unit ships as `v0.1.3`. Every
 > patch must leave `main` releasable; the gate is what proves it.
 
 #### Phase 1 — `v0.1.x`: lint core
@@ -899,6 +908,8 @@ its phase*, not undecided — see the table at the end of this section.
 | Which Store impl ships after `fs` | phase 5, driven by real history pain | filesystem |
 | Auth plugin flavor (basic / token / mTLS) | phase 3, driven by deployment exposure | none |
 | `--procs` default & per-suite caps | phase 3 executor tuning | Ginkgo default |
+| **Runner engine: hand-rolled lifecycle vs embed `go-workflows`** (own fork: durable execution, scheduler, retries, PG store) | phase 3 spike | hand-rolled state machine (§5.1) |
+| User-facing CHANGELOG + `docs/release-notes/` files | v1.0.0 (external consumers) | `--generate-notes` from commits |
 
 ---
 
@@ -917,6 +928,20 @@ survey. **Nothing here is scheduled** until promoted into §10.
 | B5 | **Naming-convention lints** (lowercase, `verb object with condition`, steps never labeled) | `TestSuiteUtil` lowercase rule + verb patterns | rules themselves are config-declared patterns, not hardcoded |
 | B6 | **Data root precedence** (project → service → stage, env-prefix row filter) | `InternalData.getDataTest` 3 roots | layout already mode-shaped (`data/<mode>/<name>/<stage>`); precedence is a resolver enhancement |
 
+**Design nuance recorded (no decision needed):** the Katalon template
+overloads *one* string — scenario filename = Jira Test summary = datatest key.
+gokata deliberately separates the three jobs:
+
+| Key | Job | Change impact |
+|---|---|---|
+| `scenario:` | display name / report identity | free to rename |
+| `data:` | fixture lookup (D8) | independent of the name |
+| `labels.ticket` | traceability (B4, when enabled) | independent of both |
+
+Renaming a scenario's display text can break **neither** its fixtures nor its
+traceability link — the exact failure mode the template has, and the reason
+`W103` exists.
+
 ---
 
 ## 13. Working agreement (change control)
@@ -932,17 +957,7 @@ survey. **Nothing here is scheduled** until promoted into §10.
 4. **Tags and releases follow the same rule:** proposed → approved → cut.
    (Automated patch tagging inherits approval of the push that
    triggers it: no push without review.)
-
-**Design nuance recorded (no decision needed):** the Katalon template
-overloads *one* string — scenario filename = Jira Test summary = datatest key.
-gokata deliberately separates the three jobs:
-
-| Key | Job | Change impact |
-|---|---|---|
-| `scenario:` | display name / report identity | free to rename |
-| `data:` | fixture lookup (D8) | independent of the name |
-| `labels.ticket` | traceability (B4, when enabled) | independent of both |
-
-Renaming a scenario's display text can break **neither** its fixtures nor its
-traceability link — the exact failure mode the template has, and the reason
-`W103` exists.
+5. **Ship a handoff file.** Each released change adds
+   `docs/handoffs/vX.Y.Z.md` (template in that directory), committed with the
+   change: verified state, what shipped, "do NOT redo", doc corrections, next
+   unit. It replaces re-reading the conversation.
