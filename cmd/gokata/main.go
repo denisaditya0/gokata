@@ -3,11 +3,13 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
+	"github.com/denisaditya0/gokata/lint"
 	"github.com/denisaditya0/gokata/suite"
 )
 
@@ -27,6 +29,8 @@ func main() {
 		os.Exit(runSuite(args[1:]))
 	case "astx":
 		os.Exit(runAstx(args[1:]))
+	case "lint":
+		os.Exit(runLint(args[1:]))
 	case "--help", "-h", "help":
 		usage(os.Stdout)
 	default:
@@ -42,8 +46,42 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  suite [path]      parse scenarios (dir or file, default ./scenarios) -> suite model JSON")
 	fmt.Fprintln(w, "  suite --schema    print scenario.schema.json (linter layer 1)")
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
+	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "verbs lint | scan | run | serve | gen ship with their phases; see DESIGN.md §10.2")
+}
+
+// runLint implements `gokata lint`: K/E/W findings; exit 1 on errors.
+func runLint(args []string) int {
+	fs := flag.NewFlagSet("lint", flag.ContinueOnError)
+	jsonOut := fs.Bool("json", false, "print findings as JSON")
+	scenarios := fs.String("scenarios", "scenarios", "scenario directory")
+	steps := fs.String("steps", "tests/steps", "keyword source directory")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	report, err := lint.RunPaths(*scenarios, *steps)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lint: %v\n", err)
+		return 1
+	}
+
+	if *jsonOut {
+		data, err := json.MarshalIndent(report, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "lint: render: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(data))
+	} else {
+		fmt.Print(report.Text())
+	}
+
+	if report.Errors > 0 {
+		return 1
+	}
+	return 0
 }
 
 // runAstx implements `gokata astx`: static keyword extraction + findings.

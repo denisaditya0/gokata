@@ -59,7 +59,14 @@ func collectBranches(scan *Scan, fset *token.FileSet, path string, sw *ast.Switc
 		for _, e := range cc.List {
 			if s, ok := stringLit(e); ok {
 				conds = append(conds, s)
+				continue
 			}
+			scan.Findings = append(scan.Findings, Finding{
+				Code:    "K007",
+				File:    path,
+				Line:    fset.Position(e.Pos()).Line,
+				Message: "non-literal case; the condition is invisible to static checks — declare it with RegisterConditions",
+			})
 		}
 		isDefault := len(cc.List) == 0
 		if isDefault {

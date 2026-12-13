@@ -552,6 +552,7 @@ linter and the expensive scanner.
 | `K005` | error | service registered with no keywords |
 | `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `support.Validate*` or `support.Assert(check, fn)` *(custom validators allowed through the seam; escape hatch: `//gokata:allow-gomega`)* |
 | `K007` | warning | non-literal `case` in a condition switch → not statically analyzable, must be covered by explicit `RegisterConditions` |
+| `K008` | warning | branch condition is not referenced by any scenario (dead condition) |
 
 **Pass 2 — scenario reference level (`E`/`W`-series):**
 
@@ -560,7 +561,8 @@ linter and the expensive scanner.
 | `E001` | error | unknown `service` (not in registry) |
 | `E002` | error | unknown `endpoint` for that service |
 | `E003` | error | unknown `condition` — *message lists the declared conditions* |
-| `E004` | error | step requires a context key no prior step in the scenario produces |
+| `E004` | error | step requires a context key that **no keyword anywhere produces** (a typo or missing implementation) |
+| `W105` | warning | step reads a context key before any step *in this scenario* produces it (ordering smell, not a typo) |
 | `E005` | error | duplicate scenario name (fixture lookup is name-keyed) |
 | `E006` | error | label namespace undeclared in `gokata.yml`, or value violates its `enum`/`pattern` *(message lists valid values)* |
 | `E007` | error | data file references `${VAR}` not present in the run environment |
@@ -571,6 +573,11 @@ linter and the expensive scanner.
 `gokata lint` = `mode=validate` running **both passes**. Exit code 1 on any
 `E` or `K0xx error`. ms-level, no execution, no network. **The REST runner
 calls it before spawning anything.**
+
+**Implemented in unit 0.1.3:** `K002`, `K003`, `K006`, `K007`, `K008`,
+`E001`–`E005`, `W101`, `W105`. Deferred: `K001` (needs `RegisterConditions`,
+unit 0.1.4), `K004`/`K005` (need the runtime registry), `E006`/`E007`/
+`W103`/`W104` (need `gokata.yml` + data resolution).
 
 > **How details are extracted (D11) — basic AST, same trick as Ginkgo:**
 > Ginkgo itself ships `ginkgo/outline` — a pure `go/ast` walker over

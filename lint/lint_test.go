@@ -1,0 +1,273 @@
+package lint
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/denisaditya0/gokata/astx"
+	"github.com/denisaditya0/gokata/suite"
+)
+
+func TestReferenceSuiteHasNoErrors(t *testing.T) {
+	r, err := RunPaths("../scenarios", "../tests/steps")
+	if err != nil {
+		t.Fatalf("lint: %v", err)
+	}
+	if r.Errors != 0 {
+		t.Fatalf("errors = %d, want 0:\n%s", r.Errors, r.Text())
+	}
+
+	want := []string{"K003", "K003", "W105", "W105"}
+	if len(r.Findings) != len(want) {
+		t.Fatalf("findings = %d, want %d:\n%s", len(r.Findings), len(want), r.Text())
+	}
+	for _, code := range want {
+		if !hasCode(r, code) {
+			t.Errorf("missing %s:\n%s", code, r.Text())
+		}
+	}
+}
+
+func TestUnknownConditionListsSupported(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok":
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: typo
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: okt}
+`,
+	})
+	f := mustFind(t, r, "E003")
+	if !strings.Contains(f.Message, `supported: ok`) {
+		t.Errorf("message = %q, want it to list supported conditions", f.Message)
+	}
+}
+
+func TestUnknownService(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok":
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: ghost
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: ghost, condition: ok}
+`,
+	})
+	if f := mustFind(t, r, "E001"); !strings.Contains(f.Message, "ghost") {
+		t.Errorf("message = %q, want the service name", f.Message)
+	}
+}
+
+func TestRequiredKeyProducedNowhereIsError(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+func (s Steps) ExecuteX(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		_ = ctx.GetString("ghost")
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: reads ghost
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	})
+	if f := mustFind(t, r, "E004"); !strings.Contains(f.Message, "ghost") {
+		t.Errorf("message = %q, want the key name", f.Message)
+	}
+	if r.Errors == 0 {
+		t.Error("E004 must count as an error")
+	}
+}
+
+func TestKeyProducedElsewhereIsWarning(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/producer.go": `
+package a
+func (s Steps) ExecuteLogin(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		ctx.Set("token", "x")
+	}
+}`,
+		"steps/b/consumer.go": `
+package b
+func (s Steps) ExecuteUse(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		_ = ctx.GetString("token")
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: uses token without login
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: use, service: b, condition: ok}
+`,
+	})
+	if r.Errors != 0 {
+		t.Fatalf("errors = %d, want 0:\n%s", r.Errors, r.Text())
+	}
+	if f := mustFind(t, r, "W105"); !strings.Contains(f.Message, "token") {
+		t.Errorf("message = %q, want the key name", f.Message)
+	}
+}
+
+func TestDeadKeywordAndCondition(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok", "dead":
+	}
+}
+func (s Steps) ExecuteOrphan(condition string) {
+	switch condition {
+	case "ok":
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: uses one condition
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	})
+	if f := mustFindMessage(t, r, "K008", "dead"); !strings.Contains(f.Message, "dead") {
+		t.Errorf("K008 message = %q, want the condition name", f.Message)
+	}
+	if f := mustFind(t, r, "K002"); !strings.Contains(f.Message, "not referenced") {
+		t.Errorf("K002 message = %q", f.Message)
+	}
+}
+
+func TestRawGomegaBecomesError(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+import . "github.com/onsi/gomega"
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok":
+		Expect(1).To(Equal(1))
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: uses x
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	})
+	f := mustFind(t, r, "K006")
+	if f.Severity != Error {
+		t.Errorf("K006 severity = %s, want error", f.Severity)
+	}
+}
+
+func TestDuplicateScenarioName(t *testing.T) {
+	model := suite.BuildModel([]suite.Scenario{
+		{Name: "dup", Labels: map[string][]string{"stage": {"sit"}}, Steps: []suite.Step{{Endpoint: "x", Service: "a", Condition: "ok"}}},
+		{Name: "dup", Labels: map[string][]string{"stage": {"sit"}}, Steps: []suite.Step{{Endpoint: "x", Service: "a", Condition: "ok"}}},
+	})
+	scan := &astx.Scan{Keywords: []astx.Keyword{{
+		Service: "a", Endpoint: "x", Conditions: []string{"ok"},
+		Branches: []astx.Branch{{Condition: "ok"}},
+	}}}
+	r := Run(model, scan)
+	mustFind(t, r, "E005")
+}
+
+func TestNoLabelsWarns(t *testing.T) {
+	model := suite.BuildModel([]suite.Scenario{
+		{Name: "bare", Steps: []suite.Step{{Endpoint: "x", Service: "a", Condition: "ok"}}},
+	})
+	scan := &astx.Scan{Keywords: []astx.Keyword{{
+		Service: "a", Endpoint: "x", Conditions: []string{"ok"},
+		Branches: []astx.Branch{{Condition: "ok"}},
+	}}}
+	r := Run(model, scan)
+	if f := mustFind(t, r, "W101"); f.Severity != Warning {
+		t.Errorf("W101 severity = %s, want warning", f.Severity)
+	}
+}
+
+// --- helpers ---
+
+func lintTemp(t *testing.T, files map[string]string) *Report {
+	t.Helper()
+	base := t.TempDir()
+	for rel, body := range files {
+		path := filepath.Join(base, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := RunPaths(filepath.Join(base, "scenarios"), filepath.Join(base, "steps"))
+	if err != nil {
+		t.Fatalf("lint: %v", err)
+	}
+	return r
+}
+
+func hasCode(r *Report, code string) bool {
+	for _, f := range r.Findings {
+		if f.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func mustFind(t *testing.T, r *Report, code string) Finding {
+	t.Helper()
+	for _, f := range r.Findings {
+		if f.Code == code {
+			return f
+		}
+	}
+	t.Fatalf("no %s finding:\n%s", code, r.Text())
+	return Finding{}
+}
+
+func mustFindMessage(t *testing.T, r *Report, code, substr string) Finding {
+	t.Helper()
+	for _, f := range r.Findings {
+		if f.Code == code && strings.Contains(f.Message, substr) {
+			return f
+		}
+	}
+	t.Fatalf("no %s finding mentioning %q:\n%s", code, substr, r.Text())
+	return Finding{}
+}

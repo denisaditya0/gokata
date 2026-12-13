@@ -79,7 +79,7 @@ func (s Steps) ExecuteLogin(condition string) {
 	}
 }
 
-func TestNonLiteralArgsAreSkipped(t *testing.T) {
+func TestNonLiteralCaseIsK007(t *testing.T) {
 	dir := tempSteps(t, "x", `package x
 
 func (s Steps) ExecuteThing(condition string) {
@@ -97,6 +97,9 @@ func (s Steps) ExecuteThing(condition string) {
 	kw := scan.Keywords[0]
 	if len(kw.Conditions) != 0 {
 		t.Errorf("conditions = %v, want none (non-literal case)", kw.Conditions)
+	}
+	if len(scan.Findings) != 1 || scan.Findings[0].Code != "K007" {
+		t.Errorf("findings = %v, want one K007", scan.Findings)
 	}
 }
 
