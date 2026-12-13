@@ -439,21 +439,28 @@ every auth scenario. Feature-level review, few files, and a natural future
 home for shared `Background:` step sequences.
 
 ```yaml
-# scenarios/products.yml
-# $schema: https://<org>/gokata/scenario.schema.json
-scenario: E2E: Login then get product
-data: e2e-login              # explicit fixture key (decided D8) — NOT the scenario name
-service: products            # owner / regression grouping (structural, framework-reserved)
-labels:                      # client-declared namespaces (§2.4) — shape: decided D10
-  stage: [sit, staging]      # ← example client values
-  ticket: [PROJ-123]         # ← example client values
-serial: false                # D6: PARALLEL is the default; serial: true opts this
-                             # scenario out of parallel scheduling (costly shared
-                             # resources, order-dependent side effects)
-steps:
-  - {endpoint: login,       service: auth,     condition: success}
-  - {endpoint: get-product, service: products, condition: success}
+# scenarios/products.yml — one file per feature/service (D2), a list of scenarios
+# $schema: https://raw.githubusercontent.com/<org>/gokata/main/scenario.schema.json
+scenarios:
+  - scenario: E2E: Login then get product
+    data: e2e-login              # explicit fixture key (decided D8) — NOT the scenario name
+    service: products            # owner / regression grouping (structural, framework-reserved)
+    labels:                      # client-declared namespaces (§2.4) — shape: decided D10
+      stage: [sit, staging]      # ← example client values
+      ticket: [PROJ-123]         # ← example client values
+    serial: false                # D6: PARALLEL is the default; serial: true opts this
+                                 # scenario out of parallel scheduling (costly shared
+                                 # resources, order-dependent side effects)
+    steps:
+      - {endpoint: login,       service: auth,     condition: success}
+      - {endpoint: get-product, service: products, condition: success}
+  # …further scenarios of this feature follow in the same file
 ```
+
+> **Format note (shipped in v0.1.1):** the file is a `scenarios:` **list** —
+> D2 puts a whole feature's scenarios in one file, so a bare top-level
+> mapping can't hold them. The parser (`gokata suite`) and the generated
+> `scenario.schema.json` both enforce exactly this shape.
 
 **Fixture lookup (decided D8):** `data:` is the *only* key used to find the
 scenario's block in `data/<mode>/<name>/<stage>.yml`. Renaming a scenario's
@@ -906,6 +913,22 @@ survey. **Nothing here is scheduled** until promoted into §10.
 | B4 | **Tracker reconciliation lint** (scenario must exist as a Jira Test issue) | `TestSuiteUtil.getListJiraScenario` JQL exact-match, run-fails-if-missing | **client plugin**: only active if `gokata.yml` declares `tracker: {type: jira, …}`. Neutrality preserved — the framework ships no Jira knowledge. |
 | B5 | **Naming-convention lints** (lowercase, `verb object with condition`, steps never labeled) | `TestSuiteUtil` lowercase rule + verb patterns | rules themselves are config-declared patterns, not hardcoded |
 | B6 | **Data root precedence** (project → service → stage, env-prefix row filter) | `InternalData.getDataTest` 3 roots | layout already mode-shaped (`data/<mode>/<name>/<stage>`); precedence is a resolver enhancement |
+
+---
+
+## 13. Working agreement (change control)
+
+1. **Handoff before code.** No implementation starts without a brief stating:
+   what the change does, which packages/modules it touches, files to be
+   created/modified, the approach, risks, and how it will be verified.
+2. **Review before commit.** Nothing is committed — and no tag/release is cut —
+   until the change is presented as a *review package* and approved.
+3. **Review package contents:** `git diff --stat`, notable decisions or
+   deviations from the handoff, verification output (build/vet/test/CI), and
+   the proposed commit message.
+4. **Tags and releases follow the same rule:** proposed → approved → cut.
+   (Automated `version.yml` tagging inherits approval of the push that
+   triggers it: no push without review.)
 
 **Design nuance recorded (no decision needed):** the Katalon template
 overloads *one* string — scenario filename = Jira Test summary = datatest key.

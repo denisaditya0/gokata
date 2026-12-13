@@ -1,0 +1,46 @@
+# AGENTS.md
+
+Instructions for AI agents working in this repo. The design contract is
+[DESIGN.md](DESIGN.md); the working agreement (handoff → review → commit) is
+DESIGN.md §13.
+
+## Code style
+
+- Write **straight, simple code**: clear names, short functions, no cleverness.
+- **Comments: less is more.** One short line only where the *why* is not
+  obvious from the code itself.
+- Long comments are for **genuinely technical content only**: a format spec, a
+  concurrency or security note, a non-obvious invariant. Never narrate what
+  the code does.
+- Error messages say what failed and what to do about it.
+
+## Language
+
+- Plain English, direct sentences. Short beats clever.
+- No enthusiasm comments, no marketing tone in code.
+
+## Workflow
+
+- **Handoff before code**: state the change, packages touched, files, risks,
+  verification plan (DESIGN.md §13).
+- **Review before commit**: nothing is committed or tagged until approved.
+- Update DESIGN.md in the same change when behavior or format changes.
+
+## Repo map
+
+| Path | Contents |
+|---|---|
+| `suite/` | scenario model, YAML parser, JSON schema, versioned emit |
+| `dsl/` | `Hit().FromService().WithCondition()` keyword builder |
+| `state/` | test context, fixtures, mode flags |
+| `checks/` | assertion seam (real vs dry checker) |
+| `httpx/` | HTTP client, validators, config, redaction |
+| `events/` | NDJSON event stream |
+| `registry/` | service → keyword map |
+| `astx/`, `graph/` | frozen stubs for phase 1 / phase 2 |
+| `scenarios/` | authoring YAML (parsed by `gokata suite`) |
+| `tests/` | Ginkgo suite, hooks, keyword implementations |
+| `cmd/gokata/` | CLI (`version`, `suite`; more verbs with their phases) |
+
+Release train: `v0.0.x` = plumbing (done), `v0.1.x` = phase 1 (lint),
+then `v0.2.x`… per DESIGN.md §10.2. Patch numbers are assigned by CI.
