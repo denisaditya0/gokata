@@ -15,6 +15,7 @@ tests/scenarios/events.jsonl
 tests/scenarios/journey.json
 tests/scenarios/journey.mmd
 dryrun*.json
+bin/
 
 # web/journey.json is intentionally tracked as sample data for the dashboard
 !web/journey.json

@@ -17,6 +17,21 @@ run-tests.bat fast service products sit
 run-tests.bat list "products"
 ```
 
+## CLI
+
+```bash
+go run ./cmd/gokata suite            # scenarios/*.yml -> suite model JSON
+go run ./cmd/gokata suite --schema   # editor schema (linter layer 1)
+go run ./cmd/gokata astx             # keyword extraction from tests/steps
+go run ./cmd/gokata lint             # K/E/W findings; exit 1 on errors
+```
+
+Install a pinned version:
+
+```bash
+go install github.com/denisaditya0/gokata/cmd/gokata@v0.1.8
+```
+
 ## Example
 ```
 ❯ ./run-tests.bat run project PROJ-123 sit

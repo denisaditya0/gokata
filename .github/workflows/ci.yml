@@ -25,6 +25,14 @@ jobs:
         run: go test ./...
         env:
           DRY_RUN: "true"
+      - name: Build gokata CLI
+        run: go build -o bin/gokata ./cmd/gokata
+      - name: Dogfood - suite model
+        run: ./bin/gokata suite > /dev/null
+      - name: Dogfood - astx
+        run: ./bin/gokata astx > /dev/null
+      - name: Dogfood - lint
+        run: ./bin/gokata lint
 
   # Auto-patch tagging on a green merge (§10.1). Lives here so a merge produces
   # two workflow runs (ci + release), not three.

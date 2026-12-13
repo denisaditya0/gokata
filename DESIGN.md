@@ -163,7 +163,9 @@ a clone boundary anyway. Three rules keep that split cheap:
    After the split these paths must not change; the operation is
    `git filter-repo` over the directories + one new `go.mod`. Zero code edits.
 2. **Ship `examples/reference-suite/`** in the framework repo permanently and
-   run it in CI — living documentation that cannot drift.
+   run it in CI — living documentation that cannot drift. *While monorepo:* the
+   repo's own `scenarios/` + `tests/` are that suite (CI dogfoods them every
+   push); they move under `examples/` at the phase-3 split.
 3. **Tag on every merge to main** (`v0.x` until the suite schema freezes, then `v1.0.0`).
    When suites become separate repos they already know how to `require` and
    bump a version.
@@ -300,7 +302,7 @@ decided now rather than discovered later.
 | Phase | Tag | Ships |
 |---|---|---|
 | plumbing | **`v0.0.2`** ✅ | package skeleton (§2.1 split, module at repo root), renames (`S`→`Scenario`, `ctx`→`state`), `suiteVersion` + `gokata --version`, **redaction (§5.3)**, `ci.yml` + `release.yml` |
-| 1 | **`v0.1.x`** | suite model + `astx` + `gokata lint` |
+| 1 | **`v0.1.x`** ✅ complete | suite model + `astx` + `gokata lint` + `gokata.yml` |
 | 2 | **`v0.2.x`** | `mode=scan`, graph/mindmap emits |
 | 3 | **`v0.3.x`** | `serve`, runner, store-fs, reports |
 | 4 | **`v0.4.x`** | scenario editing, LSP, MCP tools |
@@ -853,7 +855,7 @@ workflow nests as a job in the same run). A PR produces one `ci` run with
 | **0.1.2** | `astx/`: `Execute*` endpoints, literal `case` conditions, `Set/Get/TD*` keys, `Validate*` literal args, `file:line`; `RegisterConditions` override; **K006 raw-`Expect` detection** | extraction matches a hand-audit of `auth`+`products` |
 | **0.1.3** | `gokata lint` verb; K-series (K001–K007) + static E/W subset; text + JSON findings; exit codes | seeded faults (typo'd condition, unknown service, raw `Expect`, missing producer) all caught |
 | **0.1.4** | `gokata.yml` client config: label namespaces, `enum`/`pattern` validation, `runContext` marker, `labelIndex` | unknown namespace/value errors *list the valid set* |
-| **0.1.5** | `examples/reference-suite/` (ported from `core/tests`); dogfood `gokata lint` job in `ci.yml`; README | **CI green including dogfood → phase 1 done** |
+| **0.1.5** | dogfood CI gate: `suite` → `astx` → `lint` on every push (the repo's own `scenarios/` + `tests/` are the reference suite while monorepo); README CLI docs | **CI green including dogfood → phase 1 done** ✅ |
 
 #### Phase 2 — `v0.2.x`: scan & visualization
 
