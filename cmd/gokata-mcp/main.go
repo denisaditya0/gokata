@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/mcp"
 	"github.com/denisaditya0/gokata/serve"
 	"github.com/denisaditya0/gokata/store"
@@ -28,10 +29,23 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gokata-mcp: %v\n", err)
 		os.Exit(1)
 	}
-	st, err := store.NewFS(resolve(base, *storeDir))
+	cfg, err := config.Load(resolve(base, *configPath))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gokata-mcp: %v\n", err)
 		os.Exit(1)
+	}
+	if plugin := cfg.Plugins["store"]; plugin != nil {
+		if path, ok := plugin["path"].(string); ok && path != "" && !filepath.IsAbs(path) {
+			plugin["path"] = resolve(base, path)
+		}
+	}
+	st, err := store.FromConfig(cfg.Plugins, resolve(base, *storeDir))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gokata-mcp: %v\n", err)
+		os.Exit(1)
+	}
+	if closer, ok := st.(interface{ Close() error }); ok {
+		defer closer.Close()
 	}
 	var runner serve.Runner
 	if *binary != "" {

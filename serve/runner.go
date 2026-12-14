@@ -14,12 +14,13 @@ import (
 
 // RunRequest is the POST /runs body.
 type RunRequest struct {
-	Ref            string   `json:"ref"`
-	Mode           string   `json:"mode"`
-	Filter         string   `json:"filter"`
-	Emits          []string `json:"emits,omitempty"`
-	Procs          int      `json:"procs,omitempty"`
-	IdempotencyKey string   `json:"idempotencyKey,omitempty"`
+	Ref            string              `json:"ref"`
+	Mode           string              `json:"mode"`
+	Filter         string              `json:"filter"`
+	Labels         map[string][]string `json:"labels,omitempty"`
+	Emits          []string            `json:"emits,omitempty"`
+	Procs          int                 `json:"procs,omitempty"`
+	IdempotencyKey string              `json:"idempotencyKey,omitempty"`
 }
 
 // Runner starts and cancels a run. The REST layer stays stateless.

@@ -64,7 +64,7 @@ func usage(w *os.File) {
 func runServe(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("addr", ":8080", "listen address")
-	storeDir := fs.String("store", "reports", "run store directory")
+	storeDir := fs.String("store", "reports", "run store directory (ignored when plugins.store is configured)")
 	scenarios := fs.String("scenarios", "scenarios", "scenario dir or file")
 	steps := fs.String("steps", "tests/steps", "keyword source dir")
 	binary := fs.String("binary", "", "compiled suite binary (enables POST /v1/runs)")
@@ -88,10 +88,18 @@ func runServe(args []string) int {
 		return 1
 	}
 
-	st, err := store.NewFS(*storeDir)
+	cfg, err := config.Load("")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
 		return 1
+	}
+	st, err := store.FromConfig(cfg.Plugins, *storeDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+		return 1
+	}
+	if closer, ok := st.(interface{ Close() error }); ok {
+		defer closer.Close()
 	}
 	srv := serve.New(st, suite.BuildModel(parsed))
 	srv.ScenariosDir = *scenarios

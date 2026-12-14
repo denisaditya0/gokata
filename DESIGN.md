@@ -124,7 +124,7 @@ gokata/
 ├── workspace/                 # git fetch/worktree + per-SHA build cache
 │
 │   ══ STORE — persistence  [port: Store] ══
-├── store/                     # fs default; sqlite / s3 / postgres as plugins (D4)
+├── store/                     # fs default; sqlite plugin (0.5.1); s3/postgres later (D4)
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
@@ -255,30 +255,33 @@ alike, and testable without a single socket.
 
 | Port | Default impl | Plugin implementations | Phase |
 |---|---|---|---|
-| **Store** (runs, reports, events) | filesystem (`reports/`) | SQLite, Postgres, S3/object store | 3 / 5 (D4) |
+| **Store** (runs, reports, events) | filesystem (`reports/`) | SQLite (0.5.1), Postgres, S3/object store | 3 / 5 (D4) |
 | **Executor** (how a run happens) | spawn compiled suite binary | in-process, Docker/K8s job, remote agent | 3 |
-| **Queue** (run dispatch) | in-process semaphore (`serve.Queue`, idempotent) | Redis / SQS / DB-backed — needed when `serve` runs multi-replica | 3 → 5 |
+| **Queue** (run dispatch) | in-process semaphore (`serve.Queue`, idempotent) | Redis / SQS / DB-backed — needed when `serve` runs multi-replica | 3 (scale deferred beyond v0.5.x) |
 | **Secrets** | `secrets.Env` + `${VAR}` interpolation | `secrets.Files` (mounted files), Vault, AWS SM, K8s secrets | 3 |
 | **EventSink** (live output) | `events.jsonl` | SSE, WebSocket, message queue | 3 |
 | **Renderer** (suite model → view) | JSON + mermaid | mindmap, markmap, OPML, dot, HTML | 2 |
 | **Report** (run result → document) | Ginkgo JSON *(raw, already produced)* | HTML, PDF, Markdown, **JUnit XML** (CI ingest), Slack/email body — client templates | 3 (data) / 5 (formats) |
-| **Notifier** (run finished) | log line | webhook, Slack, email | 5 |
+| **Notifier** (run finished) | log line | webhook, Slack, email | deferred beyond v0.5.x |
 | **Tracker** (traceability) | none | Jira/other (activates B4) — deferred beyond v0.4.0 | deferred |
 | **Auth** (REST) | none *(default — D5)* | basic, token, mTLS — adapter-level plugin middleware | 3+ |
 | **KeywordKind** | `http` | database, web, grpc — *client-registered* (B1) | client-side |
 
 **Plugin mechanism (deliberately boring):** in-process registry + config
-selection — `store: {type: s3, …}` in `gokata.yml` resolves through
-`RegisterStore("s3", factory)`, the *same pattern* as label namespaces (§2.4),
+selection — `plugins.store: {type: sqlite, dsn: …}` in `gokata.yml` resolves
+through `RegisterStore("sqlite", factory)`, the *same pattern* as label
+namespaces (§2.4),
 keyword kinds (B1), and the existing `Checker` strategy in `checks/`. Go's
 `plugin` package is ABI-fragile and cross-compile-hostile; heavy external
-integrations should be **subprocess/HTTP adapters**, not `.so` files.
+integrations should be **subprocess/HTTP adapters**, not `.so` files. Switching
+`plugins.store.type` starts with an empty store: filesystem→SQLite migration
+is not part of 0.5.1 (D4).
 
 **Scalability rules this shape buys:**
 
 1. **`serve` is stateless** — every run's state lives in `Store`, so N server
    replicas work immediately; the `Queue` port is the only thing that grows
-   from single-node semaphore → Redis/SQS.
+   from single-node semaphore → Redis/SQS (deferred beyond v0.5.x).
 2. **Events are persisted, not just streamed** → SSE clients can reconnect and
    replay from `Store` (and history/trend phase 5 reads the same data).
 3. **Core purity** = `gokata lint` runs in CI with zero config, zero DB, zero
@@ -310,7 +313,7 @@ decided now rather than discovered later.
 | 2 | **`v0.2.0`** ✅ | `mode=scan`, graph/mindmap emits |
 | 3 | **`v0.3.0`** | `serve`, runner, store-fs, reports |
 | 4 | **`v0.4.0`** | scenario editing, LSP, MCP tools |
-| 5 | **`v0.5.0`** | history/trend, store plugins |
+| 5 | **`v0.5.0`** | history/trend, reports, security & performance audits |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
@@ -710,9 +713,11 @@ GET  /suite/mindmap              mermaid mindmap / markmap
 GET  /suite/keywords             registry: services → endpoints → conditions
 POST /lint                       {suite} → findings[]        (same engine as gokata lint)
 
-POST /runs                       {ref, mode, filter, data, emits, procs?} → {runId}
-GET  /runs                       recent runs + states
+POST /runs                       {ref, mode, filter, labels?, emits, procs?} → {runId}
+GET  /runs?status=&label=&limit=&offset=
+                                 recent runs + states (filters/pagination; X-Total-Count)
 GET  /runs/{id}                  state, outcome, ginkgo summary
+GET  /runs/{id}/history          persisted, redacted event timeline (0.5.1)
 GET  /runs/{id}/events           SSE live stream (NDJSON → text/event-stream)
 GET  /runs/{id}/report?format=… rendered report (default json; html/pdf/junit
                                 as plugins) + raw artifacts for download
@@ -924,17 +929,17 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 
 *Gate: an agent authors → validates → dry-runs a new scenario unattended.*
 
-#### Phase 5 — `v0.5.x`: history & scale
+#### Phase 5 — `v0.5.x`: history & hardening
 
 | Patch | Delivers |
 |---|---|
 | **0.5.1** | Store SQLite + `/runs` history endpoints |
 | **0.5.2** | trend/pass-rate views + flake detection |
 | **0.5.3** | HTML/PDF report renderers (client templates) |
-| **0.5.4** | Queue port (Redis) + Notifier (webhook) for multi-replica `serve` |
-| **0.5.5** | S3 store plugin + retention at scale |
+| **0.5.4** | security audit: redaction coverage (§5.3), secrets handling, auth plugin, dependency audit — fixes land in this unit |
+| **0.5.5** | performance audit: benchmarks, `go test -race`, 1000-run history query timing — fixes land in this unit |
 
-*Gate: 1000-run history queryable, dashboards stable under concurrent runs.*
+*Gate: 1000-run history queryable and fast; security and performance reviews clean.*
 
 #### `v1.0.0` — schema freeze
 
@@ -954,7 +959,7 @@ its phase*, not undecided — see the table at the end of this section.
 | D2 | **One scenario file per feature/service** (`scenarios/products.yml`) | feature-level review, low file churn, future home for `Background:` |
 | D8 | **Explicit `data:` key** in the scenario, sole fixture lookup key | renaming a scenario must never break fixtures (kills `W103` at the root) |
 | D3 | **Monorepo now → split at phase 3** (when the runner lands) | fast atomic schema churn during prototyping; the runner needs a clone boundary anyway. Split-proofing rules in §2.3 |
-| D4 | **Store is a port with an adoption ladder**: filesystem → SQLite (local) → database → S3/object, each added as a plugin *when needed* | `fs` covers phase 3 alone; SQLite when local history hurts; DB/S3 when scale demands — no premature infrastructure |
+| D4 | **Store is a port with an adoption ladder**: filesystem → SQLite (local) → database → S3/object, each added as a plugin *when needed* | `fs` covers phase 3; SQLite ships at 0.5.1; DB/S3 beyond v0.5.x when scale demands — no premature infrastructure |
 | D5 | **Auth is an adapter-level plugin, default = none** (basic/token/mTLS added later, config-selected) | runs are internal by default; auth is deployment-specific middleware, never core logic |
 | D6 | **Parallel by default; scenarios opt out with `serial: true`** (costly shared resources, stateful sandboxes, order-dependent side effects). Run-level `procs` knob | Ginkgo already models this (`Serial` decorator); authoring rule: if scenarios depend on each other's *output*, merge them into one scenario with two steps — lint pushes that way instead of growing cross-scenario ordering |
 | D7 | **Phase-1 renames: `S` → `Scenario`, `ctx` → `state`** (deprecated aliases kept one release: `type S = Scenario`) | both are exported public-API nouns; phase 1 rewrites the module anyway, so renaming is free *now* and a breaking change forever after. One-letter types don't survive an SDK/LSP/MCP; `ctx` collides with Go's `context.Context` idiom |
@@ -968,7 +973,8 @@ its phase*, not undecided — see the table at the end of this section.
 
 | Topic | Arrives | Default meanwhile |
 |---|---|---|
-| Which Store impl ships after `fs` | phase 5, driven by real history pain | filesystem |
+| Store impl after SQLite (Postgres/S3/object) | beyond v0.5.x, driven by real scale pain | SQLite (0.5.1) |
+| Multi-replica Queue (Redis/SQS) + Notifier (webhook) | beyond v0.5.x, driven by deployment pain | in-process semaphore, log line |
 | Auth plugin flavor (basic / token / mTLS) | phase 3, driven by deployment exposure | none |
 | `--procs` default & per-suite caps | phase 3 executor tuning | Ginkgo default |
 | **Runner engine: hand-rolled lifecycle vs embed `go-workflows`** (own fork: durable execution, scheduler, retries, PG store) | phase 3 spike | hand-rolled state machine (§5.1) |

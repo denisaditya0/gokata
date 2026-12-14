@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/denisaditya0/gokata/config"
@@ -53,6 +54,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/runs", s.listRuns)
 	mux.HandleFunc("GET /v1/runs/{id}", s.getRun)
 	mux.HandleFunc("GET /v1/runs/{id}/events", s.runEvents)
+	mux.HandleFunc("GET /v1/runs/{id}/history", s.runHistory)
 	mux.HandleFunc("GET /v1/runs/{id}/report", s.getReport)
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", s.cancelRun)
 	mux.HandleFunc("DELETE /v1/runs/{id}", s.deleteRun)
@@ -139,7 +141,7 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run := store.Run{
-		ID: id, SHA: req.Ref, Status: "queued",
+		ID: id, SHA: req.Ref, Status: "queued", Labels: req.Labels,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 	if err := s.Store.Put(r.Context(), run); err != nil {
@@ -169,7 +171,18 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, runs)
+	runs, err = filterRuns(runs, r)
+	if err != nil {
+		http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	page, total, err := paginateRuns(runs, r)
+	if err != nil {
+		http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
+	writeJSON(w, http.StatusOK, page)
 }
 
 func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {

@@ -51,6 +51,7 @@ DESIGN.md §13.
 | `config/` | `gokata.yml` loader, label namespaces, run context |
 | `httpx/` | HTTP client, validators, config, redaction |
 | `events/` | NDJSON event stream |
+| `store/` | run Store port, filesystem and SQLite backends, plugin registry |
 | `registry/` | service → keyword map |
 | `astx/`, `graph/` | frozen stubs for phase 1 / phase 2 |
 | `scenarios/` | authoring YAML (parsed by `gokata suite`) |
