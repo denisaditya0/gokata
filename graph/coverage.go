@@ -6,8 +6,8 @@ import (
 	"github.com/denisaditya0/gokata/suite"
 )
 
-// Coverage mirrors lint K002 (unreferenced keywords/conditions) and K003
-// (produced keys nobody reads) as a view over the suite model. It reports, it
+// Coverage mirrors lint K002 (unreferenced keywords), K008 (unreferenced
+// conditions) and K003 (produced keys nobody reads) as a view over the model. It reports, it
 // does not lint: no finding is raised here.
 type Coverage struct {
 	Keywords               []KeywordCoverage   `json:"keywords"`
@@ -43,10 +43,10 @@ type KeyCoverage struct {
 	Covered   bool     `json:"covered"`
 }
 
-// BuildCoverage projects the model onto the K002/K003 matrix.
+// BuildCoverage projects the model onto the K002/K008/K003 matrix. Only
+// keyword branches and keyword dataflow count, exactly as lint does.
 func BuildCoverage(m suite.Model) Coverage {
 	c := Coverage{}
-	stepData := scenarioFlow(m.Scenarios)
 	steps := map[stepKey]bool{}
 	usedIn := map[stepKey][]string{}
 	for _, sc := range m.Scenarios {
@@ -79,10 +79,14 @@ func BuildCoverage(m suite.Model) Coverage {
 		}
 		c.Keywords = append(c.Keywords, kc)
 
-		for _, name := range conditionsOf(kw, stepData) {
-			key := stepKey{kw.Service, kw.Endpoint, name}
+		// lint K008 checks implemented branches only and skips "default".
+		for _, b := range kw.Branches {
+			if b.Condition == "default" {
+				continue
+			}
+			key := stepKey{kw.Service, kw.Endpoint, b.Condition}
 			cc := ConditionCoverage{
-				Service: kw.Service, Endpoint: kw.Endpoint, Condition: name,
+				Service: kw.Service, Endpoint: kw.Endpoint, Condition: b.Condition,
 				Referenced: conditionUsed[key], Scenarios: appendUniques(nil, usedIn[key]...),
 			}
 			if !cc.Referenced {
@@ -91,6 +95,7 @@ func BuildCoverage(m suite.Model) Coverage {
 			c.Conditions = append(c.Conditions, cc)
 		}
 
+		// K003 reads are keyword-level only; scenario steps are not readers here.
 		for _, key := range kw.Produces {
 			addUse(producers, key, where)
 		}
@@ -98,21 +103,7 @@ func BuildCoverage(m suite.Model) Coverage {
 			addUse(consumers, key, where)
 		}
 		for _, b := range kw.Branches {
-			for _, key := range b.Produces {
-				addUse(producers, key, where)
-			}
 			for _, key := range b.Requires {
-				addUse(consumers, key, where)
-			}
-		}
-	}
-	for _, sc := range m.Scenarios {
-		for _, st := range sc.Steps {
-			where := st.Service + "/" + st.Endpoint
-			for _, key := range st.Produces {
-				addUse(producers, key, where)
-			}
-			for _, key := range st.Requires {
 				addUse(consumers, key, where)
 			}
 		}

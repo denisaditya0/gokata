@@ -784,8 +784,9 @@ walks only those types, so adding a format never touches capture or the model.
    existing `web/` drawer already renders step detail from the same JSON.
 5. **History / trend** (new): runs over time from stored reports; pass rate per
    label, flake detection (same scenario failing across N runs).
-6. **Coverage** (exists): which keywords/conditions are never referenced and
-   which produced keys are never read (`K002`/`K003`) — `COVERAGE_OUT`.
+6. **Coverage** (exists): which keywords (`K002`) and implemented conditions
+   (`K008`) no scenario reaches, and which produced keys are never read
+   (`K003`) — `COVERAGE_OUT`.
 
 Scenario step assertions come from the keyword branch matching the step's
 condition (falling back to the keyword rollup), so a graph never shows the

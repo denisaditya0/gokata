@@ -7,8 +7,8 @@ import (
 	"github.com/denisaditya0/gokata/graph"
 )
 
-// CoverageMarkdown renders the K002/K003 matrix: which keywords and conditions
-// no scenario reaches, and which produced keys nobody reads.
+// CoverageMarkdown renders the K002/K008/K003 matrix: which keywords and
+// conditions no scenario reaches, and which produced keys nobody reads.
 func CoverageMarkdown(c graph.Coverage) string {
 	var b strings.Builder
 	b.WriteString("# Coverage\n")
@@ -21,7 +21,7 @@ func CoverageMarkdown(c graph.Coverage) string {
 			cell(k.Service), cell(k.Endpoint), yesNo(k.Referenced), cell(k.Source))
 	}
 
-	b.WriteString("\n## Conditions (K002)\n\n")
+	b.WriteString("\n## Conditions (K008)\n\n")
 	b.WriteString("| Service | Endpoint | Condition | Referenced | Scenarios |\n")
 	b.WriteString("|---|---|---|---|---|\n")
 	for _, cnd := range c.Conditions {

@@ -81,7 +81,8 @@ func BuildDataflow(m suite.Model) Dataflow {
 		}
 	}
 
-	// Keyword-level uses are declared, not observed in a scenario.
+	// Keyword declarations are kept even when a step also uses the key: they
+	// are different edges (declared vs observed) and render to one node.
 	for _, kw := range m.Keywords {
 		u := Use{
 			ID:      "n_" + sanitize(kw.Service+"_"+kw.Endpoint),
@@ -90,15 +91,11 @@ func BuildDataflow(m suite.Model) Dataflow {
 		}
 		for _, key := range kw.Produces {
 			kf := get(key)
-			if len(kf.Producers) == 0 {
-				kf.Producers = appendUse(kf.Producers, u)
-			}
+			kf.Producers = appendUse(kf.Producers, u)
 		}
 		for _, key := range kw.Requires {
 			kf := get(key)
-			if len(kf.Consumers) == 0 {
-				kf.Consumers = appendUse(kf.Consumers, u)
-			}
+			kf.Consumers = appendUse(kf.Consumers, u)
 		}
 	}
 

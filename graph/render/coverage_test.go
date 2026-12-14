@@ -42,13 +42,14 @@ func TestDataflowMermaidEmptyModel(t *testing.T) {
 func TestCoverageMarkdownShape(t *testing.T) {
 	m := suite.Model{Keywords: []suite.Keyword{{
 		Service: "auth", Endpoint: "unused", Conditions: []string{"success"},
+		Branches: []suite.Branch{{Condition: "success"}},
 		Produces: []string{"orphan"},
 	}}}
 	got := CoverageMarkdown(graph.BuildCoverage(m))
 
 	for _, want := range []string{
 		"## Keywords (K002)", "| auth | unused | no |",
-		"## Conditions (K002)", "| auth | unused | success | no |",
+		"## Conditions (K008)", "| auth | unused | success | no |",
 		"## Context keys (K003)", "| orphan | auth/unused |  | no |",
 		"Unused keywords: 1 · unreferenced conditions: 1 · unconsumed keys: 1",
 	} {
