@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/lint"
+	"github.com/denisaditya0/gokata/serve"
+	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
 )
 
@@ -33,6 +36,8 @@ func main() {
 		os.Exit(runAstx(args[1:]))
 	case "lint":
 		os.Exit(runLint(args[1:]))
+	case "serve":
+		os.Exit(runServe(args[1:]))
 	case "--help", "-h", "help":
 		usage(os.Stdout)
 	default:
@@ -50,8 +55,57 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  suite --events F --steps DIR  enrich the model with a scan stream + astx detail")
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
+	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "verbs lint | scan | run | serve | gen ship with their phases; see DESIGN.md §10.2")
+}
+
+// runServe exposes the suite model and run lifecycle over REST /v1.
+func runServe(args []string) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	addr := fs.String("addr", ":8080", "listen address")
+	storeDir := fs.String("store", "reports", "run store directory")
+	scenarios := fs.String("scenarios", "scenarios", "scenario dir or file")
+	steps := fs.String("steps", "tests/steps", "keyword source dir")
+	binary := fs.String("binary", "", "compiled suite binary (enables POST /v1/runs)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	info, err := os.Stat(*scenarios)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+		return 1
+	}
+	var parsed []suite.Scenario
+	if info.IsDir() {
+		parsed, err = suite.LoadScenarioDir(*scenarios)
+	} else {
+		parsed, err = suite.LoadScenarioFile(*scenarios)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "✗ %v\n", err)
+		return 1
+	}
+
+	st, err := store.NewFS(*storeDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+		return 1
+	}
+	srv := serve.New(st, suite.BuildModel(parsed))
+	srv.ScenariosDir = *scenarios
+	srv.StepsDir = *steps
+	if *binary != "" {
+		srv.Runner = &serve.LocalRunner{Binary: *binary, Store: st}
+	}
+
+	fmt.Fprintf(os.Stderr, "gokata: serving /v1 on %s\n", *addr)
+	if err := http.ListenAndServe(*addr, srv.Handler()); err != nil {
+		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+		return 1
+	}
+	return 0
 }
 
 // runLint implements `gokata lint`: K/E/W findings; exit 1 on errors.

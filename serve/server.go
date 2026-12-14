@@ -1,0 +1,287 @@
+package serve
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"time"
+
+	"github.com/denisaditya0/gokata/config"
+	"github.com/denisaditya0/gokata/graph"
+	"github.com/denisaditya0/gokata/graph/render"
+	"github.com/denisaditya0/gokata/lint"
+	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/suite"
+)
+
+// Server holds only immutable config plus ports. Every mutable run fact is
+// read from or written to Store.
+type Server struct {
+	Store        store.Store
+	Model        suite.Model
+	Runner       Runner
+	Queue        *Queue
+	ScenariosDir string
+	StepsDir     string
+	ConfigPath   string
+}
+
+func New(st store.Store, model suite.Model) *Server {
+	return &Server{Store: st, Model: model, Queue: NewQueue(1)}
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/suite", s.getModel)
+	mux.HandleFunc("GET /v1/suite/mindmap", s.getMindmap)
+	mux.HandleFunc("GET /v1/suite/keywords", s.getKeywords)
+	mux.HandleFunc("POST /v1/lint", s.postLint)
+	mux.HandleFunc("POST /v1/runs", s.postRun)
+	mux.HandleFunc("GET /v1/runs", s.listRuns)
+	mux.HandleFunc("GET /v1/runs/{id}", s.getRun)
+	mux.HandleFunc("GET /v1/runs/{id}/events", s.runEvents)
+	mux.HandleFunc("POST /v1/runs/{id}/cancel", s.cancelRun)
+	mux.HandleFunc("DELETE /v1/runs/{id}", s.deleteRun)
+	return mux
+}
+
+func (s *Server) getModel(w http.ResponseWriter, r *http.Request) {
+	data, err := s.Model.RedactedJSON()
+	if err != nil {
+		http.Error(w, "suite: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
+}
+
+func (s *Server) getMindmap(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte(render.MindmapMermaid(graph.BuildMindmap(s.Model))))
+}
+
+func (s *Server) getKeywords(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.Model.Keywords)
+}
+
+func (s *Server) postLint(w http.ResponseWriter, r *http.Request) {
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil {
+		http.Error(w, "lint config: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	scenarios := s.ScenariosDir
+	if scenarios == "" {
+		scenarios = "scenarios"
+	}
+	steps := s.StepsDir
+	if steps == "" {
+		steps = "tests/steps"
+	}
+	report, err := lint.RunPathsWithConfig(scenarios, steps, cfg)
+	if err != nil {
+		http.Error(w, "lint: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
+	if s.Runner == nil {
+		http.Error(w, "serve: no runner configured", http.StatusServiceUnavailable)
+		return
+	}
+	var req RunRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&req); err != nil {
+		http.Error(w, "runs: invalid body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if !validRunRequest(req) {
+		http.Error(w, "runs: invalid request", http.StatusBadRequest)
+		return
+	}
+	id, err := newRunID()
+	if err != nil {
+		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	run := store.Run{
+		ID: id, SHA: req.Ref, Status: "queued",
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}
+	if err := s.Store.Put(r.Context(), run); err != nil {
+		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	submitted, err := s.Queue.Submit(r.Context(), req.IdempotencyKey, func(ctx context.Context) (string, error) {
+		// A successful retry must not start a second run.
+		if err := s.Runner.Start(ctx, run, req); err != nil {
+			return "", err
+		}
+		return id, nil
+	})
+	if err != nil {
+		// The queued record belongs to an attempt the caller never received.
+		_ = s.Store.Remove(context.WithoutCancel(r.Context()), id)
+		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"runId": submitted})
+}
+
+func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
+	runs, err := s.Store.List(r.Context())
+	if err != nil {
+		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, runs)
+}
+
+func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
+	run, err := s.Store.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, run)
+}
+
+func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if s.Runner == nil {
+		http.Error(w, "serve: no runner configured", http.StatusServiceUnavailable)
+		return
+	}
+	if err := s.Runner.Cancel(r.Context(), id); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"runId": id, "status": "cancelled"})
+}
+
+func (s *Server) deleteRun(w http.ResponseWriter, r *http.Request) {
+	if err := s.Store.Remove(r.Context(), r.PathValue("id")); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// runEvents streams persisted events as SSE. Clients can reconnect: the
+// artifact is replayed from the start, so no event is lost between polls.
+func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.Store.Get(r.Context(), id); errors.Is(err, store.ErrNotFound) {
+		http.Error(w, "run not found", http.StatusNotFound)
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "serve: streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	sent := 0
+	for {
+		if data, err := s.Store.GetArtifact(r.Context(), id, "events.jsonl"); err == nil {
+			lines, next := completeLines(data, sent)
+			if next > sent {
+				for _, line := range lines {
+					_, _ = fmt.Fprintf(w, "data: %s\n\n", line)
+				}
+				sent = next
+				flusher.Flush()
+			}
+		}
+		run, err := s.Store.Get(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			return
+		}
+		if err == nil && terminal(run.Status) {
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func completeLines(data []byte, from int) ([]string, int) {
+	if from >= len(data) {
+		return nil, from
+	}
+	chunk := data[from:]
+	end := bytes.LastIndexByte(chunk, '\n')
+	if end < 0 {
+		return nil, from
+	}
+	lines := bytes.Split(chunk[:end], []byte{'\n'})
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		if len(line) > 0 {
+			out = append(out, string(line))
+		}
+	}
+	return out, from + end + 1
+}
+
+var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+
+func validRunRequest(req RunRequest) bool {
+	if req.Ref != "" && !shaPattern.MatchString(req.Ref) {
+		return false
+	}
+	switch req.Mode {
+	case "", "real", "dry", "scan":
+	default:
+		return false
+	}
+	return len(req.Filter) <= 256 && len(req.IdempotencyKey) <= 128
+}
+
+func terminal(status string) bool {
+	switch status {
+	case "passed", "failed", "error", "timed_out", "cancelled":
+		return true
+	default:
+		return false
+	}
+}
+
+func newRunID() (string, error) {
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	return "run-" + hex.EncodeToString(raw[:]), nil
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeStoreError(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	http.Error(w, err.Error(), http.StatusInternalServerError)
+}

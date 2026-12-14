@@ -1,0 +1,227 @@
+package serve
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/suite"
+)
+
+type fakeRunner struct {
+	store   store.Store
+	starts  int
+	cancels []string
+}
+
+func (f *fakeRunner) Start(ctx context.Context, run store.Run, _ RunRequest) error {
+	f.starts++
+	run.Status = "passed"
+	run.UpdatedAt = time.Now().UTC()
+	return f.store.Put(ctx, run)
+}
+
+func (f *fakeRunner) Cancel(ctx context.Context, id string) error {
+	f.cancels = append(f.cancels, id)
+	run, err := f.store.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	run.Status = "cancelled"
+	return f.store.Put(ctx, run)
+}
+
+func testServer(t *testing.T) (*Server, *fakeRunner) {
+	t.Helper()
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := suite.Model{
+		SuiteVersion: suite.ModelVersion,
+		Keywords:     []suite.Keyword{{Service: "auth", Endpoint: "login", Conditions: []string{"success"}}},
+		Scenarios:    []suite.Scenario{{Name: "Login", Service: "auth"}},
+	}
+	s := New(st, model)
+	runner := &fakeRunner{store: st}
+	s.Runner = runner
+	return s, runner
+}
+
+func request(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestSuiteEndpoints(t *testing.T) {
+	s, _ := testServer(t)
+	h := s.Handler()
+
+	rec := request(t, h, "GET", "/v1/suite", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"suiteVersion"`) {
+		t.Fatalf("suite = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = request(t, h, "GET", "/v1/suite/keywords", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"login"`) {
+		t.Fatalf("keywords = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = request(t, h, "GET", "/v1/suite/mindmap", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "mindmap") {
+		t.Fatalf("mindmap = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRunsAreIdempotent(t *testing.T) {
+	s, runner := testServer(t)
+	h := s.Handler()
+	body := `{"ref":"abc1234","mode":"real","idempotencyKey":"ci-retry-1"}`
+
+	first := request(t, h, "POST", "/v1/runs", body)
+	if first.Code != http.StatusAccepted {
+		t.Fatalf("first = %d %s", first.Code, first.Body.String())
+	}
+	var out map[string]string
+	if err := json.Unmarshal(first.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	id := out["runId"]
+	if id == "" {
+		t.Fatal("no runId")
+	}
+	second := request(t, h, "POST", "/v1/runs", body)
+	if second.Code != http.StatusAccepted || !strings.Contains(second.Body.String(), id) {
+		t.Fatalf("second = %d %s", second.Code, second.Body.String())
+	}
+	if runner.starts != 1 {
+		t.Errorf("runner started %d times, want 1", runner.starts)
+	}
+
+	rec := request(t, h, "GET", "/v1/runs", "")
+	if rec.Code != 200 || strings.Count(rec.Body.String(), id) != 1 {
+		t.Errorf("list = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = request(t, h, "GET", "/v1/runs/"+id, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "passed") {
+		t.Errorf("get = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = request(t, h, "POST", "/v1/runs/"+id+"/cancel", "")
+	if rec.Code != 200 || len(runner.cancels) != 1 {
+		t.Errorf("cancel = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec = request(t, h, "DELETE", "/v1/runs/"+id, ""); rec.Code != 204 {
+		t.Errorf("delete = %d", rec.Code)
+	}
+	if rec = request(t, h, "GET", "/v1/runs/"+id, ""); rec.Code != 404 {
+		t.Errorf("get after delete = %d", rec.Code)
+	}
+}
+
+func TestRunEventsReplay(t *testing.T) {
+	s, _ := testServer(t)
+	ctx := context.Background()
+	run := store.Run{ID: "run-1", Status: "passed"}
+	if err := s.Store.Put(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.PutArtifact(ctx, "run-1", "events.jsonl", []byte("{\"type\":\"step\"}\n")); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest("GET", "/v1/runs/run-1/events", nil)
+	req = req.WithContext(ctx)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "data: {\"type\":\"step\"}") {
+		t.Fatalf("events = %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "text/event-stream") {
+		t.Errorf("content type = %q", rec.Header().Get("Content-Type"))
+	}
+}
+
+func TestUnknownRunEvents404(t *testing.T) {
+	s, _ := testServer(t)
+	rec := request(t, s.Handler(), "GET", "/v1/runs/run-absent/events", "")
+	if rec.Code != 404 {
+		t.Fatalf("unknown run events = %d", rec.Code)
+	}
+}
+
+func TestCompleteLinesKeepsPartialLine(t *testing.T) {
+	data := []byte("one\ntwo\npartial")
+	lines, next := completeLines(data, 0)
+	if len(lines) != 2 || lines[0] != "one" || lines[1] != "two" || next != 8 {
+		t.Fatalf("lines = %v, next = %d", lines, next)
+	}
+	lines, next = completeLines(data, next)
+	if len(lines) != 0 || next != 8 {
+		t.Fatalf("partial line was emitted: %v, %d", lines, next)
+	}
+}
+
+func TestQueueSizeDoesNotBreakIdempotency(t *testing.T) {
+	q := NewQueue(4)
+	calls := 0
+	fn := func(context.Context) (string, error) {
+		calls++
+		time.Sleep(10 * time.Millisecond)
+		return "run-y", nil
+	}
+	ids := make([]string, 6)
+	done := make(chan struct{}, len(ids))
+	for i := range ids {
+		go func(i int) {
+			ids[i], _ = q.Submit(context.Background(), "same-key", fn)
+			done <- struct{}{}
+		}(i)
+	}
+	for range ids {
+		<-done
+	}
+	if calls != 1 {
+		t.Errorf("fn called %d times with four slots, want 1", calls)
+	}
+	for _, id := range ids {
+		if id != "run-y" {
+			t.Errorf("result = %q, want run-y", id)
+		}
+	}
+}
+
+func TestQueueConcurrentIdempotency(t *testing.T) {
+	q := NewQueue(1)
+	calls := 0
+	fn := func(context.Context) (string, error) {
+		calls++
+		time.Sleep(10 * time.Millisecond)
+		return "run-x", nil
+	}
+	results := make([]string, 4)
+	done := make(chan struct{}, 4)
+	for i := range results {
+		go func(i int) {
+			id, _ := q.Submit(context.Background(), "key", fn)
+			results[i] = id
+			done <- struct{}{}
+		}(i)
+	}
+	for range results {
+		<-done
+	}
+	if calls != 1 {
+		t.Errorf("fn called %d times, want 1", calls)
+	}
+	for _, id := range results {
+		if id != "run-x" {
+			t.Errorf("result = %q, want run-x", id)
+		}
+	}
+}

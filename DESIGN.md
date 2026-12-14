@@ -254,7 +254,7 @@ alike, and testable without a single socket.
 |---|---|---|---|
 | **Store** (runs, reports, events) | filesystem (`reports/`) | SQLite, Postgres, S3/object store | 3 / 5 (D4) |
 | **Executor** (how a run happens) | spawn compiled suite binary | in-process, Docker/K8s job, remote agent | 3 |
-| **Queue** (run dispatch) | in-process semaphore | Redis / SQS / DB-backed — needed when `serve` runs multi-replica | 3 → 5 |
+| **Queue** (run dispatch) | in-process semaphore (`serve.Queue`, idempotent) | Redis / SQS / DB-backed — needed when `serve` runs multi-replica | 3 → 5 |
 | **Secrets** | `secrets.Env` + `${VAR}` interpolation | `secrets.Files` (mounted files), Vault, AWS SM, K8s secrets | 3 |
 | **EventSink** (live output) | `events.jsonl` | SSE, WebSocket, message queue | 3 |
 | **Renderer** (suite model → view) | JSON + mermaid | mindmap, markmap, OPML, dot, HTML | 2 |
