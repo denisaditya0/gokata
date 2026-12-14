@@ -94,7 +94,7 @@ gokata suite --events events.jsonl --steps tests/steps > suite.json
 | `dsl/`, `state/`, `checks/`, `httpx/`, `events/`, `registry/` | runtime: keyword execution, context, assertions, HTTP, events |
 | `scenarios/` | authoring YAML (this repo's reference suite) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations, fixtures |
-| `web/` | journey dashboard (phase 2 work in progress) |
+| `web/` | journey dashboard sample (rewritten with a-h/templ in 0.3.7) |
 
 ## Docs
 

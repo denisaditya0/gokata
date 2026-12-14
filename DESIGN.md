@@ -883,7 +883,7 @@ A merge produces one `ci` run. A tag produces one `release` run. Merges are not 
 | **0.2.3** | journey graph render (port `graph_test.go` → `graph/` + `render/`) |
 | **0.2.4** | mindmap render (mermaid `mindmap` + markmap) |
 | **0.2.5** | dataflow view + coverage matrix (`K002`/`K003`) |
-| **0.2.6** | `web/` dashboard consumes the new emits — *gate: renders the reference suite with zero manual steps* |
+| **0.2.6** | dashboard data contract: `web/journey.json` generated from the projection — *gate: the reference suite renders with zero manual steps* |
 
 #### Phase 3 — `v0.3.x`: runner, store, serve
 
@@ -895,6 +895,7 @@ A merge produces one `ci` run. A tag produces one `release` run. Merges are not 
 | **0.3.4** | REST: `/suite`, `/lint`, `/runs`, SSE from Store, idempotency (Queue port default) |
 | **0.3.5** | report pipeline: `RunResult` normalize + `json`/`junit` renderers + client templates (D12) |
 | **0.3.6** | runner container image; optional `basic` auth plugin (D5) |
+| **0.3.7** | `web/` dashboard rewritten with **a-h/templ**, served by `gokata serve` from the graph projections — no hand-written HTML or client-side JS; adds a `templ generate` step to CI |
 
 *Gate: a run triggered from CI/REST executes end-to-end, streams to the live
 console, and persists artifacts.*
