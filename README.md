@@ -5,9 +5,9 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: phase 2 complete.** The suite model, AST extraction, linter, scan
-capture and all graph/mindmap/dataflow/coverage/dashboard projections ship and
-are dogfooded in CI. The runner and REST server (phase 3) are not built yet —
+**Status: phase 3 complete.** The runner, Store, REST/SSE server, report
+pipeline, container image and server-rendered dashboard ship and are
+dogfooded in CI. Phase 4 (authoring surface: LSP, MCP, write-back) is next —
 see [DESIGN.md](DESIGN.md) §10.
 
 ## Install
