@@ -4,7 +4,6 @@ package lint
 import (
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
@@ -178,10 +177,11 @@ func checkScenario(r *Report, sc suite.Scenario, keywords map[string]astx.Keywor
 			}
 			continue
 		}
-		if !contains(kw.Conditions, st.Condition) {
+		conditions := kw.EffectiveConditions()
+		if !contains(conditions, st.Condition) {
 			r.add(Finding{Code: "E003", Severity: Error, Where: sc.Name,
 				Message: fmt.Sprintf("step %d: %s/%s has no condition %q; supported: %s",
-					i+1, st.Service, st.Endpoint, st.Condition, strings.Join(kw.Conditions, ", "))})
+					i+1, st.Service, st.Endpoint, st.Condition, strings.Join(conditions, ", "))})
 			continue
 		}
 
@@ -256,15 +256,7 @@ func contains(list []string, v string) bool {
 }
 
 func splitSource(source string) (string, int) {
-	i := strings.LastIndex(source, ":")
-	if i < 0 {
-		return source, 0
-	}
-	line, err := strconv.Atoi(source[i+1:])
-	if err != nil {
-		return source, 0
-	}
-	return source[:i], line
+	return astx.ParseSource(source)
 }
 
 func firstLine(asserts []astx.Assert) int {

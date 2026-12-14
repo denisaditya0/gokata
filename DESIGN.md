@@ -128,8 +128,9 @@ gokata/
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
+├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
 ├── cmd/gokata/                # CLI: lint | scan | run | serve | gen
-└── cmd/gokata-ls/             # LSP server (phase 4, optional)
+└── cmd/gokata-ls/             # LSP binary: completion + go-to-keyword
 ```
 
 ### 2.2 Suite repo (what your team writes)
@@ -739,7 +740,7 @@ run (package-level globals in `support/` become irrelevant across runs).
 |---|---|---|---|
 | 1 | `scenario.schema.json` + `$schema` line | tiny | structure, unknown keys, typos — **every IDE immediately** |
 | 2 | `gokata lint` (= `mode=validate`) = **AST pass** (mirror of Ginkgo's `ginkgo/outline`) + **registry pass** | small | conditions, dataflow, fixture keys, convention lints (§4.3) — all static |
-| 3 | `gokata-ls` LSP | later | autocomplete `endpoint`/`condition`, go-to-keyword, rename |
+| 3 | `gokata-ls` LSP | later | autocomplete `endpoint`/`condition`, go-to-keyword; rename deferred |
 
 Layer 1 is generated **from the suite-model types**, so schema and parser can never
 drift apart. Layer 2's AST pass reuses the same extraction that feeds the model's `

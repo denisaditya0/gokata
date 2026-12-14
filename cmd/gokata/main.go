@@ -278,10 +278,7 @@ func runSuite(args []string) int {
 func astxKeywords(in []astx.Keyword) []suite.Keyword {
 	out := make([]suite.Keyword, 0, len(in))
 	for _, k := range in {
-		conditions := k.Declared
-		if len(conditions) == 0 {
-			conditions = k.Conditions
-		}
+		conditions := k.EffectiveConditions()
 		out = append(out, suite.Keyword{
 			Service:    k.Service,
 			Endpoint:   k.Endpoint,

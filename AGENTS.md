@@ -55,7 +55,9 @@ DESIGN.md §13.
 | `astx/`, `graph/` | frozen stubs for phase 1 / phase 2 |
 | `scenarios/` | authoring YAML (parsed by `gokata suite`) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations |
+| `lsp/` | LSP wire + static keyword index (stdio) |
 | `cmd/gokata/` | CLI (`version`, `suite`; more verbs with their phases) |
+| `cmd/gokata-ls/` | LSP binary: completion + go-to-keyword |
 
 Release train: tags are made by hand. Each shipped unit gets a small
 pre-release (`v0.2.0-rc.1`, `-rc.2`, …); the phase closer is a plain tag

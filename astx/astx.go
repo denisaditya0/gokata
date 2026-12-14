@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -39,6 +40,28 @@ type Keyword struct {
 	Fixtures []string `json:"fixtures,omitempty"`
 	Asserts  []Assert `json:"asserts,omitempty"`
 	Source   string   `json:"source"`
+}
+
+// EffectiveConditions returns declared conditions when present, else the
+// literal cases found in the source (D11).
+func (k Keyword) EffectiveConditions() []string {
+	if len(k.Declared) > 0 {
+		return k.Declared
+	}
+	return k.Conditions
+}
+
+// ParseSource splits an astx "file:line" source into its path and 1-based line.
+func ParseSource(source string) (string, int) {
+	i := strings.LastIndex(source, ":")
+	if i < 0 {
+		return source, 0
+	}
+	line, err := strconv.Atoi(source[i+1:])
+	if err != nil {
+		return source, 0
+	}
+	return source[:i], line
 }
 
 type Finding struct {
