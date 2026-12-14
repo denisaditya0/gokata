@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/denisaditya0/gokata/config"
@@ -252,19 +251,7 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseEvents(data []byte) ([]events.Record, error) {
-	var out []events.Record
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		var record events.Record
-		if err := json.Unmarshal([]byte(line), &record); err != nil {
-			return nil, err
-		}
-		out = append(out, record)
-	}
-	return out, nil
+	return events.Parse(data)
 }
 
 // runEvents streams persisted events as SSE. Clients can reconnect: the

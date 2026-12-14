@@ -56,8 +56,10 @@ DESIGN.md §13.
 | `scenarios/` | authoring YAML (parsed by `gokata suite`) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations |
 | `lsp/` | LSP wire + static keyword index (stdio) |
+| `mcp/` | MCP tools: list_steps, validate, dry_run, trigger_run, get_report |
 | `cmd/gokata/` | CLI (`version`, `suite`; more verbs with their phases) |
 | `cmd/gokata-ls/` | LSP binary: completion + go-to-keyword |
+| `cmd/gokata-mcp/` | MCP binary: agent authoring tools |
 
 Release train: tags are made by hand. Each shipped unit gets a small
 pre-release (`v0.2.0-rc.1`, `-rc.2`, …); the phase closer is a plain tag

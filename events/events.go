@@ -44,15 +44,24 @@ func ReadFile(path string) ([]Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	records, err := Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return records, nil
+}
+
+// Parse decodes every record in an NDJSON stream.
+func Parse(data []byte) ([]Record, error) {
 	var out []Record
-	for i, line := range strings.Split(string(raw), "\n") {
+	for i, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
 		var r Record
 		if err := json.Unmarshal([]byte(line), &r); err != nil {
-			return nil, fmt.Errorf("%s:%d: invalid event: %w", path, i+1, err)
+			return nil, fmt.Errorf("line %d: invalid event: %w", i+1, err)
 		}
 		out = append(out, r)
 	}

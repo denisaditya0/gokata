@@ -129,8 +129,10 @@ gokata/
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
 ├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
+├── mcp/                       # MCP tools for agentic authoring (stdio)
 ├── cmd/gokata/                # CLI: lint | scan | run | serve | gen
-└── cmd/gokata-ls/             # LSP binary: completion + go-to-keyword
+├── cmd/gokata-ls/             # LSP binary: completion + go-to-keyword
+└── cmd/gokata-mcp/            # MCP binary: authoring tools over stdio
 ```
 
 ### 2.2 Suite repo (what your team writes)
@@ -916,6 +918,9 @@ console, and persists artifacts.*
 | **0.4.3** | `gokata-ls` LSP: autocomplete `endpoint`/`condition`, go-to-keyword |
 | **0.4.4** | MCP tools: `list_steps`, `validate`, `dry_run`, `trigger_run`, `get_report` |
 | **0.4.5** | tracker plugin — Jira reconciliation lint (B4) |
+
+MCP stdio is newline-delimited JSON (unlike LSP's `Content-Length` framing);
+its tools call `serve.LocalRunner` in-process and read reports from the Store.
 
 *Gate: an agent authors → validates → dry-runs a new scenario unattended.*
 
