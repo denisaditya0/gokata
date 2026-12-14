@@ -33,6 +33,10 @@ type Config struct {
 	// its own data here instead of asking for a framework field.
 	Extra   map[string]any            `yaml:"extra"`
 	Plugins map[string]map[string]any `yaml:"plugins"`
+
+	// Path is the file Load read, relative or absolute. Empty when defaults
+	// were returned because no config file was found.
+	Path string `yaml:"-"`
 }
 
 var candidateFiles = []string{"gokata.yml", "config.yaml"}
@@ -64,6 +68,7 @@ func Load(path string) (*Config, error) {
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	c.Path = path
 	return c, nil
 }
 

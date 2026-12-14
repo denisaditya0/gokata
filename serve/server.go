@@ -249,19 +249,16 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	if format == "" {
 		format = "json"
 	}
-	data, err := report.Render(format, result)
-	if err != nil {
-		http.Error(w, "report: "+err.Error(), http.StatusBadRequest)
+	if !report.HasFormat(format) {
+		http.Error(w, "report: unsupported format "+format, http.StatusBadRequest)
 		return
 	}
-	switch format {
-	case "junit":
-		w.Header().Set("Content-Type", "application/xml")
-	case "markdown":
-		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	default:
-		w.Header().Set("Content-Type", "application/json")
+	data, err := report.Render(format, result)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
+	w.Header().Set("Content-Type", report.ContentType(format))
 	_, _ = w.Write(data)
 }
 

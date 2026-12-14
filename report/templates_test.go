@@ -1,0 +1,83 @@
+package report
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestApplyTemplates(t *testing.T) {
+	dir := t.TempDir()
+	defer RegisterHTMLTemplate(defaultHTML)
+	defer RegisterTemplate(defaultMarkdown)
+	write := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	if err := ApplyTemplates(map[string]map[string]any{
+		"report": {"templates": map[string]any{"html": write("report.html.tmpl", "custom {{.RunID}}")}},
+	}, dir); err != nil {
+		t.Fatal(err)
+	}
+	data, err := Render("html", RunResult{RunID: "run-x"})
+	if err != nil || string(data) != "custom run-x" {
+		t.Fatalf("html = %q, %v", data, err)
+	}
+	if err := ApplyTemplates(map[string]map[string]any{
+		"report": {"templates": map[string]any{"html": write("relative.tmpl", "relative {{.RunID}}")}},
+	}, dir); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = Render("html", RunResult{RunID: "run-y"})
+	if string(data) != "relative run-y" {
+		t.Errorf("relative template = %q", data)
+	}
+	if err := ApplyTemplates(map[string]map[string]any{
+		"report": {"templates": map[string]any{"markdown": write("report.md.tmpl", "custom {{.RunID}}")}},
+	}, dir); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = Render("markdown", RunResult{RunID: "run-z"})
+	if string(data) != "custom run-z\n" {
+		t.Errorf("markdown template = %q", data)
+	}
+}
+
+func TestApplyTemplatesRejectsBadConfig(t *testing.T) {
+	if err := ApplyTemplates(nil, "."); err != nil {
+		t.Fatalf("no config: %v", err)
+	}
+	dir := t.TempDir()
+	missing := map[string]map[string]any{
+		"report": {"templates": map[string]any{"html": "missing.tmpl"}},
+	}
+	if err := ApplyTemplates(missing, dir); err == nil {
+		t.Error("missing template file accepted")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pdf.tmpl"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unknown := map[string]map[string]any{
+		"report": {"templates": map[string]any{"pdf": "pdf.tmpl"}},
+	}
+	err := ApplyTemplates(unknown, dir)
+	if err == nil || !strings.Contains(err.Error(), "unknown template format") {
+		t.Fatalf("unknown format error = %v", err)
+	}
+	notString := map[string]map[string]any{
+		"report": {"templates": map[string]any{"html": 42}},
+	}
+	if err := ApplyTemplates(notString, dir); err == nil {
+		t.Error("non-string template path accepted")
+	}
+	malformed := map[string]map[string]any{
+		"report": {"templates": "not-a-map"},
+	}
+	if err := ApplyTemplates(malformed, dir); err == nil {
+		t.Error("malformed templates block accepted")
+	}
+}

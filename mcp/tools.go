@@ -65,7 +65,7 @@ func toolDescriptors() []toolDescriptor {
 			Description: "Render a finished run from the store, defaulting to the most recent run.",
 			InputSchema: objectSchema(map[string]any{
 				"runId":  map[string]any{"type": "string", "description": "Run id; omit for the most recent run."},
-				"format": map[string]any{"type": "string", "enum": []string{"markdown", "json", "junit"}},
+				"format": map[string]any{"type": "string", "enum": report.Formats()},
 			}),
 		},
 		{
@@ -202,7 +202,7 @@ func (s *Server) getReport(arguments json.RawMessage) (string, bool) {
 	if format == "" {
 		format = "markdown"
 	}
-	if format != "markdown" && format != "json" && format != "junit" {
+	if !report.HasFormat(format) {
 		return "get_report: unsupported format " + format, true
 	}
 	if s.Store == nil {
@@ -237,7 +237,7 @@ func (s *Server) getReport(arguments json.RawMessage) (string, bool) {
 	}
 	data, err := report.Render(format, result)
 	if err != nil {
-		return "get_report: " + err.Error(), true
+		return err.Error(), true
 	}
 	return string(data), false
 }

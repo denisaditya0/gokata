@@ -262,7 +262,7 @@ alike, and testable without a single socket.
 | **Secrets** | `secrets.Env` + `${VAR}` interpolation | `secrets.Files` (mounted files), Vault, AWS SM, K8s secrets | 3 |
 | **EventSink** (live output) | `events.jsonl` | SSE, WebSocket, message queue | 3 |
 | **Renderer** (suite model → view) | JSON + mermaid | mindmap, markmap, OPML, dot, HTML | 2 |
-| **Report** (run result → document) | Ginkgo JSON *(raw, already produced)* | HTML, PDF, Markdown, **JUnit XML** (CI ingest), Slack/email body — client templates | 3 (data) / 5 (formats) |
+| **Report** (run result → document) | Ginkgo JSON *(raw, already produced)* | built-in HTML (0.5.3), Markdown, **JUnit XML** (CI ingest); client formats via `report.Register`, layouts via `plugins.report.templates`; PDF deferred, Slack/email body later | 3 (data) / 5 (formats) |
 | **Notifier** (run finished) | log line | webhook, Slack, email | deferred beyond v0.5.x |
 | **Tracker** (traceability) | none | Jira/other (activates B4) — deferred beyond v0.4.0 | deferred |
 | **Auth** (REST) | none *(default — D5)* | basic, token, mTLS — adapter-level plugin middleware | 3+ |
@@ -452,8 +452,9 @@ humans search for "dry run".
 K002/K008/K003 matrix) and `--emit dashboard` (`web/journey.json` for the bundled
 dashboard) join `--emit events` (NDJSON), `--emit suite` (JSON) and
 `--emit report[:format]` — default `report` = Ginkgo's own JSON (the "basic"
-one), with `report:html`, `report:pdf`, `report:junit`, … as renderers come
-online (§9).
+one), with `report:html`, `report:junit`, … as renderers come online (§9);
+`report:pdf` is deferred. The emit suffix is parsed but not consumed by a CLI
+verb today — rendering is on demand in `serve`/`mcp`.
 
 `suite` is the enriched model: `keywords[]` carries captured asserts and
 dataflow, scenario steps carry the keys they read/write, and `scenarios[].deps`
@@ -724,8 +725,8 @@ GET  /runs/trend?window=&buckets=&label=
 GET  /runs/flakes?window=&minRuns=&label=
                                  scenarios that both passed and failed (0.5.2)
 GET  /runs/{id}/events           SSE live stream (NDJSON → text/event-stream)
-GET  /runs/{id}/report?format=… rendered report (default json; html/pdf/junit
-                                as plugins) + raw artifacts for download
+GET  /runs/{id}/report?format=… rendered report (default json; html/markdown/junit
+                                pdf deferred) + raw artifacts for download
 POST /runs/{id}/cancel
 DELETE /runs/{id}                purge artifacts
 
@@ -815,8 +816,8 @@ raw run data (ginkgo JSON + events + suite model) ──▶ Store ──▶ norm
                                                                         │
               ┌────────────┬────────────┬────────────┬─────────────────┘
               ▼            ▼            ▼            ▼
-           json*         html         pdf        junit xml …    ← renderers, plugins
-        (default = ginkgo's own; the client chooses)
+           json*         html         junit xml …               ← renderers, plugins
+        (default = ginkgo's own; PDF deferred; the client chooses)
 ```
 
 - **Data ≠ presentation.** The Store keeps the *raw* Ginkgo JSON + events;
@@ -825,11 +826,16 @@ raw run data (ginkgo JSON + events + suite model) ──▶ Store ──▶ norm
   template in month 6, re-render last month's runs.
 - **Default stays Ginkgo's JSON** — zero work, already produced by the runner,
   understood by CI. Everything else is opt-in.
-- **Templates are client config** (neutrality §2.4): the framework ships
-  default `report/templates/*.tmpl`; clients override them in their suite
-  repo. HTML/PDF layout and branding are *their* territory, not framework code.
-- **One format registry, same pattern as `graph/render`**: `RegisterRenderer(
-  "html", …)` + config/`--emit` selection. No `if format ==` sprawl.
+- **Templates are client config** (neutrality §2.4): the framework ships a
+  plain default HTML layout; clients override it by path via
+  `plugins.report.templates.html` in their suite repo. Layout and branding are
+  *their* territory, not framework code.
+- **One format registry, same pattern as `graph/render`**: `report.Register`
+  adds *new* formats; built-in html/markdown layouts are replaced via
+  `RegisterHTMLTemplate`/`RegisterTemplate` or `plugins.report.templates.*`.
+  `?format=` selection in REST/MCP uses `report.HasFormat`/`ContentType`.
+  `report:html` as a CLI emit is not plumbed; `GOKATA_EMIT` only parses the
+  suffix today.
 - **JUnit XML is a first-class default** — GitLab/Jenkins/GitHub Actions all
   ingest it; it's how run history lands in CI dashboards for free.
 
@@ -941,7 +947,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 |---|---|
 | **0.5.1** | Store SQLite + `/runs` history endpoints |
 | **0.5.2** | trend/pass-rate views + flake detection |
-| **0.5.3** | HTML/PDF report renderers (client templates) |
+| **0.5.3** | HTML report renderer (client templates); PDF deferred to a later decision |
 | **0.5.4** | security audit: redaction coverage (§5.3), secrets handling, auth plugin, dependency audit — fixes land in this unit |
 | **0.5.5** | performance audit: benchmarks, `go test -race`, 1000-run history query timing — fixes land in this unit |
 

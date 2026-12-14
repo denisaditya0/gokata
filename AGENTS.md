@@ -53,6 +53,7 @@ DESIGN.md §13.
 | `events/` | NDJSON event stream |
 | `store/` | run Store port, filesystem and SQLite backends, plugin registry |
 | `trend/` | pure run-history projections: pass-rate buckets, flake detection |
+| `report/` | run-result renderers (json/junit/markdown/html) + client templates |
 | `registry/` | service → keyword map |
 | `astx/`, `graph/` | frozen stubs for phase 1 / phase 2 |
 | `scenarios/` | authoring YAML (parsed by `gokata suite`) |

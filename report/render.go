@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	htmltemplate "html/template"
 	"strings"
 	"sync"
 	"text/template"
+	"time"
 
 	"github.com/denisaditya0/gokata/events"
 )
@@ -20,11 +22,12 @@ var (
 	renderersMu sync.RWMutex
 )
 
-// Register installs a format. Clients add their own HTML/PDF/Markdown
-// renderers here instead of editing the core (D12).
+// Register installs a format. Clients replace the built-in HTML and markdown
+// layouts through RegisterHTMLTemplate/RegisterTemplate; new formats register
+// here (D12).
 func Register(name string, r Renderer) error {
 	if name == "" || r == nil {
-		return fmt.Errorf("report: invalid renderer")
+		return fmt.Errorf("report: renderer name and function are required")
 	}
 	renderersMu.Lock()
 	defer renderersMu.Unlock()
@@ -49,6 +52,7 @@ func init() {
 	_ = Register("json", renderJSON)
 	_ = Register("junit", renderJUnit)
 	_ = Register("markdown", renderMarkdown)
+	_ = Register("html", renderHTML)
 }
 
 func renderJSON(result RunResult) ([]byte, error) {
@@ -159,4 +163,72 @@ func renderMarkdown(result RunResult) ([]byte, error) {
 		return nil, err
 	}
 	return []byte(strings.TrimRight(b.String(), "\n") + "\n"), nil
+}
+
+const defaultHTML = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Run report</title></head>
+<body>
+<h1>{{.Suite}}</h1>
+<p><code>{{.RunID}}</code> — <strong>{{.Status}}</strong> — started {{.StartedAt}}, {{.Duration}}</p>
+<p>{{.Passed}} passed · {{.Failed}} failed · {{.Skipped}} skipped</p>
+<table>
+<tr><th>Scenario</th><th>State</th><th>Duration</th><th>Message</th></tr>
+{{range .Specs}}<tr><td>{{.Name}}</td><td>{{.State}}</td><td>{{.Duration}}</td><td>{{.Message}}</td></tr>
+{{end}}</table>
+</body>
+</html>
+`
+
+var (
+	htmlMu   sync.RWMutex
+	htmlTmpl = htmltemplate.Must(htmltemplate.New("html-report").Parse(defaultHTML))
+)
+
+// RegisterHTMLTemplate replaces the HTML layout. Client templates are trusted
+// files from the suite repo; html/template escapes every data field.
+func RegisterHTMLTemplate(text string) error {
+	tmpl, err := htmltemplate.New("client-html-report").Parse(text)
+	if err != nil {
+		return fmt.Errorf("report: html template: %w", err)
+	}
+	htmlMu.Lock()
+	htmlTmpl = tmpl
+	htmlMu.Unlock()
+	return nil
+}
+
+type htmlView struct {
+	RunID, Suite, Status, StartedAt, Duration string
+	Passed, Failed, Skipped                   int
+	Specs                                     []Spec
+}
+
+func renderHTML(result RunResult) ([]byte, error) {
+	startedAt := "unknown"
+	if !result.StartedAt.IsZero() {
+		startedAt = result.StartedAt.Format(time.RFC3339)
+	}
+	view := htmlView{
+		RunID: result.RunID, Suite: result.Suite, Status: result.Status,
+		StartedAt: startedAt, Duration: result.Duration, Specs: result.Specs,
+	}
+	for _, spec := range result.Specs {
+		switch spec.State {
+		case "passed":
+			view.Passed++
+		case "failed", "panicked", "timedout", "aborted", "interrupted", "error":
+			view.Failed++
+		case "skipped", "pending", "ignored":
+			view.Skipped++
+		}
+	}
+	htmlMu.RLock()
+	tmpl := htmlTmpl
+	htmlMu.RUnlock()
+	var b bytes.Buffer
+	if err := tmpl.Execute(&b, view); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
 }

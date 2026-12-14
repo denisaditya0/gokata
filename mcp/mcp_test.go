@@ -137,6 +137,14 @@ func TestRunAndReportTools(t *testing.T) {
 	if jsonReport.IsError || !json.Valid([]byte(textOf(jsonReport))) {
 		t.Fatalf("json report: %+v", jsonReport)
 	}
+	htmlReport := srv.callTool(callParams{Name: "get_report", Arguments: json.RawMessage(`{"format":"html"}`)})
+	if htmlReport.IsError || !strings.Contains(textOf(htmlReport), "<!DOCTYPE html>") {
+		t.Fatalf("html report: %+v", htmlReport)
+	}
+	pdf := srv.callTool(callParams{Name: "get_report", Arguments: json.RawMessage(`{"format":"pdf"}`)})
+	if !pdf.IsError || !strings.Contains(textOf(pdf), "unsupported format") {
+		t.Fatalf("pdf must stay unsupported: %+v", pdf)
+	}
 }
 
 func TestGetFlakesTool(t *testing.T) {

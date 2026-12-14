@@ -9,6 +9,7 @@ import (
 
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/mcp"
+	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/serve"
 	"github.com/denisaditya0/gokata/store"
 )
@@ -31,6 +32,14 @@ func main() {
 	}
 	cfg, err := config.Load(resolve(base, *configPath))
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "gokata-mcp: %v\n", err)
+		os.Exit(1)
+	}
+	templateRoot := base
+	if cfg.Path != "" {
+		templateRoot = filepath.Dir(cfg.Path)
+	}
+	if err := report.ApplyTemplates(cfg.Plugins, templateRoot); err != nil {
 		fmt.Fprintf(os.Stderr, "gokata-mcp: %v\n", err)
 		os.Exit(1)
 	}

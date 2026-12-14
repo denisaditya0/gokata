@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/lint"
+	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/serve"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
@@ -90,6 +92,14 @@ func runServe(args []string) int {
 
 	cfg, err := config.Load("")
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+		return 1
+	}
+	templateRoot := "."
+	if cfg.Path != "" {
+		templateRoot = filepath.Dir(cfg.Path)
+	}
+	if err := report.ApplyTemplates(cfg.Plugins, templateRoot); err != nil {
 		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
 		return 1
 	}
