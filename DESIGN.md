@@ -263,7 +263,7 @@ alike, and testable without a single socket.
 | **Renderer** (suite model → view) | JSON + mermaid | mindmap, markmap, OPML, dot, HTML | 2 |
 | **Report** (run result → document) | Ginkgo JSON *(raw, already produced)* | HTML, PDF, Markdown, **JUnit XML** (CI ingest), Slack/email body — client templates | 3 (data) / 5 (formats) |
 | **Notifier** (run finished) | log line | webhook, Slack, email | 5 |
-| **Tracker** (traceability) | none | Jira/other (activates B4) | 4 |
+| **Tracker** (traceability) | none | Jira/other (activates B4) — deferred beyond v0.4.0 | deferred |
 | **Auth** (REST) | none *(default — D5)* | basic, token, mTLS — adapter-level plugin middleware | 3+ |
 | **KeywordKind** | `http` | database, web, grpc — *client-registered* (B1) | client-side |
 
@@ -917,7 +917,7 @@ console, and persists artifacts.*
 | **0.4.2** | schema export + IDE integration docs |
 | **0.4.3** | `gokata-ls` LSP: autocomplete `endpoint`/`condition`, go-to-keyword |
 | **0.4.4** | MCP tools: `list_steps`, `validate`, `dry_run`, `trigger_run`, `get_report` |
-| **0.4.5** | tracker plugin — Jira reconciliation lint (B4) |
+| ~~**0.4.5**~~ | ~~tracker plugin — Jira reconciliation lint (B4)~~ — **deferred** beyond v0.4.0 (maintainer decision, 2026-12-14); phase 4 closes at 0.4.4 |
 
 MCP stdio is newline-delimited JSON (unlike LSP's `Content-Length` framing);
 its tools call `serve.LocalRunner` in-process and read reports from the Store.
@@ -987,7 +987,7 @@ survey. **Nothing here is scheduled** until promoted into §10.
 | B1 | **Keyword kinds** beyond HTTP (database, external gateway, web) | `Test Cases/Steps/{Service,ExternalService,Database,Web}` | Framework ships **`http` only**. Kinds are *client-registered* (`RegisterServiceSteps("oracle-billing", Steps{}, Kind("database"))`), never a fixed enum — DB assertion is a **company E2E practice**, not an API-testing axiom. Mind map and lint group by whatever kinds exist. |
 | B2 | **Scenario composition** — `execute <service> scenario - <name>` | glossary grammar pattern 5 | neutral; unblocks shared flows / `Background:` |
 | B3 | **Pre / Main / Post step groups** | `executePreTest / executeMainTest / executePostTest` | neutral; maps to setup → verify → teardown; renders as sections in mind map + console |
-| B4 | **Tracker reconciliation lint** (scenario must exist as a Jira Test issue) | `TestSuiteUtil.getListJiraScenario` JQL exact-match, run-fails-if-missing | **client plugin**: only active if `gokata.yml` declares `tracker: {type: jira, …}`. Neutrality preserved — the framework ships no Jira knowledge. |
+| B4 | **Tracker reconciliation lint** *(deferred beyond v0.4.0)* (scenario must exist as a Jira Test issue) | `TestSuiteUtil.getListJiraScenario` JQL exact-match, run-fails-if-missing | **client plugin**: only active if `gokata.yml` declares `tracker: {type: jira, …}`. Neutrality preserved — the framework ships no Jira knowledge. |
 | B5 | **Naming-convention lints** (lowercase, `verb object with condition`, steps never labeled) | `TestSuiteUtil` lowercase rule + verb patterns | rules themselves are config-declared patterns, not hardcoded |
 | B6 | **Data root precedence** (project → service → stage, env-prefix row filter) | `InternalData.getDataTest` 3 roots | layout already mode-shaped (`data/<mode>/<name>/<stage>`); precedence is a resolver enhancement |
 
