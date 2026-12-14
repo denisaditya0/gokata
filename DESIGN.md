@@ -50,7 +50,7 @@ framework. Every value of that kind appearing in this document is an
 | **Suite model** | Parsed, validated, canonical JSON form of a suite | `GraphModel` (partial) |
 | **Registry** | Map `service → endpoint → conditions[]` discovered from Go keywords | `serviceCache` |
 | **Mode** | *What the engine does* — one of `validate / scan / dry / real` | `DRY_RUN`, `GRAPH_MODE`, `LIST_MODE` |
-| **Emit** | *What artifacts are produced* — orthogonal to mode: `graph, mindmap, dataflow, coverage, events, suite, report` | `GRAPH_OUT`, `GRAPH_JSON` |
+| **Emit** | *What artifacts are produced* — orthogonal to mode: `graph, mindmap, dataflow, coverage, dashboard, events, suite, report` | `GRAPH_OUT`, `GRAPH_JSON` |
 | **Run** | One execution instance `(ref, mode, filter, data-context)` with a run ID | `run-tests.bat` invocation |
 | **Workspace** | Suite checked out at a specific commit SHA | *(missing)* |
 | **Executor** | Component that spawns and supervises the suite subprocess | ginkgo CLI / `test.exe` |
@@ -440,8 +440,9 @@ humans search for "dry run".
 ### 3.2 Emits (orthogonal flags)
 
 `--emit graph` (`.mmd`), `--emit mindmap` (mermaid `mindmap` + markmap),
-`--emit dataflow` (`.mmd` of context keys) and `--emit coverage` (markdown
-K002/K003 matrix) join `--emit events` (NDJSON), `--emit suite` (JSON) and
+`--emit dataflow` (`.mmd` of context keys), `--emit coverage` (markdown
+K002/K008/K003 matrix) and `--emit dashboard` (`web/journey.json` for the bundled
+dashboard) join `--emit events` (NDJSON), `--emit suite` (JSON) and
 `--emit report[:format]` — default `report` = Ginkgo's own JSON (the "basic"
 one), with `report:html`, `report:pdf`, `report:junit`, … as renderers come
 online (§9).
@@ -751,7 +752,7 @@ keywords[]`, so lint results and the graph can never disagree.
 gokata lint   [path]                     # mode=validate
 gokata astx   [path]                     # static keyword extraction (tooling verb)
 gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
-gokata scan   [path] --emit graph,mindmap,dataflow,coverage,events,suite
+gokata scan   [path] --emit graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata run    [path] --filter "stage:sit && tier:smoke" --data project PROJ-123 sit
               # ── example client namespaces (§2.4); another client's CLI looks different ──
 gokata serve  [--addr :8080]
@@ -886,8 +887,8 @@ A merge produces one `ci` run. A tag produces one `release` run. Merges are not 
 | **0.2.2** | scan capture → model enrichment: asserts/requires/produces onto `keywords[]`, per-scenario deps (redacted) |
 | **0.2.3** | journey graph render (port `graph_test.go` → `graph/` + `render/`) |
 | **0.2.4** | mindmap render (mermaid `mindmap` + markmap) |
-| **0.2.5** | dataflow view + coverage matrix (`K002`/`K003`) |
-| **0.2.6** | dashboard data contract: `web/journey.json` generated from the projection — *gate: the reference suite renders with zero manual steps* |
+| **0.2.5** | dataflow view + coverage matrix (`K002`/`K008`/`K003`) |
+| **0.2.6** | dashboard data contract: `--emit dashboard` writes `web/journey.json` from the projection; CI regenerates it and fails on a stale sample | ✅ zero manual steps; gate enforced in `ci.yml` |
 
 #### Phase 3 — `v0.3.x`: runner, store, serve
 
@@ -1016,3 +1017,9 @@ traceability link — the exact failure mode the template has, and the reason
    `docs/handoffs/vX.Y.Z.md` (template in that directory), committed with the
    change: verified state, what shipped, "do NOT redo", doc corrections, next
    unit. It replaces re-reading the conversation.
+6. **Standing approval through phase 4** (maintainer, 2026-12-14): units 0.2.6
+   through 0.4.5 may be committed and tagged without a per-unit human review.
+   Automated gates and a review agent still run for every unit, and findings
+   are fixed before tagging. One consolidated human review happens at the end
+   of phase 4; anything found there is fixed in follow-up commits. The standing
+   approval expires at `v0.4.0`.

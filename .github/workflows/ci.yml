@@ -35,3 +35,9 @@ jobs:
         run: ./bin/gokata astx > /dev/null
       - name: Dogfood - lint
         run: ./bin/gokata lint
+      - name: Dogfood - dashboard data contract
+        run: |
+          GOKATA_MODE=scan GOKATA_EMIT=graph,dashboard,events \
+            GOKATA_EVENTS_FILE="$RUNNER_TEMP/events.jsonl" \
+            go test ./tests/scenarios -run TestFeatures
+          git diff --exit-code web/journey.json

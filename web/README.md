@@ -9,39 +9,31 @@ flows, filters (service / project / env), and per-scenario step detail.
 
    ```bat
    set GOKATA_MODE=scan
-   set GOKATA_EMIT=graph,events
+   set GOKATA_EMIT=graph,dashboard,events
    set GOKATA_EVENTS_FILE=events.jsonl
    go test ./tests/scenarios -run TestFeatures
    ```
 
-   This writes `tests/scenarios/journey.json` - the graph **plus the
-   validations each step performs and the context data flow** - and
-   `journey.mmd`.
+   This writes `tests/scenarios/journey.json` / `journey.mmd` (the graph **plus
+   the validations each step performs and the context data flow**) and, via the
+   `dashboard` emit, `web/journey.json` directly — no copy step.
 
    > `GRAPH_MODE=true` + `DRY_RUN=true` + `EVENTS_FILE` still work as aliases.
    > Use `go test` with `GOKATA_MODE=scan`, **not** `ginkgo run --dry-run`:
    > Ginkgo's own `--dry-run` skips `It` bodies entirely, so the validators
    > never run and nothing gets captured.
 
-2. **Stage the data + open the dashboard:**
+2. **Open the dashboard** (fetch is blocked on `file://`, so serve the dir):
 
    ```bat
    cd web
-   copy ..\tests\scenarios\journey.json .\journey.json
-   start index.html
+   python -m http.server 8080
+   :: then open http://localhost:8080
    ```
 
-   Opening `index.html` fetches `./journey.json` (or uses
-   `window.__GOKATA__` if a bundler injected it).
-
-> Browsers block `fetch()` of local files from `file://`. If the dashboard
-> shows "could not load", run a tiny static server instead:
->
-> ```bat
-> cd web
-> python -m http.server 8080
-> :: then open http://localhost:8080
-> ```
+   Opening the page fetches `./journey.json` (or uses `window.__GOKATA__` if a
+   bundler injected it). CI regenerates `web/journey.json` and fails when the
+   committed sample is stale.
 
 ## What you get
 

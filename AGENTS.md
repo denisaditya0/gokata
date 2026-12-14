@@ -28,7 +28,10 @@ DESIGN.md §13.
 3. **Ginkgo owns the scenario.** Everything finer (keywords, asserts) or coarser
    (run lifecycle) is ours. Never nest spec structure into Ginkgo.
 4. **Handoff → review → commit.** No commit or tag without approval (DESIGN §13);
-   ship `docs/handoffs/vX.Y.Z.md` with the change.
+   ship `docs/handoffs/vX.Y.Z.md` with the change. Through `v0.4.0` there is a
+   standing approval (DESIGN §13.6): ship each unit automatically, fix review
+   findings before tagging, and hold one consolidated human review at the end
+   of phase 4.
 
 ## Workflow
 

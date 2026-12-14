@@ -65,7 +65,7 @@ go test ./tests/scenarios -args --ginkgo.label-filter="auth && sit"
 ```
 
 `GOKATA_MODE` is `validate | scan | dry | real`; `GOKATA_EMIT` selects
-artifacts (`graph,mindmap,dataflow,coverage,events,suite`). The previous `DRY_RUN`/`LIST_MODE`/
+artifacts (`graph,mindmap,dataflow,coverage,dashboard,events,suite`). The previous `DRY_RUN`/`LIST_MODE`/
 `GRAPH_MODE` flags remain as aliases for one release.
 
 Scan capture writes the enriched suite model (keywords, dataflow, deps):
