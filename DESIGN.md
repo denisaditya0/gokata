@@ -166,7 +166,7 @@ a clone boundary anyway. Three rules keep that split cheap:
    run it in CI — living documentation that cannot drift. *While monorepo:* the
    repo's own `scenarios/` + `tests/` are that suite (CI dogfoods them every
    push); they move under `examples/` at the phase-3 split.
-3. **Tag milestones by hand** (`v0.1.9` = phase 1, `v0.2.0` = phase 2, …;
+3. **Tag milestones by hand** (`v0.1.0` = phase 1, `v0.2.0` = phase 2, …;
    `v1.0.0` when the suite schema freezes). Merges are untagged — pin commits
    with Go pseudo-versions until suite repos exist (phase 3).
 
@@ -302,8 +302,8 @@ decided now rather than discovered later.
 | Phase | Tag | Ships |
 |---|---|---|
 | plumbing | `v0.0.x` ✅ | package skeleton (§2.1 split, module at repo root), renames (`S`→`Scenario`, `ctx`→`state`), `suiteVersion` + `gokata --version`, **redaction (§5.3)**, CI |
-| 1 | **`v0.1.9`** ✅ | suite model + `astx` + `gokata lint` + `gokata.yml` |
-| 2 | **`v0.2.0`** | `mode=scan`, graph/mindmap emits |
+| 1 | **`v0.1.0`** ✅ | suite model + `astx` + `gokata lint` + `gokata.yml` |
+| 2 | **`v0.2.0`** ✅ | `mode=scan`, graph/mindmap emits |
 | 3 | **`v0.3.0`** | `serve`, runner, store-fs, reports |
 | 4 | **`v0.4.0`** | scenario editing, LSP, MCP tools |
 | 5 | **`v0.5.0`** | history/trend, store plugins |
