@@ -47,6 +47,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/suite", s.getModel)
 	mux.HandleFunc("GET /v1/suite/mindmap", s.getMindmap)
 	mux.HandleFunc("GET /v1/suite/keywords", s.getKeywords)
+	mux.HandleFunc("GET /v1/scenarios", s.listScenarios)
+	mux.HandleFunc("POST /v1/scenarios", s.writeScenario)
 	mux.HandleFunc("POST /v1/lint", s.postLint)
 	mux.HandleFunc("POST /v1/runs", s.postRun)
 	mux.HandleFunc("GET /v1/runs", s.listRuns)

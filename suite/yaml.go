@@ -24,19 +24,29 @@ func LoadScenarioFile(path string) ([]Scenario, error) {
 	if err != nil {
 		return nil, err
 	}
+	scenarios, err := ParseScenarioData(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return scenarios, nil
+}
+
+// ParseScenarioData applies the same strict parse and validation as a file,
+// so API writes cannot introduce YAML the loader would later reject.
+func ParseScenarioData(raw []byte) ([]Scenario, error) {
 	var f ScenarioFile
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
 	dec.KnownFields(true) // a typo'd key is an error, not silently empty
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%s: invalid YAML: %w", path, err)
+		return nil, fmt.Errorf("invalid YAML: %w", err)
 	}
 	if len(f.Scenarios) == 0 {
-		return nil, fmt.Errorf("%s: no scenarios found (expected a top-level `scenarios:` list)", path)
+		return nil, errors.New("no scenarios found (expected a top-level `scenarios:` list)")
 	}
 	out := make([]Scenario, 0, len(f.Scenarios))
 	for i, sc := range f.Scenarios {
 		if err := validateScenario(sc); err != nil {
-			return nil, fmt.Errorf("%s: scenarios[%d]: %w", path, i, err)
+			return nil, fmt.Errorf("scenarios[%d]: %w", i, err)
 		}
 		out = append(out, sc)
 	}
