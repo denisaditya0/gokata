@@ -50,7 +50,7 @@ framework. Every value of that kind appearing in this document is an
 | **Suite model** | Parsed, validated, canonical JSON form of a suite | `GraphModel` (partial) |
 | **Registry** | Map `service → endpoint → conditions[]` discovered from Go keywords | `serviceCache` |
 | **Mode** | *What the engine does* — one of `validate / scan / dry / real` | `DRY_RUN`, `GRAPH_MODE`, `LIST_MODE` |
-| **Emit** | *What artifacts are produced* — orthogonal to mode: `graph, mindmap, events, report` | `GRAPH_OUT`, `GRAPH_JSON` |
+| **Emit** | *What artifacts are produced* — orthogonal to mode: `graph, mindmap, dataflow, coverage, events, suite, report` | `GRAPH_OUT`, `GRAPH_JSON` |
 | **Run** | One execution instance `(ref, mode, filter, data-context)` with a run ID | `run-tests.bat` invocation |
 | **Workspace** | Suite checked out at a specific commit SHA | *(missing)* |
 | **Executor** | Component that spawns and supervises the suite subprocess | ginkgo CLI / `test.exe` |
@@ -439,10 +439,12 @@ humans search for "dry run".
 
 ### 3.2 Emits (orthogonal flags)
 
-`--emit graph` (`.mmd`), `--emit mindmap` (mermaid mindmap / markmap / OPML),
-`--emit events` (NDJSON), `--emit suite` (JSON), and `--emit report[:format]` —
-default `report` = Ginkgo's own JSON (the "basic" one), with `report:html`,
-`report:pdf`, `report:junit`, … as renderers come online (§9).
+`--emit graph` (`.mmd`), `--emit mindmap` (mermaid `mindmap` + markmap),
+`--emit dataflow` (`.mmd` of context keys) and `--emit coverage` (markdown
+K002/K003 matrix) join `--emit events` (NDJSON), `--emit suite` (JSON) and
+`--emit report[:format]` — default `report` = Ginkgo's own JSON (the "basic"
+one), with `report:html`, `report:pdf`, `report:junit`, … as renderers come
+online (§9).
 
 `suite` is the enriched model: `keywords[]` carries captured asserts and
 dataflow, scenario steps carry the keys they read/write, and `scenarios[].deps`
@@ -749,7 +751,7 @@ keywords[]`, so lint results and the graph can never disagree.
 gokata lint   [path]                     # mode=validate
 gokata astx   [path]                     # static keyword extraction (tooling verb)
 gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
-gokata scan   [path] --emit graph,mindmap,events,suite
+gokata scan   [path] --emit graph,mindmap,dataflow,coverage,events,suite
 gokata run    [path] --filter "stage:sit && tier:smoke" --data project PROJ-123 sit
               # ── example client namespaces (§2.4); another client's CLI looks different ──
 gokata serve  [--addr :8080]
@@ -776,13 +778,14 @@ walks only those types, so adding a format never touches capture or the model.
    mermaid `mindmap` (`MINDMAP_OUT`) and markmap markdown (`MARKMAP_OUT`).
    OPML stays on the roadmap.
 
-3. **Dataflow view** (exists, underused): `deps` edges `login ──token──▶ get-product`.
+3. **Dataflow view** (exists): context keys between writers and readers, plus
+   the captured `login ──token──▶ get-product` edges in `DATAFLOW_OUT`.
 4. **Live run console** (new): SSE → timeline of the §5.2 hierarchy; the
    existing `web/` drawer already renders step detail from the same JSON.
 5. **History / trend** (new): runs over time from stored reports; pass rate per
    label, flake detection (same scenario failing across N runs).
-6. **Coverage** (new): which registry keywords/conditions are never referenced
-   by any scenario — `K002`/`K003`, rendered as a matrix.
+6. **Coverage** (exists): which keywords/conditions are never referenced and
+   which produced keys are never read (`K002`/`K003`) — `COVERAGE_OUT`.
 
 Scenario step assertions come from the keyword branch matching the step's
 condition (falling back to the keyword rollup), so a graph never shows the

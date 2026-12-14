@@ -45,6 +45,7 @@ func TestResolveEmits(t *testing.T) {
 		want []Emit
 	}{
 		{"list", map[string]string{"GOKATA_EMIT": "graph, mindmap ,events"}, []Emit{EmitGraph, EmitMindmap, EmitEvents}},
+		{"dataflow and coverage", map[string]string{"GOKATA_EMIT": "dataflow,coverage"}, []Emit{EmitDataflow, EmitCoverage}},
 		{"report with format", map[string]string{"GOKATA_EMIT": "report:junit"}, []Emit{EmitReport}},
 		{"legacy graph mode", map[string]string{"GRAPH_MODE": "true"}, []Emit{EmitGraph, EmitMindmap}},
 		{"legacy events file", map[string]string{"EVENTS_FILE": "events.jsonl"}, []Emit{EmitEvents}},

@@ -21,11 +21,13 @@ const (
 type Emit string
 
 const (
-	EmitGraph   Emit = "graph"
-	EmitMindmap Emit = "mindmap"
-	EmitEvents  Emit = "events"
-	EmitSuite   Emit = "suite"
-	EmitReport  Emit = "report"
+	EmitGraph    Emit = "graph"
+	EmitMindmap  Emit = "mindmap"
+	EmitDataflow Emit = "dataflow"
+	EmitCoverage Emit = "coverage"
+	EmitEvents   Emit = "events"
+	EmitSuite    Emit = "suite"
+	EmitReport   Emit = "report"
 )
 
 var (
@@ -80,10 +82,11 @@ func resolveEmits(getenv func(string) string) map[Emit]bool {
 		case name == string(EmitReport), strings.HasPrefix(name, string(EmitReport)+":"):
 			set[EmitReport] = true
 		case Emit(name) == EmitGraph, Emit(name) == EmitMindmap,
+			Emit(name) == EmitDataflow, Emit(name) == EmitCoverage,
 			Emit(name) == EmitEvents, Emit(name) == EmitSuite:
 			set[Emit(name)] = true
 		default:
-			panic(fmt.Sprintf("gokata: unknown emit %q (valid: graph, mindmap, events, suite, report[:format])", name))
+			panic(fmt.Sprintf("gokata: unknown emit %q (valid: graph, mindmap, dataflow, coverage, events, suite, report[:format])", name))
 		}
 	}
 	if getenv("GRAPH_MODE") == "true" {
