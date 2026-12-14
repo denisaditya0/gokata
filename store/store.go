@@ -1,0 +1,40 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// ErrNotFound is returned when a run or artifact does not exist.
+var ErrNotFound = errors.New("store: not found")
+
+// Run is one recorded execution. Status is a terminal or intermediate state
+// name from the runner; the store does not interpret it.
+type Run struct {
+	ID        string              `json:"id"`
+	SHA       string              `json:"sha,omitempty"`
+	Status    string              `json:"status"`
+	CreatedAt time.Time           `json:"createdAt"`
+	UpdatedAt time.Time           `json:"updatedAt"`
+	Labels    map[string][]string `json:"labels,omitempty"`
+}
+
+// Policy keeps at most MaxRuns runs (0 = no count limit) and drops runs older
+// than MaxAge (0 = no age limit).
+type Policy struct {
+	MaxRuns int
+	MaxAge  time.Duration
+}
+
+// Store persists runs and their artifacts.
+type Store interface {
+	Put(ctx context.Context, run Run) error
+	Get(ctx context.Context, id string) (Run, error)
+	List(ctx context.Context) ([]Run, error)
+	// Remove is idempotent: removing a missing run is not an error.
+	Remove(ctx context.Context, id string) error
+	PutArtifact(ctx context.Context, id, name string, data []byte) error
+	GetArtifact(ctx context.Context, id, name string) ([]byte, error)
+	Retain(ctx context.Context, policy Policy) (int, error)
+}
