@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -138,6 +139,36 @@ func TestRunAndReportTools(t *testing.T) {
 	}
 }
 
+func TestGetFlakesTool(t *testing.T) {
+	srv, _ := testServer(t)
+	ctx := context.Background()
+	base := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	for i, state := range []string{"passed", "failed", "passed"} {
+		id := fmt.Sprintf("run-%d", i)
+		status := "passed"
+		if state == "failed" {
+			status = "failed"
+		}
+		run := store.Run{ID: id, Status: status, CreatedAt: base.Add(time.Duration(i) * time.Hour)}
+		if err := srv.Store.Put(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+		raw := fmt.Sprintf(`{"suiteDescription":"ref","suiteSucceeded":%t,"specReports":[{"leafNodeText":"Get product","state":%q}]}`, state == "passed", state)
+		if err := srv.Store.PutArtifact(ctx, id, "ginkgo.json", []byte(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := srv.callTool(callParams{Name: "get_flakes", Arguments: json.RawMessage(`{"window":3,"minRuns":3}`)})
+	if got.IsError || !strings.Contains(textOf(got), "Get product") ||
+		!strings.Contains(textOf(got), "2 passed, 1 failed") {
+		t.Fatalf("get_flakes: %+v", got)
+	}
+	empty := srv.callTool(callParams{Name: "get_flakes", Arguments: json.RawMessage(`{"window":1,"minRuns":3}`)})
+	if empty.IsError || !strings.Contains(textOf(empty), "no flaky scenarios") {
+		t.Fatalf("empty flakes: %+v", empty)
+	}
+}
+
 func TestToolErrorsStayInBand(t *testing.T) {
 	srv, _ := testServer(t)
 	if got := srv.callTool(callParams{Name: "bogus"}); !got.IsError {
@@ -196,7 +227,7 @@ func TestServeProtocol(t *testing.T) {
 	if err := json.Unmarshal(responses[1].Result, &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) != 5 {
-		t.Errorf("tools = %d, want 5", len(list.Tools))
+	if len(list.Tools) != 6 {
+		t.Errorf("tools = %d, want 6", len(list.Tools))
 	}
 }

@@ -52,6 +52,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/lint", s.postLint)
 	mux.HandleFunc("POST /v1/runs", s.postRun)
 	mux.HandleFunc("GET /v1/runs", s.listRuns)
+	mux.HandleFunc("GET /v1/runs/trend", s.getTrend)
+	mux.HandleFunc("GET /v1/runs/flakes", s.getFlakes)
 	mux.HandleFunc("GET /v1/runs/{id}", s.getRun)
 	mux.HandleFunc("GET /v1/runs/{id}/events", s.runEvents)
 	mux.HandleFunc("GET /v1/runs/{id}/history", s.runHistory)

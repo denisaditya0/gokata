@@ -52,12 +52,13 @@ DESIGN.md §13.
 | `httpx/` | HTTP client, validators, config, redaction |
 | `events/` | NDJSON event stream |
 | `store/` | run Store port, filesystem and SQLite backends, plugin registry |
+| `trend/` | pure run-history projections: pass-rate buckets, flake detection |
 | `registry/` | service → keyword map |
 | `astx/`, `graph/` | frozen stubs for phase 1 / phase 2 |
 | `scenarios/` | authoring YAML (parsed by `gokata suite`) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations |
 | `lsp/` | LSP wire + static keyword index (stdio) |
-| `mcp/` | MCP tools: list_steps, validate, dry_run, trigger_run, get_report |
+| `mcp/` | MCP tools: list_steps, validate, dry_run, trigger_run, get_report, get_flakes |
 | `cmd/gokata/` | CLI (`version`, `suite`; more verbs with their phases) |
 | `cmd/gokata-ls/` | LSP binary: completion + go-to-keyword |
 | `cmd/gokata-mcp/` | MCP binary: agent authoring tools |

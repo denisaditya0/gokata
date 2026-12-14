@@ -57,14 +57,9 @@ func (s *Server) runHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-func filterRuns(runs []store.Run, r *http.Request) ([]store.Run, error) {
-	statuses := map[string]bool{}
-	for _, status := range strings.Split(r.URL.Query().Get("status"), ",") {
-		if status != "" {
-			statuses[status] = true
-		}
-	}
-	type labelFilter struct{ namespace, value string }
+type labelFilter struct{ namespace, value string }
+
+func parseLabelFilters(r *http.Request) ([]labelFilter, error) {
 	var labels []labelFilter
 	for _, constraint := range r.URL.Query()["label"] {
 		parts := strings.SplitN(constraint, ":", 2)
@@ -72,6 +67,20 @@ func filterRuns(runs []store.Run, r *http.Request) ([]store.Run, error) {
 			return nil, fmt.Errorf("invalid label %q (want namespace:value)", constraint)
 		}
 		labels = append(labels, labelFilter{parts[0], parts[1]})
+	}
+	return labels, nil
+}
+
+func filterRuns(runs []store.Run, r *http.Request) ([]store.Run, error) {
+	statuses := map[string]bool{}
+	for _, status := range strings.Split(r.URL.Query().Get("status"), ",") {
+		if status != "" {
+			statuses[status] = true
+		}
+	}
+	labels, err := parseLabelFilters(r)
+	if err != nil {
+		return nil, err
 	}
 	filtered := []store.Run{}
 	for _, run := range runs {

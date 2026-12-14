@@ -17,6 +17,7 @@ import (
 	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/serve"
 	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/trend"
 )
 
 // Server holds the surfaces the five tools call. A nil Runner makes the run
@@ -67,6 +68,15 @@ func toolDescriptors() []toolDescriptor {
 				"format": map[string]any{"type": "string", "enum": []string{"markdown", "json", "junit"}},
 			}),
 		},
+		{
+			Name:        "get_flakes",
+			Description: "Find scenarios that both passed and failed across recent runs.",
+			InputSchema: objectSchema(map[string]any{
+				"window":  map[string]any{"type": "integer", "description": "Recent runs to scan (default 20, max 1000)."},
+				"minRuns": map[string]any{"type": "integer", "description": "Runs a scenario must appear in (default 3)."},
+				"labels":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Filters as namespace:value."},
+			}),
+		},
 	}
 }
 
@@ -93,6 +103,9 @@ func (s *Server) callTool(params callParams) toolResult {
 		return resultText(text, failed)
 	case "get_report":
 		text, failed := s.getReport(params.Arguments)
+		return resultText(text, failed)
+	case "get_flakes":
+		text, failed := s.getFlakes(params.Arguments)
 		return resultText(text, failed)
 	default:
 		return resultText(fmt.Sprintf("unknown tool %q; try tools/list", params.Name), true)
@@ -227,6 +240,96 @@ func (s *Server) getReport(arguments json.RawMessage) (string, bool) {
 		return "get_report: " + err.Error(), true
 	}
 	return string(data), false
+}
+
+func (s *Server) getFlakes(arguments json.RawMessage) (string, bool) {
+	var params struct {
+		Window  int      `json:"window"`
+		MinRuns int      `json:"minRuns"`
+		Labels  []string `json:"labels"`
+	}
+	if len(arguments) > 0 {
+		if err := json.Unmarshal(arguments, &params); err != nil {
+			return "get_flakes: " + err.Error(), true
+		}
+	}
+	window, minRuns := params.Window, params.MinRuns
+	if window == 0 {
+		window = 20
+	}
+	if minRuns == 0 {
+		minRuns = 3
+	}
+	if window < 1 || window > 1000 || minRuns < 2 {
+		return "get_flakes: window must be 1..1000 and minRuns at least 2", true
+	}
+	if s.Store == nil {
+		return "get_flakes: no store configured (set --store)", true
+	}
+	filters := make([]struct{ namespace, value string }, 0, len(params.Labels))
+	for _, constraint := range params.Labels {
+		parts := strings.SplitN(constraint, ":", 2)
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			return "get_flakes: invalid label " + constraint + " (want namespace:value)", true
+		}
+		filters = append(filters, struct{ namespace, value string }{parts[0], parts[1]})
+	}
+	ctx := context.Background()
+	runs, err := s.Store.List(ctx)
+	if err != nil {
+		return "get_flakes: " + err.Error(), true
+	}
+	filtered := []store.Run{}
+	for _, run := range runs {
+		match := true
+		for _, filter := range filters {
+			found := false
+			for _, value := range run.Labels[filter.namespace] {
+				found = found || value == filter.value
+			}
+			if !found {
+				match = false
+				break
+			}
+		}
+		if match {
+			filtered = append(filtered, run)
+		}
+	}
+	terminal := []store.Run{}
+	for _, run := range filtered {
+		switch run.Status {
+		case "passed", "failed", "error", "timed_out", "cancelled":
+			terminal = append(terminal, run)
+		}
+	}
+	if len(terminal) > window {
+		terminal = terminal[len(terminal)-window:]
+	}
+	points := make([]trend.Point, 0, len(terminal))
+	for _, run := range terminal {
+		point := trend.Point{RunID: run.ID, Status: run.Status, StartedAt: run.CreatedAt}
+		raw, err := s.Store.GetArtifact(ctx, run.ID, "ginkgo.json")
+		if err == nil {
+			if result, err := report.Normalize(run.ID, raw, nil); err == nil {
+				for _, spec := range result.Specs {
+					point.Specs = append(point.Specs, trend.Spec{Name: spec.Name, State: spec.State})
+				}
+			}
+		}
+		points = append(points, point)
+	}
+	flakes := trend.Flakes(points, minRuns)
+	if len(flakes) == 0 {
+		return "no flaky scenarios found", false
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "flaky scenarios (last %d runs):\n", window)
+	for _, flake := range flakes {
+		fmt.Fprintf(&out, "- %s  %d runs: %d passed, %d failed  (%s)\n",
+			flake.Name, flake.Runs, flake.Passed, flake.Failed, strings.Join(flake.States, ", "))
+	}
+	return strings.TrimRight(out.String(), "\n"), false
 }
 
 func newRunID() (string, error) {

@@ -117,6 +117,7 @@ gokata/
 ├── events/                    # NDJSON event stream (the EventSink port's default impl)
 ├── graph/                     # pure suite-model projections: journey, mindmap, dataflow, coverage
 │   └── render/                # formats: mermaid, markmap, OPML, dot, JSON
+├── trend/                     # pure run-history projections: pass-rate buckets, flakes
 │
 │   ══ RUNNER — lifecycle & execution (phase 3) ══
 ├── runner/                    # RunScenarios → Ginkgo bridge + run state machine (§5.1)
@@ -718,6 +719,10 @@ GET  /runs?status=&label=&limit=&offset=
                                  recent runs + states (filters/pagination; X-Total-Count)
 GET  /runs/{id}                  state, outcome, ginkgo summary
 GET  /runs/{id}/history          persisted, redacted event timeline (0.5.1)
+GET  /runs/trend?window=&buckets=&label=
+                                 pass-rate buckets over recent runs (0.5.2)
+GET  /runs/flakes?window=&minRuns=&label=
+                                 scenarios that both passed and failed (0.5.2)
 GET  /runs/{id}/events           SSE live stream (NDJSON → text/event-stream)
 GET  /runs/{id}/report?format=… rendered report (default json; html/pdf/junit
                                 as plugins) + raw artifacts for download
@@ -792,8 +797,9 @@ walks only those types, so adding a format never touches capture or the model.
    the captured `login ──token──▶ get-product` edges in `DATAFLOW_OUT`.
 4. **Live run console** (new): SSE → timeline of the §5.2 hierarchy; the
    existing `web/` drawer already renders step detail from the same JSON.
-5. **History / trend** (new): runs over time from stored reports; pass rate per
-   label, flake detection (same scenario failing across N runs).
+5. **History / trend** (0.5.1–0.5.2): runs over time from stored reports; pass
+   rate per label, flake detection (same scenario passing and failing across a
+   bounded window of runs). Pure `trend/` projections; no stored aggregates.
 6. **Coverage** (exists): which keywords (`K002`) and implemented conditions
    (`K008`) no scenario reaches, and which produced keys are never read
    (`K003`) — `COVERAGE_OUT`.
