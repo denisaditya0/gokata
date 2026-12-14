@@ -147,6 +147,44 @@ func TestRunEventsReplay(t *testing.T) {
 	}
 }
 
+func TestParseEventsRejectsMalformedLine(t *testing.T) {
+	if _, err := parseEvents([]byte("{\"type\":\"step\"}\nnot json\n")); err == nil {
+		t.Error("malformed NDJSON must fail")
+	}
+	if got, err := parseEvents([]byte("{}\n\n")); err != nil || len(got) != 1 {
+		t.Errorf("parseEvents = %v, %v", got, err)
+	}
+}
+
+func TestRunReportEndpoint(t *testing.T) {
+	s, _ := testServer(t)
+	ctx := context.Background()
+	run := store.Run{ID: "run-1", Status: "passed"}
+	if err := s.Store.Put(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"SuiteDescription":"Scenarios Suite","SuiteSucceeded":true,"SpecReports":[{"LeafNodeText":"Login","State":"passed"}]}`
+	if err := s.Store.PutArtifact(ctx, "run-1", "ginkgo.json", []byte(raw)); err != nil {
+		t.Fatal(err)
+	}
+	rec := request(t, s.Handler(), "GET", "/v1/runs/run-1/report?format=junit", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<testsuite") {
+		t.Fatalf("report = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRunReportMissingRawArtifact(t *testing.T) {
+	s, _ := testServer(t)
+	ctx := context.Background()
+	if err := s.Store.Put(ctx, store.Run{ID: "run-1", Status: "passed"}); err != nil {
+		t.Fatal(err)
+	}
+	rec := request(t, s.Handler(), "GET", "/v1/runs/run-1/report", "")
+	if rec.Code != 404 {
+		t.Fatalf("missing ginkgo artifact = %d", rec.Code)
+	}
+}
+
 func TestUnknownRunEvents404(t *testing.T) {
 	s, _ := testServer(t)
 	rec := request(t, s.Handler(), "GET", "/v1/runs/run-absent/events", "")

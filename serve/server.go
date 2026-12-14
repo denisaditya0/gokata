@@ -10,12 +10,15 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/denisaditya0/gokata/config"
+	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/graph"
 	"github.com/denisaditya0/gokata/graph/render"
 	"github.com/denisaditya0/gokata/lint"
+	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
 )
@@ -46,6 +49,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/runs", s.listRuns)
 	mux.HandleFunc("GET /v1/runs/{id}", s.getRun)
 	mux.HandleFunc("GET /v1/runs/{id}/events", s.runEvents)
+	mux.HandleFunc("GET /v1/runs/{id}/report", s.getReport)
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", s.cancelRun)
 	mux.HandleFunc("DELETE /v1/runs/{id}", s.deleteRun)
 	return mux
@@ -174,6 +178,70 @@ func (s *Server) deleteRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// getReport renders raw run artifacts on demand: formats are views, not data.
+func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	run, err := s.Store.Get(r.Context(), id)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	raw, err := s.Store.GetArtifact(r.Context(), id, "ginkgo.json")
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	stream, err := s.Store.GetArtifact(r.Context(), id, "events.jsonl")
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		writeStoreError(w, err)
+		return
+	}
+	records, err := parseEvents(stream)
+	if err != nil {
+		http.Error(w, "report: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	result, err := report.Normalize(run.ID, raw, records)
+	if err != nil {
+		http.Error(w, "report: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "json"
+	}
+	data, err := report.Render(format, result)
+	if err != nil {
+		http.Error(w, "report: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	switch format {
+	case "junit":
+		w.Header().Set("Content-Type", "application/xml")
+	case "markdown":
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	default:
+		w.Header().Set("Content-Type", "application/json")
+	}
+	_, _ = w.Write(data)
+}
+
+func parseEvents(data []byte) ([]events.Record, error) {
+	var out []events.Record
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var record events.Record
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			return nil, err
+		}
+		out = append(out, record)
+	}
+	return out, nil
 }
 
 // runEvents streams persisted events as SSE. Clients can reconnect: the

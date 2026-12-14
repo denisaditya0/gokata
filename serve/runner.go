@@ -47,6 +47,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	}
 	defer os.RemoveAll(tmp)
 	eventsPath := filepath.Join(tmp, "events.jsonl")
+	reportPath := filepath.Join(tmp, "ginkgo.json")
 
 	mode := req.Mode
 	if mode == "" {
@@ -54,6 +55,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	}
 	env := []string{"EVENTS_FILE=" + eventsPath, "GOKATA_MODE=" + mode}
 	var args []string
+	args = append(args, "--ginkgo.json-report="+reportPath)
 	if req.Filter != "" {
 		args = append(args, "--ginkgo.label-filter="+req.Filter)
 	}
@@ -83,6 +85,9 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	storeCtx := context.WithoutCancel(ctx)
 	if data, readErr := os.ReadFile(eventsPath); readErr == nil {
 		_ = r.Store.PutArtifact(storeCtx, run.ID, "events.jsonl", data)
+	}
+	if data, readErr := os.ReadFile(reportPath); readErr == nil {
+		_ = r.Store.PutArtifact(storeCtx, run.ID, "ginkgo.json", data)
 	}
 	run.Status = "error"
 	if err == nil {
