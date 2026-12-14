@@ -110,7 +110,8 @@ gokata/
 │                              #   source positions, convention lints (D11)
 ├── registry/                  # keyword/label sets + K/E validation passes
 ├── dsl/                       # Hit().FromService().WithCondition(), Step/S
-├── state/                     # TestContext (state.Ctx), fixtures, ${VAR} interpolation
+├── state/                     # TestContext (state.Ctx), fixtures
+├── secrets/                   # ${VAR} interpolation: env / mounted-file providers
 ├── httpx/                     # client, retry, logging, redaction
 ├── checks/                    # Validator + Checker strategy (Real/Dry) ← existing port precedent
 ├── events/                    # NDJSON event stream (the EventSink port's default impl)
@@ -254,7 +255,7 @@ alike, and testable without a single socket.
 | **Store** (runs, reports, events) | filesystem (`reports/`) | SQLite, Postgres, S3/object store | 3 / 5 (D4) |
 | **Executor** (how a run happens) | spawn compiled suite binary | in-process, Docker/K8s job, remote agent | 3 |
 | **Queue** (run dispatch) | in-process semaphore | Redis / SQS / DB-backed — needed when `serve` runs multi-replica | 3 → 5 |
-| **Secrets** | environment variables | mounted files, Vault, AWS SM, K8s secrets | 1 (small) |
+| **Secrets** | `secrets.Env` + `${VAR}` interpolation | `secrets.Files` (mounted files), Vault, AWS SM, K8s secrets | 3 |
 | **EventSink** (live output) | `events.jsonl` | SSE, WebSocket, message queue | 3 |
 | **Renderer** (suite model → view) | JSON + mermaid | mindmap, markmap, OPML, dot, HTML | 2 |
 | **Report** (run result → document) | Ginkgo JSON *(raw, already produced)* | HTML, PDF, Markdown, **JUnit XML** (CI ingest), Slack/email body — client templates | 3 (data) / 5 (formats) |
