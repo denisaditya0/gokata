@@ -25,6 +25,27 @@ gokata astx             # tests/steps/**/*.go -> keywords, conditions, asserts
 gokata lint             # K/E/W findings; exit 1 on errors
 ```
 
+## Editor setup
+
+Scenario files carry a `$schema` comment pointing at the published schema, so
+editors validate and complete them without running Go.
+
+- **VS Code** — install `redhat.vscode-yaml` and add to settings:
+
+  ```json
+  "yaml.schemas": {
+    "https://raw.githubusercontent.com/denisaditya0/gokata/main/scenario.schema.json": "scenarios/*.yml"
+  }
+  ```
+
+- **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON
+  Schema mappings; map the same URL to `scenarios/*.yml`.
+- **Other editors** — point the YAML schema setting at that URL, or at a local
+  copy: `gokata suite --schema > scenario.schema.json`.
+
+`scenario.schema.json` is generated from the suite-model types in
+`suite/schema.go`; CI regenerates it and fails on drift.
+
 `gokata lint` output:
 
 ```

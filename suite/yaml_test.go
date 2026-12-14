@@ -131,6 +131,7 @@ func TestScenarioSchema(t *testing.T) {
 		Ref  string `json:"$ref"`
 		Defs map[string]struct {
 			Properties map[string]interface{} `json:"properties"`
+			Required   []string               `json:"required"`
 		} `json:"$defs"`
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
@@ -156,9 +157,26 @@ func TestScenarioSchema(t *testing.T) {
 	if !ok {
 		t.Fatalf("no Scenario definition; have %v", keysOf(s.Defs))
 	}
-	for _, want := range []string{"name", "service", "labels", "steps"} {
+	for _, want := range []string{"scenario", "service", "labels", "steps"} {
 		if _, ok := scenario.Properties[want]; !ok {
 			t.Errorf("Scenario properties = %v, missing %q", keysOf(scenario.Properties), want)
+		}
+	}
+	if _, ok := scenario.Properties["name"]; ok {
+		t.Error("authoring schema must use `scenario`, not the JSON `name` key")
+	}
+	for _, want := range []string{"scenario", "steps"} {
+		found := false
+		for _, req := range scenario.Required {
+			found = found || req == want
+		}
+		if !found {
+			t.Errorf("Scenario required = %v, missing %q", scenario.Required, want)
+		}
+	}
+	for _, req := range scenario.Required {
+		if req == "service" {
+			t.Error("service is set by RunScenarios; the parser does not require it in YAML")
 		}
 	}
 }

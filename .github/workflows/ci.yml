@@ -35,6 +35,10 @@ jobs:
           DRY_RUN: "true"
       - name: Build gokata CLI
         run: go build -o bin/gokata ./cmd/gokata
+      - name: Scenario schema drift
+        run: |
+          ./bin/gokata suite --schema > scenario.schema.json
+          git diff --exit-code -- scenario.schema.json
       - name: Dogfood - suite model
         run: ./bin/gokata suite > /dev/null
       - name: Dogfood - astx

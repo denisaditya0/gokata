@@ -31,7 +31,7 @@ type Step struct {
 // unmarshals straight into it.
 type Scenario struct {
 	Name    string              `json:"name" yaml:"scenario"`
-	Service string              `json:"service" yaml:"service"`                   // owner; set by RunScenarios from the Describe label
+	Service string              `json:"service" yaml:"service,omitempty"`         // owner; set by RunScenarios from the Describe label
 	Data    string              `json:"data,omitempty" yaml:"data,omitempty"`     // fixture key (D8), never the display name
 	Labels  map[string][]string `json:"labels,omitempty" yaml:"labels,omitempty"` // client namespaces (D10)
 	Serial  bool                `json:"serial,omitempty" yaml:"serial,omitempty"` // opt out of parallel runs (D6)

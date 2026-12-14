@@ -9,7 +9,10 @@ const SchemaID = "https://raw.githubusercontent.com/denisaditya0/gokata/main/sce
 // ScenarioSchema generates the schema from the model, so parser and editor
 // schema cannot drift apart.
 func ScenarioSchema() ([]byte, error) {
-	s := jsonschema.Reflect(&ScenarioFile{})
+	// Authoring YAML uses yaml tags (`scenario:`, not the JSON `name`); reflect
+	// from those tags so the editor schema matches the strict parser.
+	r := &jsonschema.Reflector{FieldNameTag: "yaml"}
+	s := r.Reflect(&ScenarioFile{})
 	s.ID = jsonschema.ID(SchemaID)
 	return s.MarshalJSON()
 }
