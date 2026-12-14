@@ -24,7 +24,8 @@ func mindmapModel() suite.Model {
 			},
 			{
 				Service: "products", Endpoint: "get-product",
-				Asserts: []suite.Assert{{Kind: "status", Desc: "status is 200"}},
+				Asserts:  []suite.Assert{{Kind: "status", Desc: "status is 200"}},
+				Fixtures: []string{"zzz", "aaa"},
 			},
 		},
 		Scenarios: []suite.Scenario{{
@@ -107,12 +108,16 @@ func TestBuildMindmapDoesNotAliasModel(t *testing.T) {
 
 	findCondition(t, mm, "products", "get-product", "success").Requires[0] = "mutated"
 	findCondition(t, mm, "auth", "login", "success").Asserts[0].Desc = "mutated"
+	findCondition(t, mm, "products", "get-product", "success").Fixtures[0] = "mutated"
 
 	if m.Scenarios[0].Steps[1].Requires[0] != "token" {
 		t.Error("mindmap aliases scenario dataflow")
 	}
 	if m.Keywords[0].Asserts[0].Desc != "" {
 		t.Error("mindmap aliases keyword asserts")
+	}
+	if m.Keywords[1].Fixtures[0] != "zzz" {
+		t.Errorf("mindmap aliases and sorts the model's fixtures: %v", m.Keywords[1].Fixtures)
 	}
 }
 

@@ -166,7 +166,7 @@ func conditionAt(k suite.Keyword, stepData map[stepKey]flow, name string) Condit
 		c.Asserts = cloneAsserts(k.Asserts)
 	}
 	if len(c.Fixtures) == 0 {
-		c.Fixtures = k.Fixtures
+		c.Fixtures = cloneStrings(k.Fixtures)
 	}
 	c.Requires = cloneStrings(req)
 	c.Produces = cloneStrings(prod)
