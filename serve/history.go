@@ -38,7 +38,7 @@ func (s *Server) runHistory(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		records, err := events.Parse(data)
 		if err != nil {
-			http.Error(w, "history: "+err.Error(), http.StatusInternalServerError)
+			writeInternalError(w, err)
 			return
 		}
 		for _, record := range records {
@@ -51,7 +51,7 @@ func (s *Server) runHistory(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	} else if !errors.Is(err, store.ErrNotFound) {
-		http.Error(w, "history: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)

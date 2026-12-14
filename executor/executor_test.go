@@ -27,8 +27,43 @@ func TestHelperProcess(t *testing.T) {
 	case "partial":
 		fmt.Println("before timeout")
 		time.Sleep(3 * time.Second)
+	case "envcheck":
+		if os.Getenv("GOKATA_AUTH_PASSWORD") != "" {
+			fmt.Println("LEAK")
+		}
 	}
 	os.Exit(0)
+}
+
+func TestInheritedEnvDropsAuthVars(t *testing.T) {
+	t.Setenv("GOKATA_AUTH_USER", "admin")
+	t.Setenv("GOKATA_AUTH_PASSWORD", "secretvalue")
+	t.Setenv("GOKATA_KEEP", "yes")
+	joined := strings.Join(inheritedEnv(), "\n")
+	for _, name := range []string{"GOKATA_AUTH_USER", "GOKATA_AUTH_PASSWORD", "GOKATA_AUTH_PASSWORD_FILE"} {
+		if strings.Contains(joined, name+"=") {
+			t.Errorf("auth variable %s passed to suite", name)
+		}
+	}
+	if !strings.Contains(joined, "GOKATA_KEEP=yes") {
+		t.Error("unrelated environment lost")
+	}
+}
+
+func TestExecuteDropsAuthVars(t *testing.T) {
+	t.Setenv("GOKATA_AUTH_PASSWORD", "secretvalue")
+	req := Request{
+		Binary: os.Args[0],
+		Args:   []string{"-test.run=^TestHelperProcess$", "--"},
+		Env:    []string{"GO_EXEC_HELPER=envcheck"},
+	}
+	result, err := (Cmd{}).Execute(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(result.Stdout), "LEAK") {
+		t.Error("child inherited GOKATA_AUTH_PASSWORD")
+	}
 }
 
 func helperRequest(mode string, timeout time.Duration) Request {

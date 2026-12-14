@@ -265,7 +265,7 @@ alike, and testable without a single socket.
 | **Report** (run result → document) | Ginkgo JSON *(raw, already produced)* | built-in HTML (0.5.3), Markdown, **JUnit XML** (CI ingest); client formats via `report.Register`, layouts via `plugins.report.templates`; PDF deferred, Slack/email body later | 3 (data) / 5 (formats) |
 | **Notifier** (run finished) | log line | webhook, Slack, email | deferred beyond v0.5.x |
 | **Tracker** (traceability) | none | Jira/other (activates B4) — deferred beyond v0.4.0 | deferred |
-| **Auth** (REST) | none *(default — D5)* | basic, token, mTLS — adapter-level plugin middleware | 3+ |
+| **Auth** (REST) | none *(default — D5)* | basic (0.3.6, audited 0.5.4); token, mTLS deferred — adapter-level plugin middleware | 3+ |
 | **KeywordKind** | `http` | database, web, grpc — *client-registered* (B1) | client-side |
 
 **Plugin mechanism (deliberately boring):** in-process registry + config
@@ -700,10 +700,18 @@ Plus dataflow events `produces` / `requires` (emitted only in scan modes).
   "runId": "r_20261213_100000", "data": { "name": "...", "labels": [...] } }
 ```
 
-**Redaction is mandatory** (new): `password`, `token`, `authorization`,
-`secret`, `cookie` keys are masked in `EmitEvent` *and* in the `▶/◀` console
-log *and* in report artifacts. Today a login response's `accessToken` is
-written verbatim to `events.jsonl` and `reports/*.json`.
+**Redaction is mandatory at every output boundary.** Key-based masking
+(`password`, `passwd`, `token`, `authorization`, `secret`, `cookie`, `api_key`,
+`credential`, `private_key`) covers `EmitEvent`, the `▶/◀` console log,
+history and report JSON. Free text (`Spec.Message`, `scenario_end.error`,
+URLs) passes through `events.RedactText`/`RedactURL`: values of
+credential-named environment variables (at least 8 characters), PEM private
+keys, URL userinfo/query credentials, `Authorization:` values, bearer tokens
+and JWTs. `report.Render` applies `report.RedactResult`, so every format —
+including client renderers — sees masked messages. Not masked: generic base64
+or hashes, URL path segments, `${VAR}` placeholders (they name variables, so
+E007 must keep them), mounted-file values, and the raw `ginkgo.json` artifact
+(D12).
 
 ---
 
@@ -770,7 +778,7 @@ gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 gokata scan   [path] --emit graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata run    [path] --filter "stage:sit && tier:smoke" --data project PROJ-123 sit
               # ── example client namespaces (§2.4); another client's CLI looks different ──
-gokata serve  [--addr :8080]
+gokata serve  [--addr 127.0.0.1:8080]
 gokata gen                               # regenerate suite bootstrap imports
 ```
 
@@ -948,7 +956,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.5.1** | Store SQLite + `/runs` history endpoints |
 | **0.5.2** | trend/pass-rate views + flake detection |
 | **0.5.3** | HTML report renderer (client templates); PDF deferred to a later decision |
-| **0.5.4** | security audit: redaction coverage (§5.3), secrets handling, auth plugin, dependency audit — fixes land in this unit |
+| **0.5.4** | security audit: free-text/URL redaction, generic 500s, loopback bind, subprocess auth-env scrub, `govulncheck` + Go 1.27.5 toolchain bump — fixes land in this unit |
 | **0.5.5** | performance audit: benchmarks, `go test -race`, 1000-run history query timing — fixes land in this unit |
 
 *Gate: 1000-run history queryable and fast; security and performance reviews clean.*

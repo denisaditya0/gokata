@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 )
 
@@ -33,6 +34,20 @@ type Executor interface {
 	Execute(context.Context, Request) (Result, error)
 }
 
+// inheritedEnv drops the REST server's own credentials before a suite subprocess.
+func inheritedEnv() []string {
+	out := []string{}
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		switch name {
+		case "GOKATA_AUTH_USER", "GOKATA_AUTH_PASSWORD", "GOKATA_AUTH_PASSWORD_FILE":
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
 // Cmd is the local-process implementation.
 type Cmd struct{}
 
@@ -49,9 +64,7 @@ func (Cmd) Execute(ctx context.Context, req Request) (Result, error) {
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, req.Binary, req.Args...)
 	cmd.Dir = req.Dir
-	if len(req.Env) > 0 {
-		cmd.Env = append(os.Environ(), req.Env...)
-	}
+	cmd.Env = append(inheritedEnv(), req.Env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

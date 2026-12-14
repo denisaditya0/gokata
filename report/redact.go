@@ -1,0 +1,16 @@
+package report
+
+import "github.com/denisaditya0/gokata/events"
+
+// RedactResult masks free-text fields before a renderer sees them. Raw data
+// stays in the Store; Normalize deliberately keeps it faithful (D12).
+func RedactResult(result RunResult) RunResult {
+	result.Suite = events.RedactText(result.Suite)
+	specs := make([]Spec, len(result.Specs))
+	copy(specs, result.Specs)
+	for i := range specs {
+		specs[i].Message = events.RedactText(specs[i].Message)
+	}
+	result.Specs = specs
+	return result
+}

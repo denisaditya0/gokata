@@ -9,6 +9,16 @@ import (
 	"testing"
 )
 
+func TestMissingSensitiveNameReportsOnlyTheName(t *testing.T) {
+	_, err := (Files{Dir: t.TempDir()}).Lookup(context.Background(), "DB_TOKEN")
+	if !errors.Is(err, ErrMissing) {
+		t.Fatalf("error = %v, want ErrMissing", err)
+	}
+	if !strings.Contains(err.Error(), "DB_TOKEN") || !strings.Contains(err.Error(), "E007") {
+		t.Errorf("error = %q", err)
+	}
+}
+
 func TestInterpolateNestedValues(t *testing.T) {
 	t.Setenv("GOKATA_TEST_USER", "alice")
 	t.Setenv("GOKATA_TEST_PASS", "s3cr3t")

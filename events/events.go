@@ -68,54 +68,12 @@ func Parse(data []byte) ([]Record, error) {
 	return out, nil
 }
 
-// sensitiveFragments are the key fragments §5.3 requires masking.
-var sensitiveFragments = []string{
-	"password", "token", "authorization", "secret", "cookie",
-	"api_key", "apikey", "credential",
-}
-
-func isSensitive(key string) bool {
-	lk := strings.ToLower(key)
-	for _, f := range sensitiveFragments {
-		if strings.Contains(lk, f) {
-			return true
-		}
-	}
-	return false
-}
-
-// Redact returns a deep copy with values under sensitive keys masked.
-func Redact(v interface{}) interface{} {
-	switch t := v.(type) {
-	case map[string]interface{}:
-		out := make(map[string]interface{}, len(t))
-		for k, val := range t {
-			if isSensitive(k) {
-				out[k] = "***"
-			} else {
-				out[k] = Redact(val)
-			}
-		}
-		return out
-	case []interface{}:
-		out := make([]interface{}, len(t))
-		for i, val := range t {
-			out[i] = Redact(val)
-		}
-		return out
-	default:
-		return v
-	}
-}
-
 var (
 	eventsFile  *os.File
 	eventsMu    sync.Mutex
 	eventsOn    atomic.Bool
 	writeFailed bool
 )
-
-func init() { eventsOn.Store(Path() != "") }
 
 // Path returns the NDJSON destination: GOKATA_EVENTS_FILE, then legacy EVENTS_FILE.
 func Path() string {
@@ -126,9 +84,14 @@ func Path() string {
 }
 
 func InitEvents() {
-	if !eventsOn.Load() {
+	if Path() == "" {
 		return
 	}
+	CloseEvents()
+	eventsMu.Lock()
+	writeFailed = false
+	eventsMu.Unlock()
+	eventsOn.Store(true)
 	// One stream per run: stale lines from a previous run would pollute capture.
 	var err error
 	eventsFile, err = os.OpenFile(Path(), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
@@ -138,8 +101,12 @@ func InitEvents() {
 }
 
 func CloseEvents() {
+	eventsOn.Store(false)
+	eventsMu.Lock()
+	defer eventsMu.Unlock()
 	if eventsFile != nil {
 		eventsFile.Close()
+		eventsFile = nil
 	}
 }
 

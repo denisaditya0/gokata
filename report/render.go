@@ -45,7 +45,7 @@ func Render(name string, result RunResult) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("report: unknown renderer %q", name)
 	}
-	return r(result)
+	return r(RedactResult(result))
 }
 
 func init() {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"time"
@@ -84,7 +85,7 @@ func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getModel(w http.ResponseWriter, r *http.Request) {
 	data, err := s.Model.RedactedJSON()
 	if err != nil {
-		http.Error(w, "suite: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -139,7 +140,7 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := newRunID()
 	if err != nil {
-		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	run := store.Run{
@@ -147,7 +148,7 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 	if err := s.Store.Put(r.Context(), run); err != nil {
-		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 
@@ -161,7 +162,7 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// The queued record belongs to an attempt the caller never received.
 		_ = s.Store.Remove(context.WithoutCancel(r.Context()), id)
-		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"runId": submitted})
@@ -170,7 +171,7 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 	runs, err := s.Store.List(r.Context())
 	if err != nil {
-		http.Error(w, "runs: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	runs, err = filterRuns(runs, r)
@@ -237,12 +238,14 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	}
 	records, err := parseEvents(stream)
 	if err != nil {
-		http.Error(w, "report: "+err.Error(), http.StatusInternalServerError)
+		fmt.Fprintf(os.Stderr, "serve: report events: %v\n", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	result, err := report.Normalize(run.ID, raw, records)
 	if err != nil {
-		http.Error(w, "report: "+err.Error(), http.StatusInternalServerError)
+		fmt.Fprintf(os.Stderr, "serve: report normalize: %v\n", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	format := r.URL.Query().Get("format")
@@ -255,7 +258,7 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := report.Render(format, result)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	w.Header().Set("Content-Type", report.ContentType(format))
@@ -291,7 +294,7 @@ func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
 			lines, next := completeLines(data, sent)
 			if next > sent {
 				for _, line := range lines {
-					_, _ = fmt.Fprintf(w, "data: %s\n\n", line)
+					_, _ = fmt.Fprintf(w, "data: %s\n\n", events.RedactText(line))
 				}
 				sent = next
 				flusher.Flush()
@@ -342,7 +345,8 @@ func validRunRequest(req RunRequest) bool {
 	default:
 		return false
 	}
-	return len(req.Filter) <= 256 && len(req.IdempotencyKey) <= 128
+	return len(req.Filter) <= 256 && len(req.IdempotencyKey) <= 128 &&
+		req.Procs >= 0 && req.Procs <= 64
 }
 
 func terminal(status string) bool {
@@ -368,10 +372,15 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func writeInternalError(w http.ResponseWriter, err error) {
+	fmt.Fprintf(os.Stderr, "serve: internal error: %v\n", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
+}
+
 func writeStoreError(w http.ResponseWriter, err error) {
 	if errors.Is(err, store.ErrNotFound) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	http.Error(w, err.Error(), http.StatusInternalServerError)
+	writeInternalError(w, err)
 }

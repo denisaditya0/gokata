@@ -80,15 +80,15 @@ func BuildRequest(method, endpoint string, body interface{}) *http.Request {
 // logs alike. Validators always see the real values — redaction happens only
 // at the logging/emit boundary (the event stream masks at its own boundary).
 
-// redactJSON marshals a redacted view of v for display; falls back to raw.
+// redactJSON marshals a redacted view of v for display. Non-JSON bodies are
+// still passed through text redaction before reaching the console.
 func redactJSON(v interface{}, raw []byte) []byte {
-	if v == nil {
-		return raw
+	if v != nil {
+		if b, err := json.Marshal(events.Redact(v)); err == nil {
+			return b
+		}
 	}
-	if b, err := json.Marshal(events.Redact(v)); err == nil {
-		return b
-	}
-	return raw
+	return []byte(events.RedactText(string(raw)))
 }
 
 // --- HTTP Executor (with retry + logging) ---
@@ -99,7 +99,7 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 	if state.Recording() {
 		// Non-real run: no network. Return an empty stub for the request and
 		// proceed so validators still run and *record* their assertions.
-		fmt.Printf("    ▷ (dry-run) %s %s\n", req.Method, req.URL.String())
+		fmt.Printf("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
 		return &HTTPResponse{StatusCode: 0, Body: map[string]interface{}{}}
 	}
 
@@ -118,7 +118,7 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 	}
 
 	if HTTPLog {
-		fmt.Printf("    ▶ %s %s\n", req.Method, req.URL.String())
+		fmt.Printf("    ▶ %s %s\n", req.Method, events.RedactURL(req.URL.String()))
 		if len(reqBodyBytes) > 0 {
 			fmt.Printf("      Request: %s\n", redactJSON(reqBody, reqBodyBytes))
 		}
@@ -147,7 +147,7 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 
 	if err != nil {
 		if HTTPLog {
-			fmt.Printf("      ✗ Error: %v\n", err)
+			fmt.Printf("      ✗ Error: %s\n", events.RedactText(err.Error()))
 		}
 		return &HTTPResponse{Error: err}
 	}
@@ -173,7 +173,7 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 	logEntry := StepLog{
 		Step:     state.CurrentStep(),
 		Method:   req.Method,
-		URL:      req.URL.String(),
+		URL:      events.RedactURL(req.URL.String()),
 		Request:  events.Redact(reqBody),
 		Status:   resp.StatusCode,
 		Response: events.Redact(body),

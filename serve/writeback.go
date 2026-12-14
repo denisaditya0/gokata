@@ -72,30 +72,30 @@ func (s *Server) writeScenario(w http.ResponseWriter, r *http.Request) {
 		dir = "scenarios"
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
-		http.Error(w, "scenarios: create dir: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	tmp, err := os.CreateTemp(dir, ".tmp-")
 	if err != nil {
-		http.Error(w, "scenarios: temp file: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	name := tmp.Name()
 	if _, err := tmp.Write([]byte(req.YAML)); err != nil {
 		tmp.Close()
 		os.Remove(name)
-		http.Error(w, "scenarios: write: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(name)
-		http.Error(w, "scenarios: close: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	// os.Rename replaces an existing file on both Unix and Windows.
 	if err := os.Rename(name, filepath.Join(dir, req.File)); err != nil {
 		os.Remove(name)
-		http.Error(w, "scenarios: replace: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 

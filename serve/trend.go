@@ -28,7 +28,7 @@ func (s *Server) getTrend(w http.ResponseWriter, r *http.Request) {
 	}
 	points, err := s.collectPoints(r, window)
 	if err != nil {
-		http.Error(w, "trend: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, trendResponse{Window: window, Buckets: trend.Trend(points, buckets)})
@@ -42,7 +42,7 @@ func (s *Server) getFlakes(w http.ResponseWriter, r *http.Request) {
 	}
 	points, err := s.collectPoints(r, window)
 	if err != nil {
-		http.Error(w, "flakes: "+err.Error(), http.StatusInternalServerError)
+		writeInternalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, flakesResponse{Window: window, Flakes: trend.Flakes(points, minRuns)})

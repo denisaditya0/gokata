@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -65,7 +66,7 @@ func usage(w *os.File) {
 // runServe exposes the suite model and run lifecycle over REST /v1.
 func runServe(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	addr := fs.String("addr", ":8080", "listen address")
+	addr := fs.String("addr", "127.0.0.1:8080", "listen address (loopback by default)")
 	storeDir := fs.String("store", "reports", "run store directory (ignored when plugins.store is configured)")
 	scenarios := fs.String("scenarios", "scenarios", "scenario dir or file")
 	steps := fs.String("steps", "tests/steps", "keyword source dir")
@@ -124,12 +125,24 @@ func runServe(args []string) int {
 		return 1
 	}
 	srv.Auth = auth
+	if auth == nil && !loopbackAddr(*addr) {
+		fmt.Fprintln(os.Stderr, "gokata: warning: non-loopback bind without authentication; set GOKATA_AUTH_* or put auth/TLS in front")
+	}
 	fmt.Fprintf(os.Stderr, "gokata: serving /v1 on %s\n", *addr)
 	if err := http.ListenAndServe(*addr, srv.Handler()); err != nil {
 		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+func loopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	host = strings.Trim(host, "[]")
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 // runLint implements `gokata lint`: K/E/W findings; exit 1 on errors.
