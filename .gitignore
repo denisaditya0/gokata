@@ -26,5 +26,4 @@ bin/
 !web/journey.json
 
 vendor/
-node_modules/
 go.work

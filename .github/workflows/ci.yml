@@ -19,6 +19,12 @@ jobs:
           go-version-file: go.mod
       - name: Build
         run: go build ./...
+      - name: Install templ
+        run: go install github.com/a-h/templ/cmd/templ@v0.3.1118
+      - name: Generate templ views
+        run: |
+          templ generate
+          git diff --exit-code -- web/templ
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Vet

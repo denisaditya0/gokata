@@ -3,6 +3,7 @@ module github.com/denisaditya0/gokata
 go 1.26.7
 
 require (
+	github.com/a-h/templ v0.3.1118
 	github.com/invopop/jsonschema v0.14.0
 	github.com/jmespath/go-jmespath v0.4.0
 	github.com/onsi/ginkgo/v2 v2.37.0

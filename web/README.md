@@ -1,97 +1,39 @@
-# Gokata Web — Journey Dashboard
+# Gokata Web — server-rendered journey dashboard
 
-A single-file, zero-build interactive dashboard for exploring the test graph:
-flows, filters (service / project / env), and per-scenario step detail.
+The dashboard is a set of [templ](https://templ.guide) components in
+`web/templ/`, rendered by `gokata serve` at `/` from the same journey
+projection the JSON emits use. There is no hand-written HTML and no
+client-side JavaScript: filters are query parameters and ordinary links.
 
-## How it works
+## Run it
 
-1. **Scan the suite** (no execution; HTTP is stubbed, validators record):
+```bash
+go run ./cmd/gokata serve --addr :8080 --scenarios scenarios --steps tests/steps
+# open http://localhost:8080/
+```
 
-   ```bat
-   set GOKATA_MODE=scan
-   set GOKATA_EMIT=graph,dashboard,events
-   set GOKATA_EVENTS_FILE=events.jsonl
-   go test ./tests/scenarios -run TestFeatures
-   ```
+The generated Go files (`*_templ.go`) are committed. After editing a `.templ`
+source, regenerate them:
 
-   This writes `tests/scenarios/journey.json` / `journey.mmd` (the graph **plus
-   the validations each step performs and the context data flow**) and, via the
-   `dashboard` emit, `web/journey.json` directly — no copy step.
+```bash
+templ generate
+```
 
-   > `GRAPH_MODE=true` + `DRY_RUN=true` + `EVENTS_FILE` still work as aliases.
-   > Use `go test` with `GOKATA_MODE=scan`, **not** `ginkgo run --dry-run`:
-   > Ginkgo's own `--dry-run` skips `It` bodies entirely, so the validators
-   > never run and nothing gets captured.
+CI installs pinned `templ@v0.3.1118`, runs `templ generate` and fails if the
+generated files are stale.
 
-2. **Open the dashboard** (fetch is blocked on `file://`, so serve the dir):
+## Data
 
-   ```bat
-   cd web
-   python -m http.server 8080
-   :: then open http://localhost:8080
-   ```
+`web/journey.json` remains the machine-readable example for the dashboard's
+data contract. `--emit dashboard` writes it during a scan, and CI diffs it so
+a stale sample fails the build. The server-rendered page does not read that
+file; it projects `suite.Model` directly through `graph.BuildJourney`.
 
-   Opening the page fetches `./journey.json` (or uses `window.__GOKATA__` if a
-   bundler injected it). CI regenerates `web/journey.json` and fails when the
-   committed sample is stale.
-
-## What you get
-
-- **Flow graph** (Katalon-style node-link): scenario entry nodes on the left,
-  steps laid out in columns by path depth. Cross-service hops are **dashed red**.
-- **Filter chips** for `service`, `project` (Jira key), and `env` — combinable.
-  Non-matching parts of the graph dim out.
-- **Click a scenario node** → drawer with classification, steps, and each
-  step's **validations**, e.g.
-
-  ```json
-  { "endpoint": "get-product", "service": "products", "condition": "success",
-    "asserts": [ { "kind": "status", "expected": 200 },
-                 { "kind": "not-empty", "path": "title" } ],
-    "requires": ["token"], "produces": ["product_title"] }
-  ```
-
-  The drawer also shows each step's **context** (`uses` / `sets` keys that
-  flow between steps) and a **Data flow** section with the cross-step edges,
-  e.g. `login ──token──▶ get-product`.
-
-- **Click a step node** → drawer listing every scenario that traverses it.
-
-## Files
-
-| File | Role |
-|---|---|
-| `index.html` | shell: filters, legend, drawer, bootstraps the graph |
-| `graph.js` | dependency-free SVG renderer + layered layout |
-| `journey.json` | scan export (staged from `core/tests/scenarios/`) |
-
-## Data model
-
-The dashboard reads `journey.json`, produced by the graph projection
-(`graph.BuildJourney`) during a scan via `tests/scenarios/graph_test.go`:
-
-| Field | Meaning |
+| Source | Meaning |
 |---|---|
 | `scenarios[].service` | regression grouping (Describe container) |
 | `scenarios[].services` | distinct services the steps touch (derived) |
-| `scenarios[].journey` | `true` when it crosses >1 service |
-| `scenarios[].project` | Jira ticket key |
-| `scenarios[].env` | sit / staging / sanity |
-| `scenarios[].steps` | the actual `{endpoint, service, condition}` steps |
-| `scenarios[].steps[].asserts` | validations the step performs (kind/path/expected/desc); branch-specific |
-| `scenarios[].steps[].requires` | context keys the step reads (captured from `TestContext.Get`) |
-| `scenarios[].steps[].produces` | context keys the step writes (captured from `TestContext.Set`) |
+| `scenarios[].journey` | `true` when it crosses more than one service |
+| `scenarios[].steps` | `{endpoint, service, condition}` plus captured asserts and dataflow |
 | `scenarios[].deps` | cross-step data edges `{from, to, key}` |
 | `services`/`projects`/`envs` | collected label buckets for filters |
-| `nodes` / `edges` | the flow graph (for future graph rendering) |
-
-### How assertions are captured
-
-Validators route through a swappable `support.Checker`:
-
-- **real run** → `RealChecker` → real Gomega assert (failures fail the spec)
-- **scan/dry run** → `DryChecker` → records + emits, never asserts
-
-So a scan executes the step code (capturing the full validation surface)
-while the HTTP layer returns a stub and nothing fails. No mode branch appears
-in the validators — the mode is chosen once via `checks.InitMode()`.

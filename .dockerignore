@@ -2,7 +2,6 @@
 .github
 bin/
 reports/
-node_modules/
 vendor/
 *.test
 *.exe

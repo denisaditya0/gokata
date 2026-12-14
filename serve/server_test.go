@@ -61,6 +61,35 @@ func request(t *testing.T, h http.Handler, method, path, body string) *httptest.
 	return rec
 }
 
+func TestDashboardIsServerRendered(t *testing.T) {
+	s, _ := testServer(t)
+	rec := request(t, s.Handler(), "GET", "/", "")
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, "Login") {
+		t.Fatalf("dashboard = %d %s", rec.Code, body)
+	}
+	if strings.Contains(body, "<script") || !strings.Contains(rec.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("dashboard must be server-rendered HTML with no client code")
+	}
+}
+
+func TestDashboardFiltersByService(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := suite.BuildModel([]suite.Scenario{
+		{Name: "Login", Service: "auth", Steps: []suite.Step{{Service: "auth", Endpoint: "login", Condition: "success"}}},
+		{Name: "Search", Service: "products", Steps: []suite.Step{{Service: "products", Endpoint: "search", Condition: "success"}}},
+	})
+	s := New(st, model)
+	rec := request(t, s.Handler(), "GET", "/?service=auth", "")
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, "Login") || strings.Contains(body, "Search") {
+		t.Fatalf("filtered dashboard = %d %s", rec.Code, body)
+	}
+}
+
 func TestSuiteEndpoints(t *testing.T) {
 	s, _ := testServer(t)
 	h := s.Handler()

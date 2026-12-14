@@ -1,0 +1,68 @@
+package views
+
+import "github.com/denisaditya0/gokata/graph"
+
+templ Dashboard(j graph.Journey, service, project, env string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>Gokata Journey</title>
+		</head>
+		<body>
+			<h1>Gokata Journey</h1>
+			<nav>
+				<a href="/">all</a>
+				for _, v := range j.Services {
+					<a href={ query("service", v) }>{ v }</a>
+				}
+				for _, v := range j.Projects {
+					<a href={ query("project", v) }>{ v }</a>
+				}
+				for _, v := range j.Envs {
+					<a href={ query("env", v) }>{ v }</a>
+				}
+			</nav>
+			<p>{ len(j.Scenarios) } scenarios, { len(j.Nodes) } steps</p>
+			<main>
+				for _, sc := range j.Scenarios {
+					if matches(sc, service, project, env) {
+						<article>
+							<h2>{ sc.Name }</h2>
+							if sc.Journey {
+								<p>journey: { formatList(sc.Services) }</p>
+							}
+							<ol>
+								for _, st := range sc.Steps {
+									<li>
+										<strong>{ st.Service }/{ st.Endpoint }</strong> { st.Condition }
+										if len(st.Asserts) > 0 {
+											<ul>
+												for _, a := range st.Asserts {
+													<li>validates: { assertLabel(a) }</li>
+												}
+											</ul>
+										}
+										if len(st.Requires) > 0 {
+											<p>uses: { formatList(st.Requires) }</p>
+										}
+										if len(st.Produces) > 0 {
+											<p>sets: { formatList(st.Produces) }</p>
+										}
+									</li>
+								}
+							</ol>
+							if len(sc.Deps) > 0 {
+								<ul>
+									for _, d := range sc.Deps {
+										<li>{ d.From } --{ d.Key }--&gt; { d.To }</li>
+									}
+								</ul>
+							}
+						</article>
+					}
+				}
+			</main>
+		</body>
+	</html>
+}
