@@ -42,11 +42,13 @@ var (
 	urlCredentialPat  = regexp.MustCompile(`(?i)([?&][a-z0-9_-]*(?:token|key|secret|password|passwd|api[_-]?key|apikey|credential|sig|signature)[a-z0-9_-]*=)[^&\s"']+`)
 )
 
-type textRedactor struct {
+// Redactor masks text using one environment snapshot. Create one per
+// request, stream or report; the one-shot helpers create their own.
+type Redactor struct {
 	secrets []string
 }
 
-func newTextRedactor() textRedactor {
+func newTextRedactor() Redactor {
 	var values []string
 	for _, entry := range os.Environ() {
 		name, value, ok := strings.Cut(entry, "=")
@@ -55,10 +57,10 @@ func newTextRedactor() textRedactor {
 		}
 	}
 	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
-	return textRedactor{secrets: values}
+	return Redactor{secrets: values}
 }
 
-func (r textRedactor) mask(text string) string {
+func (r Redactor) mask(text string) string {
 	// ${VAR} names a variable, not its value; E007 must keep it intact. Mask
 	// each segment around placeholders so no pattern can consume them.
 	segments := placeholderPat.Split(text, -1)
@@ -73,7 +75,7 @@ func (r textRedactor) mask(text string) string {
 	return out.String()
 }
 
-func (r textRedactor) maskSegment(text string) string {
+func (r Redactor) maskSegment(text string) string {
 	out := text
 	for _, secret := range r.secrets {
 		out = strings.ReplaceAll(out, secret, "***")
@@ -97,17 +99,21 @@ func (r textRedactor) maskSegment(text string) string {
 	return out
 }
 
-// RedactText masks credentials that survive key-based redaction: values of
-// credential-named environment variables, PEM blocks, URL credentials,
-// Authorization values, bearer tokens, JWTs and credential key/value pairs.
-func RedactText(text string) string { return newTextRedactor().mask(text) }
+// NewRedactor captures the current process environment once.
+func NewRedactor() Redactor { return newTextRedactor() }
 
-// RedactURL masks userinfo passwords and credential-shaped query values.
-// Input that is not an absolute URL falls back to RedactText.
-func RedactURL(raw string) string {
+// Text masks free text with the captured environment snapshot.
+func (r Redactor) Text(text string) string { return r.mask(text) }
+
+// Value deep-copies v, masking credential keys and free text.
+func (r Redactor) Value(v interface{}) interface{} { return redactWith(r, v) }
+
+// URL masks userinfo passwords and credential-shaped query values. Input that
+// is not an absolute URL falls back to text masking.
+func (r Redactor) URL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Scheme == "" {
-		return RedactText(raw)
+		return r.mask(raw)
 	}
 	if u.User != nil {
 		if _, ok := u.User.Password(); ok {
@@ -116,19 +122,36 @@ func RedactURL(raw string) string {
 	}
 	query := u.Query()
 	for key := range query {
-		if isSensitive(key) {
-			query.Set(key, "***")
+		lower := strings.ToLower(key)
+		if !isSensitive(key) && lower != "sig" && lower != "signature" {
+			continue
+		}
+		if placeholderPat.MatchString(query.Get(key)) {
+			continue
+		}
+		query.Set(key, "***")
+	}
+	encoded := query.Encode()
+	for key := range query {
+		if value := query.Get(key); placeholderPat.MatchString(value) {
+			encoded = strings.ReplaceAll(encoded, url.QueryEscape(value), value)
 		}
 	}
-	u.RawQuery = query.Encode()
-	return u.String()
+	u.RawQuery = encoded
+	return r.mask(u.String())
 }
+
+// RedactText masks free text with a fresh environment snapshot.
+func RedactText(text string) string { return NewRedactor().Text(text) }
+
+// RedactURL masks URL credentials with a fresh environment snapshot.
+func RedactURL(raw string) string { return NewRedactor().URL(raw) }
 
 // Redact returns a deep copy with sensitive keys masked and free text passed
 // through RedactText.
-func Redact(v interface{}) interface{} { return redactWith(newTextRedactor(), v) }
+func Redact(v interface{}) interface{} { return NewRedactor().Value(v) }
 
-func redactWith(r textRedactor, v interface{}) interface{} {
+func redactWith(r Redactor, v interface{}) interface{} {
 	switch value := v.(type) {
 	case map[string]interface{}:
 		out := make(map[string]interface{}, len(value))

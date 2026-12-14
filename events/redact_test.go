@@ -46,6 +46,15 @@ func TestRedactTextMasksCredentialValues(t *testing.T) {
 	if got := RedactURL("https://example.com/x?access_token=abcdefgh99&page=2"); !strings.Contains(got, "page=2") {
 		t.Errorf("query lost: %q", got)
 	}
+	if got := RedactURL("https://example.com/x?q=supersecretvalue&page=2"); strings.Contains(got, "supersecretvalue") {
+		t.Errorf("env value leaked via URL: %q", got)
+	}
+	if got := RedactURL("https://example.com/x?sig=abcdefgh99&page=2"); strings.Contains(got, "abcdefgh99") {
+		t.Errorf("signature leaked via URL: %q", got)
+	}
+	if got := RedactURL("https://example.com/x?api_key=${DB_PASSWORD}&page=2"); !strings.Contains(got, "${DB_PASSWORD}") {
+		t.Errorf("placeholder masked via URL: %q", got)
+	}
 }
 
 func TestRedactTextKeepsPathsAndPlaceholders(t *testing.T) {

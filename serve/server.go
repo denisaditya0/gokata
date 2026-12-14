@@ -288,13 +288,14 @@ func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
 
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
+	redactor := events.NewRedactor()
 	sent := 0
 	for {
 		if data, err := s.Store.GetArtifact(r.Context(), id, "events.jsonl"); err == nil {
 			lines, next := completeLines(data, sent)
 			if next > sent {
 				for _, line := range lines {
-					_, _ = fmt.Fprintf(w, "data: %s\n\n", events.RedactText(line))
+					_, _ = fmt.Fprintf(w, "data: %s\n\n", redactor.Text(line))
 				}
 				sent = next
 				flusher.Flush()

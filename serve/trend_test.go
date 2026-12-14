@@ -3,7 +3,9 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -80,6 +82,49 @@ func TestTrendEndpoint(t *testing.T) {
 	}
 	if rec = request(t, h, "GET", "/v1/runs/trend?window=1001", ""); rec.Code != http.StatusBadRequest {
 		t.Errorf("invalid window = %d", rec.Code)
+	}
+}
+
+func TestCollectPointsKeepsOrderWithBadArtifacts(t *testing.T) {
+	s, _ := testServer(t)
+	ctx := context.Background()
+	base := time.Now().UTC().Add(-4 * time.Hour)
+	raw := `{"suiteDescription":"ref","suiteSucceeded":true,"specReports":[{"leafNodeText":"Login","state":"passed"}]}`
+	for i := 1; i <= 4; i++ {
+		id := fmt.Sprintf("run-%d", i)
+		if err := s.Store.Put(ctx, store.Run{ID: id, Status: "passed", CreatedAt: base.Add(time.Duration(i) * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		switch i {
+		case 1, 3:
+			if err := s.Store.PutArtifact(ctx, id, "ginkgo.json", []byte(raw)); err != nil {
+				t.Fatal(err)
+			}
+		case 2:
+			if err := s.Store.PutArtifact(ctx, id, "ginkgo.json", []byte("{")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	req := httptest.NewRequest("GET", "/v1/runs/trend", nil)
+	points, err := s.collectPoints(req, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(points) != 4 {
+		t.Fatalf("points = %d, want 4", len(points))
+	}
+	for i, point := range points {
+		want := fmt.Sprintf("run-%d", i+1)
+		if point.RunID != want {
+			t.Errorf("points[%d] = %s, want %s", i, point.RunID, want)
+		}
+		if len(point.Specs) != 0 && i != 0 && i != 2 {
+			t.Errorf("points[%d] has specs from a bad artifact", i)
+		}
+	}
+	if len(points[0].Specs) != 1 || len(points[2].Specs) != 1 {
+		t.Errorf("good artifacts not parsed: %+v", points)
 	}
 }
 

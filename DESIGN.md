@@ -292,6 +292,9 @@ is not part of 0.5.1 (D4).
    prod first.
 5. **Idempotent run submission** (`idempotencyKey` on `POST /runs`) — CI
    retries must not double-execute; belongs to the Queue port.
+6. **History/trend stays a derived per-request view** — bounded artifact reads
+   and no cross-request cache or stored aggregates; redaction snapshots the
+   process environment once per request, stream or report (0.5.5).
 
 ### 2.6 Versioning model — three axes, only one of which is code
 
@@ -711,7 +714,8 @@ and JWTs. `report.Render` applies `report.RedactResult`, so every format —
 including client renderers — sees masked messages. Not masked: generic base64
 or hashes, URL path segments, `${VAR}` placeholders (they name variables, so
 E007 must keep them), mounted-file values, and the raw `ginkgo.json` artifact
-(D12).
+(D12). One-shot helpers capture a fresh environment per call; hot loops hold an
+`events.Redactor` for the duration of a stream, request or report.
 
 ---
 
@@ -867,7 +871,7 @@ runner.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push + PR → `main` | `test`: gofmt · build · vet · `go test -race` (dry-run) · dogfood `suite` → `astx` → `lint` |
+| `ci.yml` | push + PR → `main` | `test`: gofmt · build · vet · `go test -race` (dry-run) · benchmark smoke (`-benchtime=1x`, no timing gate) · dogfood `suite` → `astx` → `lint` |
 | `release.yml` | milestone tag `v*` pushed by hand *(Stage B adds `*/v\*`)* | re-test → `gh release create --generate-notes` (source-only; `--prerelease` only for `-rc`/`-beta` tags) |
 
 A merge produces one `ci` run. A tag produces one `release` run. Merges are not tagged automatically.
@@ -957,7 +961,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.5.2** | trend/pass-rate views + flake detection |
 | **0.5.3** | HTML report renderer (client templates); PDF deferred to a later decision |
 | **0.5.4** | security audit: free-text/URL redaction, generic 500s, loopback bind, subprocess auth-env scrub, `govulncheck` + Go 1.27.5 toolchain bump — fixes land in this unit |
-| **0.5.5** | performance audit: benchmarks, `go test -race`, 1000-run history query timing — fixes land in this unit |
+| **0.5.5** | performance audit: benchmarks, `go test -race`, 1000-run history query timing — hoisted redaction snapshots, SQLite `created_at` index, shorter FS list lock, bounded trend reads |
 
 *Gate: 1000-run history queryable and fast; security and performance reviews clean.*
 

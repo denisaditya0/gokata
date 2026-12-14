@@ -34,6 +34,7 @@ func (s *Server) runHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result := runHistory{RunID: run.ID, Status: run.Status, Events: []historyEvent{}}
+	redactor := events.NewRedactor()
 	data, err := s.Store.GetArtifact(r.Context(), id, "events.jsonl")
 	if err == nil {
 		records, err := events.Parse(data)
@@ -47,7 +48,7 @@ func (s *Server) runHistory(w http.ResponseWriter, r *http.Request) {
 				_ = json.Unmarshal(record.Data, &payload)
 			}
 			result.Events = append(result.Events, historyEvent{
-				Type: record.Type, Timestamp: record.Timestamp, Data: events.Redact(payload),
+				Type: record.Type, Timestamp: record.Timestamp, Data: redactor.Value(payload),
 			})
 		}
 	} else if !errors.Is(err, store.ErrNotFound) {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"sync"
 
 	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/store"
@@ -90,7 +91,7 @@ func intParam(r *http.Request, name string, fallback, min, max int) (int, error)
 }
 
 // collectPoints reads the latest terminal runs and maps them to trend points.
-// Only spec names and states leave the artifacts; messages stay unread.
+// Only spec names and states leave the artifacts; messages never leave.
 func (s *Server) collectPoints(r *http.Request, window int) ([]trend.Point, error) {
 	runs, err := s.Store.List(r.Context())
 	if err != nil {
@@ -110,18 +111,42 @@ func (s *Server) collectPoints(r *http.Request, window int) ([]trend.Point, erro
 	if len(terminal) > window {
 		terminal = terminal[len(terminal)-window:]
 	}
-	points := make([]trend.Point, 0, len(terminal))
-	for _, run := range terminal {
-		point := trend.Point{RunID: run.ID, Status: run.Status, StartedAt: run.CreatedAt}
-		raw, err := s.Store.GetArtifact(r.Context(), run.ID, "ginkgo.json")
-		if err == nil {
-			if result, err := report.Normalize(run.ID, raw, nil); err == nil {
+	points := make([]trend.Point, len(terminal))
+	for i, run := range terminal {
+		points[i] = trend.Point{RunID: run.ID, Status: run.Status, StartedAt: run.CreatedAt}
+	}
+	// A fixed pool bounds artifact reads; results stay in run order by index.
+	const readWorkers = 8
+	workers := readWorkers
+	if len(terminal) < workers {
+		workers = len(terminal)
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for index := range jobs {
+				run := terminal[index]
+				raw, err := s.Store.GetArtifact(r.Context(), run.ID, "ginkgo.json")
+				if err != nil {
+					continue
+				}
+				result, err := report.Normalize(run.ID, raw, nil)
+				if err != nil {
+					continue
+				}
 				for _, spec := range result.Specs {
-					point.Specs = append(point.Specs, trend.Spec{Name: spec.Name, State: spec.State})
+					points[index].Specs = append(points[index].Specs, trend.Spec{Name: spec.Name, State: spec.State})
 				}
 			}
-		}
-		points = append(points, point)
+		}()
 	}
+	for i := range terminal {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
 	return points, nil
 }

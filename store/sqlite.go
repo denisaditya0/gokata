@@ -45,6 +45,7 @@ func NewSQLite(dsn string) (*SQLite, error) {
 			data BLOB NOT NULL,
 			PRIMARY KEY (run_id, name)
 		)`,
+		`CREATE INDEX IF NOT EXISTS runs_created_at_id ON runs(created_at, id)`,
 	}
 	if dsn != ":memory:" {
 		statements = append([]string{"PRAGMA journal_mode = WAL"}, statements...)

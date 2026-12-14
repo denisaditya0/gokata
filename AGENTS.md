@@ -39,6 +39,8 @@ DESIGN.md §13.
   verification plan (DESIGN.md §13).
 - **Review before commit**: nothing is committed or tagged until approved.
 - Update DESIGN.md in the same change when behavior or format changes.
+- Benchmarks live in-package as `testing.B`; CI runs them once as a smoke check
+  and never asserts wall-clock timings.
 
 ## Repo map
 

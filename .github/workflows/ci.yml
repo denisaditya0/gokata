@@ -33,6 +33,10 @@ jobs:
         run: go test -race ./...
         env:
           DRY_RUN: "true"
+      - name: Benchmark smoke
+        env:
+          DRY_RUN: "true"
+        run: go test -run '^$' -bench . -benchtime 1x ./store ./trend ./events ./report ./serve
       - name: Build gokata CLI
         run: go build -o bin/gokata ./cmd/gokata
       - name: Scenario schema drift

@@ -103,7 +103,10 @@ func TestCmdTimeoutIsExecutorError(t *testing.T) {
 }
 
 func TestCmdTimeoutKeepsPartialOutput(t *testing.T) {
-	r, err := (Cmd{}).Execute(context.Background(), helperRequest("partial", 100*time.Millisecond))
+	// 1s: enough for the helper process to start and print on slow hosts
+	// (Windows cold start can exceed 100ms); the helper sleeps 3s, so it is
+	// still running when the timeout fires.
+	r, err := (Cmd{}).Execute(context.Background(), helperRequest("partial", time.Second))
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("want deadline exceeded, got %v", err)
 	}

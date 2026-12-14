@@ -17,7 +17,7 @@ import (
 // FS stores runs under Root/runs/<id>, with artifacts beside run.json.
 type FS struct {
 	Root string
-	mu   sync.Mutex
+	mu   sync.RWMutex
 }
 
 var (
@@ -98,8 +98,8 @@ func (f *FS) Put(ctx context.Context, run Run) error {
 }
 
 func (f *FS) Get(ctx context.Context, id string) (Run, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	f.mu.RLock()
+	defer f.mu.RUnlock()
 
 	dir, err := f.runDir(id)
 	if err != nil {
@@ -120,10 +120,15 @@ func (f *FS) Get(ctx context.Context, id string) (Run, error) {
 }
 
 func (f *FS) List(ctx context.Context) ([]Run, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	runs, err := f.listLocked()
+	// Hold the lock only for the directory snapshot; decoding 1000 records
+	// must not block concurrent artifact reads and writes.
+	f.mu.RLock()
+	entries, err := os.ReadDir(filepath.Join(f.Root, "runs"))
+	f.mu.RUnlock()
+	if err != nil {
+		return nil, fmt.Errorf("store: list runs: %w", err)
+	}
+	runs, err := decodeRuns(entries, f.Root)
 	if err != nil {
 		return nil, err
 	}
@@ -159,8 +164,8 @@ func (f *FS) PutArtifact(ctx context.Context, id, name string, data []byte) erro
 }
 
 func (f *FS) GetArtifact(ctx context.Context, id, name string) ([]byte, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	f.mu.RLock()
+	defer f.mu.RUnlock()
 
 	path, err := f.artifactPath(id, name)
 	if err != nil {
@@ -238,12 +243,16 @@ func (f *FS) listLocked() ([]Run, error) {
 	if err != nil {
 		return nil, fmt.Errorf("store: list runs: %w", err)
 	}
+	return decodeRuns(entries, f.Root)
+}
+
+func decodeRuns(entries []os.DirEntry, root string) ([]Run, error) {
 	var runs []Run
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(f.Root, "runs", entry.Name(), "run.json"))
+		data, err := os.ReadFile(filepath.Join(root, "runs", entry.Name(), "run.json"))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}

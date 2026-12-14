@@ -45,7 +45,7 @@ func Render(name string, result RunResult) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("report: unknown renderer %q", name)
 	}
-	return r(RedactResult(result))
+	return r(redactResult(events.NewRedactor(), result))
 }
 
 func init() {
@@ -56,15 +56,8 @@ func init() {
 }
 
 func renderJSON(result RunResult) ([]byte, error) {
-	raw, err := json.Marshal(result)
-	if err != nil {
-		return nil, err
-	}
-	var generic any
-	if err := json.Unmarshal(raw, &generic); err != nil {
-		return nil, err
-	}
-	return json.MarshalIndent(events.Redact(generic), "", "  ")
+	// Render has already redacted the result with one environment snapshot.
+	return json.MarshalIndent(result, "", "  ")
 }
 
 // JUnit XML is the format CI dashboards ingest without extra tooling.
