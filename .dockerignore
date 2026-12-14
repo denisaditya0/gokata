@@ -1,0 +1,17 @@
+.git
+.github
+bin/
+reports/
+node_modules/
+vendor/
+*.test
+*.exe
+*.out
+events.jsonl
+tests/scenarios/journey.json
+tests/scenarios/journey.mmd
+tests/scenarios/mindmap.mmd
+tests/scenarios/mindmap.md
+tests/scenarios/dataflow.mmd
+tests/scenarios/coverage.md
+tests/scenarios/suite.json

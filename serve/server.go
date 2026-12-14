@@ -33,6 +33,7 @@ type Server struct {
 	ScenariosDir string
 	StepsDir     string
 	ConfigPath   string
+	Auth         Middleware
 }
 
 func New(st store.Store, model suite.Model) *Server {
@@ -52,6 +53,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/runs/{id}/report", s.getReport)
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", s.cancelRun)
 	mux.HandleFunc("DELETE /v1/runs/{id}", s.deleteRun)
+	if s.Auth != nil {
+		return s.Auth(mux)
+	}
 	return mux
 }
 

@@ -99,7 +99,13 @@ func runServe(args []string) int {
 	if *binary != "" {
 		srv.Runner = &serve.LocalRunner{Binary: *binary, Store: st}
 	}
-
+	// Optional auth: set GOKATA_AUTH_USER plus a password (or password file).
+	auth, err := serve.BasicAuthFromEnv()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+		return 1
+	}
+	srv.Auth = auth
 	fmt.Fprintf(os.Stderr, "gokata: serving /v1 on %s\n", *addr)
 	if err := http.ListenAndServe(*addr, srv.Handler()); err != nil {
 		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
