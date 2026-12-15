@@ -54,6 +54,22 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 	if !strings.Contains(string(suite), "example.com/x/tests/hooks") {
 		t.Errorf("module path not applied: %s", suite)
 	}
+	hooks, err := os.ReadFile(filepath.Join(dir, "tests", "hooks", "hooks.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"SynchronizedAfterSuite", "GinkgoParallelProcess()", "mergeEvents", "time.RFC3339Nano", "EventSuiteEnd"} {
+		if !strings.Contains(string(hooks), want) {
+			t.Errorf("generated hooks missing %q", want)
+		}
+	}
+	if strings.Contains(string(hooks), "var _ = AfterSuite") {
+		t.Error("generated hooks use unsynchronized AfterSuite")
+	}
+	if !strings.Contains(string(hooks), "if GinkgoParallelProcess() != 1") ||
+		strings.Count(string(hooks), "events.EmitEvent(events.EventSuiteEnd") != 1 {
+		t.Error("suite_end must be emitted once, after the parallel barrier")
+	}
 }
 
 func TestDemoInitFixtureKeysMatchDataFields(t *testing.T) {

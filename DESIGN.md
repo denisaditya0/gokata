@@ -981,6 +981,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.4** | `gokata demo init` generates a `.gitignore` for runs, stores, events and binaries |
 | **0.6.5** | REST/MCP reject `procs > 1`; remove invalid `--ginkgo.procs` flag from the subprocess |
 | **0.6.6** | generated `.gitignore` covers all emitted event, report and diagnostic artifacts |
+| **0.6.7** | generated hooks capture and merge events from all Ginkgo parallel processes |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

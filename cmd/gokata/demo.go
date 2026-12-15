@@ -78,6 +78,7 @@ func demoFiles(module string) []demoFile {
 *.db-wal
 events.jsonl
 *.jsonl
+*.jsonl.*
 *-suite.json
 *-astx.json
 *-enriched.json
@@ -178,8 +179,13 @@ func (s Steps) ExecuteGetPost(condition string) {
 		{"tests/hooks/hooks.go", `package hooks
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/denisaditya0/gokata/checks"
 	"github.com/denisaditya0/gokata/events"
@@ -192,35 +198,97 @@ import (
 var _ = SynchronizedBeforeSuite(
 	func() []byte {
 		registry.ValidateServices("demo")
-		// Only process 1 owns the event stream; workers never emit events.
-		events.InitEvents()
-
-		mode, name, env := os.Getenv("DATA_MODE"), os.Getenv("DATA_NAME"), os.Getenv("DATA_ENV")
-		if mode == "" || name == "" || env == "" {
-			fmt.Println("demo: no DATA_* fixture context; running without fixtures")
-			return nil
-		}
-		path := fmt.Sprintf("tests/data/%s/%s/%s.yaml", mode, name, env)
-		data := state.ReadTestDataFile(path)
-		fmt.Printf("demo: loaded fixtures %s\n", path)
-		events.EmitEvent(events.EventSuiteStart, map[string]interface{}{
-			"mode": mode, "name": name, "env": env,
-		})
-		return data
+		return nil
 	},
 	func(data []byte) {
 		checks.InitMode()
+		base := events.Path()
+		proc := GinkgoParallelProcess()
+		if base != "" && proc > 1 {
+			os.Setenv("GOKATA_EVENTS_FILE", base+"."+strconv.Itoa(proc))
+		}
+		events.InitEvents()
+		if proc == 1 {
+			events.EmitEvent(events.EventSuiteStart, map[string]interface{}{
+				"mode": os.Getenv("DATA_MODE"), "name": os.Getenv("DATA_NAME"), "env": os.Getenv("DATA_ENV"),
+			})
+		}
 		if len(data) > 0 {
 			state.ParseTestData(data)
 		}
 	},
 )
 
-var _ = AfterSuite(func() {
-	events.EmitEvent(events.EventSuiteEnd, nil)
-	events.CloseEvents()
-	httpx.CloseHTTPConnections()
-})
+var _ = SynchronizedAfterSuite(
+	func() {
+		// Workers flush here; process 1 stays open to close the timeline after
+		// the barrier, when every worker has finished.
+		if GinkgoParallelProcess() != 1 {
+			events.CloseEvents()
+		}
+		httpx.CloseHTTPConnections()
+	},
+	func() {
+		events.EmitEvent(events.EventSuiteEnd, nil)
+		events.CloseEvents()
+		if base := events.Path(); base != "" {
+			mergeEvents(base)
+		}
+	},
+)
+
+type eventLine struct {
+	at   time.Time
+	text string
+}
+
+func mergeEvents(base string) {
+	paths := []string{base}
+	for i := 2; i <= 64; i++ {
+		part := base + "." + strconv.Itoa(i)
+		if _, err := os.Stat(part); err == nil {
+			paths = append(paths, part)
+		}
+	}
+	lines := []eventLine{}
+	unread := map[string]bool{}
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			fmt.Printf("demo: read %s: %v\n", path, err)
+			unread[path] = true
+			continue
+		}
+		for _, text := range strings.Split(string(raw), "\n") {
+			if strings.TrimSpace(text) == "" {
+				continue
+			}
+			var record events.Record
+			if err := json.Unmarshal([]byte(text), &record); err != nil {
+				continue
+			}
+			at, _ := time.Parse(time.RFC3339Nano, record.Timestamp)
+			lines = append(lines, eventLine{at, text})
+		}
+	}
+	sort.Slice(lines, func(i, j int) bool { return lines[i].at.Before(lines[j].at) })
+	var merged strings.Builder
+	for _, line := range lines {
+		merged.WriteString(line.text + "\n")
+	}
+	if err := os.WriteFile(base, []byte(merged.String()), 0644); err != nil {
+		fmt.Printf("demo: merge events: %v\n", err)
+		return
+	}
+	for _, path := range paths[1:] {
+		if unread[path] {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			fmt.Printf("demo: remove %s: %v\n", path, err)
+		}
+	}
+}
 `},
 		{"tests/scenarios/0_suite_test.go", `package features_test
 
