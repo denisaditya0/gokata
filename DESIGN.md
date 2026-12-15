@@ -795,12 +795,15 @@ gokata run    [path] --filter "stage:sit && tier:smoke" --data project PROJ-123 
               # ── example client namespaces (§2.4); another client's CLI looks different ──
 gokata serve  [--addr 127.0.0.1:8080]
 gokata gen                               # regenerate suite bootstrap imports
+gokata run    --binary PATH [--mode real|dry|scan] [--filter F] --store DIR
+gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
 gokata demo init [--dir DIR --module PATH] # scaffold a client suite (tooling verb)
 ```
 
 `run-tests.bat` becomes a thin shim over `gokata run` (or is deleted once CI
-migrates). The four mode verbs map 1:1 onto the four modes — **no hidden fifth
-mode.** Tooling verbs (`astx`, `suite`, `demo`) do not execute a mode.
+migrates). The mode verbs map onto the modes — **no hidden fifth mode.**
+`run` executes a suite binary; `report` is a pure derived view over stored run
+data; tooling verbs (`astx`, `suite`, `demo`) do not execute a mode.
 
 ---
 
@@ -991,6 +994,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.7** | generated hooks capture and merge events from all Ginkgo parallel processes |
 | **0.6.8** | generated README/data-hook guidance: YAML vs Ginkgo surfaces, single or per-service fixtures, `reports/` folder |
 | **0.6.9** | `gokata demo init` scaffolds three services (demo/user/product) with parallel-safe hooks for a realistic client trial |
+| **0.6.10** | `gokata run` and `gokata report` CLI verbs: execute a suite binary and render stored runs (including HTML) |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

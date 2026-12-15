@@ -23,6 +23,8 @@ gokata suite            # scenarios/*.yml  -> versioned suite model (JSON)
 gokata suite --schema   # JSON Schema for scenario files (editor completion)
 gokata astx             # tests/steps/**/*.go -> keywords, conditions, asserts
 gokata lint             # K/E/W findings; exit 1 on errors
+gokata run --binary ./suite.test [--mode real]  # execute a suite, print runId/status
+gokata report <runId> --format html --out report.html
 gokata demo init        # scaffold a client suite that imports this module
 ```
 
