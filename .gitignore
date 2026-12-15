@@ -21,6 +21,7 @@ tests/scenarios/coverage.md
 tests/scenarios/suite.json
 dryrun*.json
 bin/
+.gokata/
 
 # web/journey.json is intentionally tracked as sample data for the dashboard
 !web/journey.json

@@ -19,6 +19,7 @@ import (
 	"github.com/denisaditya0/gokata/serve"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
+	"github.com/denisaditya0/gokata/workspace"
 )
 
 // version is stamped at release time via -ldflags "-X main.version=v0.1.0".
@@ -64,7 +65,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  suite --events F --steps DIR  enrich the model with a scan stream + astx detail")
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
-	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH)")
+	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG)")
 	fmt.Fprintln(w, "  run               execute a suite binary (flags: --binary PATH --mode real|dry|scan --filter F --store DIR)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (flags: --format json|junit|markdown|html --out FILE --store DIR)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
@@ -80,25 +81,36 @@ func runServe(args []string) int {
 	scenarios := fs.String("scenarios", "scenarios", "scenario dir or file")
 	steps := fs.String("steps", "tests/steps", "keyword source dir")
 	binary := fs.String("binary", "", "compiled suite binary (enables POST /v1/runs)")
+	repo := fs.String("repo", "", "client suite git URL/path (enables ref-based runs)")
+	workspaceDir := fs.String("workspace", ".gokata/workspace", "workspace root for mirror, checkouts and build cache")
+	suitePkg := fs.String("suite-pkg", "./tests/scenarios", "Go package compiled by go test -c")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if *binary != "" && *repo != "" {
+		fmt.Fprintln(os.Stderr, "serve: --binary and --repo are mutually exclusive")
+		return 2
+	}
 
+	var parsed []suite.Scenario
 	info, err := os.Stat(*scenarios)
-	if err != nil {
+	if err == nil {
+		if info.IsDir() {
+			parsed, err = suite.LoadScenarioDir(*scenarios)
+		} else {
+			parsed, err = suite.LoadScenarioFile(*scenarios)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "✗ %v\n", err)
+			return 1
+		}
+	} else if *repo == "" {
+		// Without a repo there is no source for the suite model.
 		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
 		return 1
 	}
-	var parsed []suite.Scenario
-	if info.IsDir() {
-		parsed, err = suite.LoadScenarioDir(*scenarios)
-	} else {
-		parsed, err = suite.LoadScenarioFile(*scenarios)
-	}
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "✗ %v\n", err)
-		return 1
-	}
+	// In repo mode the model is empty until a run checks out a suite; lint and
+	// write-back still use --scenarios when present.
 
 	cfg, err := config.Load("")
 	if err != nil {
@@ -124,8 +136,32 @@ func runServe(args []string) int {
 	srv := serve.New(st, suite.BuildModel(parsed))
 	srv.ScenariosDir = *scenarios
 	srv.StepsDir = *steps
-	if *binary != "" {
+	srv.ConfigPath = cfg.Path
+	switch {
+	case *binary != "":
 		srv.Runner = &serve.LocalRunner{Binary: *binary, Store: st}
+	case *repo != "":
+		repoURL := *repo
+		if !strings.Contains(repoURL, "://") && !filepath.IsAbs(repoURL) && !scpLike(repoURL) {
+			repoURL, err = filepath.Abs(repoURL)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "serve: repo: %v\n", err)
+				return 1
+			}
+		}
+		wsRoot, err := filepath.Abs(*workspaceDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "serve: workspace: %v\n", err)
+			return 1
+		}
+		ws, err := workspace.New(wsRoot)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "serve: workspace: %v\n", err)
+			return 1
+		}
+		srv.Runner = &serve.LocalRunner{
+			Store: st, Workspace: ws, RepoURL: repoURL, SuitePkg: *suitePkg,
+		}
 	}
 	// Optional auth: set GOKATA_AUTH_USER plus a password (or password file).
 	auth, err := serve.BasicAuthFromEnv()
@@ -143,6 +179,11 @@ func runServe(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+func scpLike(value string) bool {
+	at := strings.Index(value, "@")
+	return at > 0 && strings.Contains(value[at:], ":")
 }
 
 func loopbackAddr(addr string) bool {

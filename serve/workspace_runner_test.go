@@ -1,0 +1,107 @@
+package serve
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/workspace"
+)
+
+func gitSuiteFixture(t *testing.T) (string, string) {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	dir := t.TempDir()
+	run := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	run("init", "-q")
+	run("config", "user.email", "test@example.com")
+	run("config", "user.name", "test")
+	if err := os.MkdirAll(filepath.Join(dir, "tests", "scenarios"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/fixture\n\ngo 1.27.5\n")
+	write(filepath.Join("tests", "scenarios", "suite_test.go"), `package scenarios
+
+import (
+	"flag"
+	"os"
+	"testing"
+)
+
+var report = flag.String("ginkgo.json-report", "", "")
+
+func TestMain(m *testing.M) {
+	flag.Parse()
+	if *report != "" {
+		_ = os.WriteFile(*report, []byte(`+"`"+`{"SuiteDescription":"fixture","SuiteSucceeded":true}`+"`"+`), 0644)
+	}
+	os.Exit(m.Run())
+}
+
+func TestScenario(t *testing.T) {}
+`)
+	run("add", ".")
+	run("commit", "-q", "-m", "fixture")
+	return dir, run("rev-parse", "HEAD")
+}
+
+func TestWorkspaceRunnerRunsByRef(t *testing.T) {
+	repo, sha := gitSuiteFixture(t)
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{
+		Store: st, Workspace: ws, RepoURL: repo, SuitePkg: "./tests/scenarios",
+	}
+
+	run := store.Run{ID: "run-1", Status: "queued"}
+	if err := runner.Start(context.Background(), run, RunRequest{Ref: sha, Mode: "real"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	stored, err := st.Get(context.Background(), "run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != "passed" || stored.SHA != sha {
+		t.Errorf("run = %+v, want passed at %s", stored, sha)
+	}
+	if _, err := st.GetArtifact(context.Background(), "run-1", "ginkgo.json"); err != nil {
+		t.Errorf("ginkgo artifact missing: %v", err)
+	}
+}
+
+func TestWorkspaceRunnerRequiresRef(t *testing.T) {
+	runner := &LocalRunner{Workspace: &workspace.Workspace{}, Store: nil}
+	if err := runner.ValidateRequest(RunRequest{}); err == nil {
+		t.Error("workspace runner must require a ref")
+	}
+	if err := runner.ValidateRequest(RunRequest{Ref: "abcdef1"}); err != nil {
+		t.Errorf("valid ref rejected: %v", err)
+	}
+}

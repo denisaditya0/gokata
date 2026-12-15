@@ -62,10 +62,10 @@ func request(t *testing.T, h http.Handler, method, path, body string) *httptest.
 }
 
 func TestRunRequestRejectsParallelProcs(t *testing.T) {
-	if !validRunRequest(RunRequest{Procs: 1}) {
-		t.Error("procs=1 should be accepted")
+	if err := validateRunRequest(RunRequest{Procs: 1}); err != nil {
+		t.Errorf("procs=1 should be accepted: %v", err)
 	}
-	if validRunRequest(RunRequest{Procs: 4}) {
+	if err := validateRunRequest(RunRequest{Procs: 4}); err == nil {
 		t.Error("procs>1 should be rejected: ginkgo.procs is CLI-only")
 	}
 	s, _ := testServer(t)

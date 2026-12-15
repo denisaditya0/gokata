@@ -52,7 +52,7 @@ framework. Every value of that kind appearing in this document is an
 | **Mode** | *What the engine does* — one of `validate / scan / dry / real` | `DRY_RUN`, `GRAPH_MODE`, `LIST_MODE` |
 | **Emit** | *What artifacts are produced* — orthogonal to mode: `graph, mindmap, dataflow, coverage, dashboard, events, suite, report` | `GRAPH_OUT`, `GRAPH_JSON` |
 | **Run** | One execution instance `(ref, mode, filter, data-context)` with a run ID | `run-tests.bat` invocation |
-| **Workspace** | Suite checked out at a specific commit SHA | *(missing)* |
+| **Workspace** | Suite checked out at a specific commit SHA | `workspace.Workspace` (0.6.11) |
 | **Executor** | Component that spawns and supervises the suite subprocess | ginkgo CLI / `test.exe` |
 | **Label** | A namespaced filter token declared in client config (§2.4); the framework reserves only `service` | `support.LabelsFor` |
 | **Namespace** | A client-declared label axis (`stage`, `ticket`, `tier`, …) validated in `gokata.yml` | `labels.go` constants |
@@ -672,7 +672,7 @@ queued → validating → provisioning → building → running → collecting �
 | `queued` | accepted, waiting for a slot | — |
 | `validating` | `mode=validate` on the suite model (ms, no process) | **test** failure (bad spec) |
 | `provisioning` | git fetch + worktree @ SHA | infra `ERROR` |
-| `building` | `go build` if `bin/<sha>` absent | infra `ERROR` |
+| `building` | `go test -c` if `bin/<sha>/<pkg>` absent | infra `ERROR` |
 | `running` | subprocess alive, events streaming | see outcome |
 | `collecting` | parse exit code + report + events → artifacts | infra `ERROR` |
 | `passed` / `failed` | **test** outcome (from Ginkgo summary) | terminal |
@@ -760,9 +760,10 @@ POST /scenarios                  write YAML back to the suite repo (phase 4)
 Runner pipeline behind `POST /runs`:
 
 ```
-validate(§4.3) → workspace(git fetch + worktree@SHA) → build(bin/<sha>, cached)
-  → spawn(subprocess: DATA_*, EVENTS_FILE, secrets injected, --ginkgo.label-filter)
+validate(§4.3) → workspace(git fetch + worktree@full SHA, 0.6.11) → build(bin/<sha>/<pkg>, cached)
+  → spawn(subprocess in checkout: EVENTS_FILE, GOKATA_MODE, --ginkgo.label-filter)
   → tail(events.jsonl → SSE) → collect(exit code + report → artifacts)
+`serve --binary PATH` keeps the pre-built path; `--repo` enables ref-based runs.
 ```
 
 Concurrency = a semaphore around `spawn`. Isolation = separate OS process per
@@ -791,9 +792,7 @@ gokata lint   [path]                     # mode=validate
 gokata astx   [path]                     # static keyword extraction (tooling verb)
 gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 gokata scan   [path] --emit graph,mindmap,dataflow,coverage,dashboard,events,suite
-gokata run    [path] --filter "stage:sit && tier:smoke" --data project PROJ-123 sit
-              # ── example client namespaces (§2.4); another client's CLI looks different ──
-gokata serve  [--addr 127.0.0.1:8080]
+gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG]
 gokata gen                               # regenerate suite bootstrap imports
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
@@ -995,6 +994,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.8** | generated README/data-hook guidance: YAML vs Ginkgo surfaces, single or per-service fixtures, `reports/` folder |
 | **0.6.9** | `gokata demo init` scaffolds three services (demo/user/product) with parallel-safe hooks for a realistic client trial |
 | **0.6.10** | `gokata run` and `gokata report` CLI verbs: execute a suite binary and render stored runs (including HTML) |
+| **0.6.11** | `serve --repo` wires `workspace/`: ref → full SHA → checkout → cached build → run in checkout |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

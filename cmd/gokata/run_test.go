@@ -52,6 +52,19 @@ func TestReportRendersStoredRun(t *testing.T) {
 	}
 }
 
+func TestSCPLikeRepoURLIsNotMadeAbsolute(t *testing.T) {
+	for _, value := range []string{"git@github.com:org/repo.git", "user@host:path"} {
+		if !scpLike(value) {
+			t.Errorf("%q should be scp-like", value)
+		}
+	}
+	for _, value := range []string{"./suite", "https://host/repo", "/abs/repo"} {
+		if scpLike(value) {
+			t.Errorf("%q should not be scp-like", value)
+		}
+	}
+}
+
 func TestRunAndReportValidateArguments(t *testing.T) {
 	if code := runRun(nil); code != 2 {
 		t.Errorf("run without --binary = %d", code)

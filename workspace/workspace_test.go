@@ -48,18 +48,21 @@ func TestCheckoutIsCachedAndValidatesSHA(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	path, err := w.Checkout(context.Background(), repo, sha)
+	path, full, err := w.Checkout(context.Background(), repo, sha)
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
+	}
+	if full != strings.TrimSpace(sha) {
+		t.Errorf("full sha = %q, want %q", full, sha)
 	}
 	if _, err := os.Stat(filepath.Join(path, "go.mod")); err != nil {
 		t.Errorf("checkout missing go.mod: %v", err)
 	}
-	again, err := w.Checkout(context.Background(), repo, sha)
-	if err != nil || again != path {
-		t.Errorf("cached checkout = %q, %v; want %q", again, err, path)
+	again, same, err := w.Checkout(context.Background(), repo, sha)
+	if err != nil || again != path || same != full {
+		t.Errorf("cached checkout = %q/%q, %v; want %q", again, same, err, path)
 	}
-	if _, err := w.Checkout(context.Background(), repo, "not-a-sha"); err == nil {
+	if _, _, err := w.Checkout(context.Background(), repo, "not-a-sha"); err == nil {
 		t.Error("invalid sha must be rejected")
 	}
 }
@@ -78,7 +81,7 @@ func TestConcurrentCheckoutSameSHA(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			paths[i], errs[i] = w.Checkout(context.Background(), repo, sha)
+			paths[i], _, errs[i] = w.Checkout(context.Background(), repo, sha)
 		}(i)
 	}
 	wg.Wait()
@@ -99,12 +102,12 @@ func TestBinaryBuildsOncePerSHA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout, err := w.Checkout(context.Background(), repo, sha)
+	checkout, full, err := w.Checkout(context.Background(), repo, sha)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	bin, err := w.Binary(context.Background(), checkout, sha, "./...")
+	bin, err := w.Binary(context.Background(), checkout, full, "./...")
 	if err != nil {
 		t.Fatalf("Binary: %v", err)
 	}
@@ -116,9 +119,56 @@ func TestBinaryBuildsOncePerSHA(t *testing.T) {
 	if err := os.Remove(filepath.Join(checkout, "go.mod")); err != nil {
 		t.Fatal(err)
 	}
-	cached, err := w.Binary(context.Background(), checkout, sha, "./...")
+	cached, err := w.Binary(context.Background(), checkout, full, "./...")
 	if err != nil || cached != bin {
 		t.Errorf("cached binary = %q, %v; want %q", cached, err, bin)
+	}
+}
+
+func TestRedactEmbeddedCredentials(t *testing.T) {
+	in := "fatal: unable to access 'https://user:supersecret@host/repo/': failed"
+	got := redactSecrets(in)
+	if strings.Contains(got, "supersecret") || !strings.Contains(got, "***@host") {
+		t.Errorf("redacted = %q", got)
+	}
+	for _, input := range []string{
+		"fatal: unable to access 'https://ghp_supersecret@host/repo.git': denied",
+		"fatal: unable to access 'https://host/repo?token=supersecret': denied",
+	} {
+		if masked := redactSecrets(input); strings.Contains(masked, "supersecret") {
+			t.Errorf("redacted = %q", masked)
+		}
+	}
+	args := redactArgs([]string{"fetch", "https://user:supersecret@host/repo"})
+	if strings.Contains(strings.Join(args, " "), "supersecret") {
+		t.Errorf("args = %v", args)
+	}
+}
+
+func TestRepoBindingAndShortRef(t *testing.T) {
+	repo, sha := fixture(t)
+	w, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, full, err := w.Checkout(context.Background(), repo, sha[:12])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if full != strings.TrimSpace(sha) {
+		t.Errorf("full = %q, want %q", full, sha)
+	}
+	other, _ := fixture(t)
+	if _, _, err := w.Checkout(context.Background(), other, sha); err == nil {
+		t.Error("workspace must reject a second repository")
+	}
+}
+
+func TestBuildEnvScrubsAuthCaseInsensitively(t *testing.T) {
+	env := withoutAuthEnv([]string{"PATH=/bin", "GOKATA_AUTH_PASSWORD=secret", "gokata_auth_user=alice"})
+	joined := strings.Join(env, "\n")
+	if strings.Contains(joined, "secret") || strings.Contains(joined, "alice") {
+		t.Errorf("env = %v", env)
 	}
 }
 

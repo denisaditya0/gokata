@@ -125,7 +125,7 @@ func (s *Server) postLint(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 	if s.Runner == nil {
-		http.Error(w, "serve: no runner configured", http.StatusServiceUnavailable)
+		http.Error(w, "serve: no runner configured (set --binary or --repo)", http.StatusServiceUnavailable)
 		return
 	}
 	var req RunRequest
@@ -134,9 +134,15 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "runs: invalid body: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if !validRunRequest(req) {
-		http.Error(w, "runs: invalid request", http.StatusBadRequest)
+	if err := validateRunRequest(req); err != nil {
+		http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
 		return
+	}
+	if validator, ok := s.Runner.(RequestValidator); ok {
+		if err := validator.ValidateRequest(req); err != nil {
+			http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
+			return
+		}
 	}
 	id, err := newRunID()
 	if err != nil {
@@ -160,8 +166,14 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		return id, nil
 	})
 	if err != nil {
-		// The queued record belongs to an attempt the caller never received.
-		_ = s.Store.Remove(context.WithoutCancel(r.Context()), id)
+		// A fetch/build failure is persisted as an error run; keep it visible.
+		// An unstarted attempt has no outcome and is removed.
+		storeCtx := context.WithoutCancel(r.Context())
+		if current, getErr := s.Store.Get(storeCtx, id); getErr == nil && terminal(current.Status) {
+			writeJSON(w, http.StatusAccepted, map[string]string{"runId": id})
+			return
+		}
+		_ = s.Store.Remove(storeCtx, id)
 		writeInternalError(w, err)
 		return
 	}
@@ -337,19 +349,27 @@ func completeLines(data []byte, from int) ([]string, int) {
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
-func validRunRequest(req RunRequest) bool {
+func validateRunRequest(req RunRequest) error {
 	if req.Ref != "" && !shaPattern.MatchString(req.Ref) {
-		return false
+		return fmt.Errorf("ref must be 7-40 lowercase hex characters")
 	}
 	switch req.Mode {
 	case "", "real", "dry", "scan":
 	default:
-		return false
+		return fmt.Errorf("mode must be real, dry or scan")
+	}
+	if len(req.Filter) > 256 {
+		return fmt.Errorf("filter must be at most 256 characters")
+	}
+	if len(req.IdempotencyKey) > 128 {
+		return fmt.Errorf("idempotencyKey must be at most 128 characters")
 	}
 	// Ginkgo parallelism is a CLI concern; a single suite binary cannot accept
 	// --ginkgo.procs. Reject procs > 1 instead of spawning a broken process.
-	return len(req.Filter) <= 256 && len(req.IdempotencyKey) <= 128 &&
-		req.Procs >= 0 && req.Procs <= 1
+	if req.Procs < 0 || req.Procs > 1 {
+		return fmt.Errorf("procs must be 0 or 1")
+	}
+	return nil
 }
 
 func terminal(status string) bool {
