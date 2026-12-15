@@ -22,6 +22,8 @@ type fakeAPI struct {
 	scenarioStatus int
 	scenarioBody   string
 	unauthorized   bool
+	sourceStatus   *SourceStatus
+	rebuildStatus  int
 }
 
 var fixtureTime = time.Date(2026, 12, 15, 10, 30, 0, 0, time.UTC)
@@ -77,6 +79,19 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			ID: "run-1", Status: "passed", SHA: "abcdef1234567",
 			CreatedAt: fixtureTime, UpdatedAt: fixtureTime,
 		})
+	case path == "/v1/source/status":
+		if f.sourceStatus == nil {
+			http.NotFound(w, r)
+			return
+		}
+		f.writeJSON(w, *f.sourceStatus)
+	case path == "/v1/source/rebuild" && r.Method == http.MethodPost:
+		status := f.rebuildStatus
+		if status == 0 {
+			status = http.StatusOK
+		}
+		w.WriteHeader(status)
+		f.writeJSON(w, map[string]bool{"rebuilt": true})
 	case path == "/v1/scenarios" && r.Method == http.MethodPost:
 		body, _ := io.ReadAll(r.Body)
 		if !strings.Contains(string(body), "yaml") {
@@ -252,6 +267,38 @@ func TestDashboardLabelFilter(t *testing.T) {
 	rec = getPage(t, app, "/?tier=other", "")
 	if strings.Contains(rec.Body.String(), "<article") {
 		t.Errorf("non-matching label should hide the scenario: %s", rec.Body.String())
+	}
+}
+
+func TestDevSourcePanelAndRebuild(t *testing.T) {
+	fake, api := newTestApp(t)
+	app := New(api.URL)
+	rec := getPage(t, app, "/", "")
+	if strings.Contains(rec.Body.String(), "Dev source") {
+		t.Error("source panel must be hidden when dev mode is off")
+	}
+	fake.sourceStatus = &SourceStatus{
+		Head: "abc1234", Key: "k1", Dirty: true,
+	}
+	rec = getPage(t, app, "/", "")
+	if !strings.Contains(rec.Body.String(), "Dev source") ||
+		!strings.Contains(rec.Body.String(), "abc1234") {
+		t.Errorf("source panel missing: %s", rec.Body.String())
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/source/rebuild", nil)
+	res := httptest.NewRecorder()
+	app.ServeHTTP(res, req)
+	if res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/" {
+		t.Errorf("rebuild redirect = %d %q", res.Code, res.Header().Get("Location"))
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/source/rebuild", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	res = httptest.NewRecorder()
+	app.ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Errorf("cross-origin rebuild = %d", res.Code)
 	}
 }
 

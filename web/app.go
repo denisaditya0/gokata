@@ -40,6 +40,7 @@ func New(apiBase string) http.Handler {
 	mux.HandleFunc("GET /trend", a.trend)
 	mux.HandleFunc("GET /flakes", a.flakes)
 	mux.HandleFunc("GET /scenarios", a.scenarios)
+	mux.HandleFunc("POST /source/rebuild", a.rebuildSource)
 	mux.HandleFunc("GET /scenarios/author", a.authorForm)
 	mux.HandleFunc("POST /scenarios/author", a.authorSubmit)
 	mux.Handle("GET /static/app.css", http.FileServer(http.FS(staticFiles)))
@@ -124,8 +125,45 @@ func (a *App) journey(w http.ResponseWriter, r *http.Request) {
 			filters[key] = values[0]
 		}
 	}
+	head := ""
+	dirty := false
+	// Dev status is optional: any error just hides the panel.
+	if source, err := a.client.SourceStatus(authCtx(r)); err == nil {
+		head, dirty = source.Head, source.Dirty
+	}
 	a.renderPage(w, r, http.StatusOK, "Journey",
-		views.Dashboard(journey, q.Get("service"), filters))
+		views.JourneyPage(journey, q.Get("service"), filters, head, dirty))
+}
+
+func (a *App) rebuildSource(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		a.renderPage(w, r, http.StatusForbidden, "Forbidden",
+			views.ErrorPage(http.StatusForbidden, "cross-origin writes are not allowed"))
+		return
+	}
+	status, _, challenge, err := a.client.Rebuild(authCtx(r))
+	if status == http.StatusUnauthorized {
+		if challenge != "" {
+			w.Header().Set("WWW-Authenticate", challenge)
+		}
+		a.renderPage(w, r, http.StatusUnauthorized, "Unauthorized",
+			views.ErrorPage(http.StatusUnauthorized, "The API requires credentials."))
+		return
+	}
+	if err != nil || status >= 500 {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gokata-web: rebuild failed: %T\n", err)
+		}
+		a.renderPage(w, r, http.StatusBadGateway, "API unreachable",
+			views.ErrorPage(http.StatusBadGateway, "Gokata API is unreachable. Check --api and that gokata serve is running."))
+		return
+	}
+	if status != http.StatusOK && status != http.StatusCreated {
+		a.renderPage(w, r, status, "Rebuild failed",
+			views.ErrorPage(status, "rebuild rejected by the API"))
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 func (a *App) runs(w http.ResponseWriter, r *http.Request) {

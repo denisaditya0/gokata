@@ -17,16 +17,19 @@ or stored in the web process. A reverse proxy may provide auth instead.
 
 | Route | REST source |
 |---|---|
-| `/` | `GET /v1/suite/journey` |
+| `/` | `GET /v1/suite/journey`, `GET /v1/source/status` (dev mode only) |
 | `/runs` | `GET /v1/runs` with status/label/limit/offset filters |
 | `/runs/{id}` | `GET /v1/runs/{id}` and `GET /v1/runs/{id}/history` |
 | `/runs/{id}/report` | `GET /v1/runs/{id}/report?format=` (html/json/junit/markdown) |
 | `/trend` | `GET /v1/runs/trend` |
 | `/flakes` | `GET /v1/runs/flakes` |
 | `/scenarios` | `GET /v1/scenarios` |
-| `/scenarios/author` | `POST /v1/scenarios` (the only mutation in the UI) |
+| `/scenarios/author` | `POST /v1/scenarios` (scenario write-back) |
+| `POST /source/rebuild` | `POST /v1/source/rebuild` (dev mode only; prebuild, no tests) |
 
-There is no run trigger, cancel or delete in the web console. Cancel and delete
+The two UI mutations are scenario write-back and the dev rebuild; the latter
+prebuilds a binary and does not run tests. There is no run trigger, cancel or
+delete in the web console. Cancel and delete
 are REST routes only; triggering is available through `gokata run`, REST and MCP
 `trigger_run`. The report is proxied unchanged, so client report templates still
 apply.

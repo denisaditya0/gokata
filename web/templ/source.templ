@@ -1,0 +1,25 @@
+package views
+
+import (
+	"fmt"
+
+	"github.com/denisaditya0/gokata/graph"
+)
+
+templ SourcePanel(head string, dirty bool) {
+	if head != "" {
+		<section class="source">
+		<h3>Dev source</h3>
+			<p>HEAD <code>{ head }</code> — uncommitted changes: { fmt.Sprint(dirty) }</p>
+			<form method="post" action="/source/rebuild">
+				<button type="submit">Rebuild suite binary</button>
+			</form>
+			<p class="note">Rebuilding does not run tests. Trigger a run explicitly.</p>
+		</section>
+	}
+}
+
+templ JourneyPage(j graph.Journey, service string, filters map[string]string, head string, dirty bool) {
+	@Dashboard(j, service, filters)
+	@SourcePanel(head, dirty)
+}

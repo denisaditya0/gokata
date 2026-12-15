@@ -2,6 +2,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -65,7 +67,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  suite --events F --steps DIR  enrich the model with a scan stream + astx detail")
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
-	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV)")
+	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV --dev)")
 	fmt.Fprintln(w, "  run               execute a suite binary (flags: --binary PATH --mode real|dry|scan --filter F --data-env ENV --store DIR)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (flags: --format json|junit|markdown|html --out FILE --store DIR)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
@@ -85,12 +87,28 @@ func runServe(args []string) int {
 	workspaceDir := fs.String("workspace", ".gokata/workspace", "workspace root for mirror, checkouts and build cache")
 	suitePkg := fs.String("suite-pkg", "./tests/scenarios", "Go package compiled by go test -c")
 	dataEnv := fs.String("data-env", "", "fixture environment passed to the suite (e.g. sit)")
+	dev := fs.Bool("dev", false, "dev mode: build cache keyed by working-tree content")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *binary != "" && *repo != "" {
 		fmt.Fprintln(os.Stderr, "serve: --binary and --repo are mutually exclusive")
 		return 2
+	}
+	if *dev {
+		if *repo == "" || strings.Contains(*repo, "://") || scpLike(*repo) {
+			fmt.Fprintln(os.Stderr, "serve: --dev requires a local --repo path")
+			return 2
+		}
+		info, statErr := os.Stat(*repo)
+		if statErr != nil || !info.IsDir() {
+			fmt.Fprintf(os.Stderr, "serve: --dev repo must be an existing directory: %s\n", *repo)
+			return 2
+		}
+		if _, gitErr := os.Stat(filepath.Join(*repo, ".git")); gitErr != nil {
+			fmt.Fprintf(os.Stderr, "serve: --dev repo is not a git checkout: %s\n", *repo)
+			return 2
+		}
 	}
 
 	var parsed []suite.Scenario
@@ -164,10 +182,22 @@ func runServe(args []string) int {
 			fmt.Fprintf(os.Stderr, "serve: workspace: %v\n", err)
 			return 1
 		}
-		srv.Runner = &serve.LocalRunner{
+		runner := &serve.LocalRunner{
 			Store: st, Workspace: ws, RepoURL: repoURL, SuitePkg: *suitePkg,
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
-			DataEnv: *dataEnv, RunContext: cfg.RunContext,
+			DataEnv: *dataEnv, RunContext: cfg.RunContext, Dev: *dev,
+		}
+		srv.Runner = runner
+		if *dev {
+			salt := make([]byte, 16)
+			if _, err := rand.Read(salt); err != nil {
+				fmt.Fprintf(os.Stderr, "serve: dev salt: %v\n", err)
+				return 1
+			}
+			srv.Source = &serve.SourceService{
+				Workspace: ws, Repo: repoURL, SuitePkg: *suitePkg,
+				Salt: hex.EncodeToString(salt),
+			}
 		}
 	}
 	// Optional auth: set GOKATA_AUTH_USER plus a password (or password file).

@@ -109,6 +109,35 @@ func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	}
 }
 
+func TestDevRunnerUsesLiveRepo(t *testing.T) {
+	repo, sha := gitSuiteFixture(t)
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "dev-note.txt"), []byte("edit"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{
+		Store: st, Workspace: ws, RepoURL: repo, SuitePkg: "./tests/scenarios", Dev: true,
+	}
+	run := store.Run{ID: "dev-1", Status: "queued"}
+	if err := runner.Start(context.Background(), run, RunRequest{Ref: sha, Mode: "scan"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	stored, err := st.Get(context.Background(), "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != "passed" || stored.SHA != sha {
+		t.Errorf("dev run = %+v, want passed at %s", stored, sha)
+	}
+}
+
 func TestWorkspaceRunnerRequiresRef(t *testing.T) {
 	runner := &LocalRunner{Workspace: &workspace.Workspace{}, Store: nil}
 	if err := runner.ValidateRequest(RunRequest{}); err == nil {

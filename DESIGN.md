@@ -124,7 +124,7 @@ gokata/
 │   ══ RUNNER — lifecycle & execution (phase 3) ══
 ├── runner/                    # RunScenarios → Ginkgo bridge + run state machine (§5.1)
 ├── executor/                  # spawn compiled suite binary   [port: Executor]
-├── workspace/                 # git fetch/worktree + per-SHA build cache
+├── workspace/                 # git fetch/worktree + per-SHA build cache; --dev adds a working-tree key
 │
 │   ══ STORE — persistence  [port: Store] ══
 ├── store/                     # fs default; sqlite plugin (0.5.1); s3/postgres later (D4)
@@ -638,6 +638,7 @@ finished stream with astx detail offline. Events carry the step identity
 | `W103` | warning | `data:` key declared but no matching block exists in the test-data file *(deferred)* |
 | `W104` | warning | scenario reads test data (`TestContext.TD*`) but declares no `data:` key *(deferred, static via AST)* |
 | `W106` | warning | minimal scenario's `data:` key is absent from every `tests/data/**/*.yaml` (0.6.15; skipped when `data.source: hooks`) |
+| `W107` | warning | `scenarios/*.yml` and Go `RunScenarios` registrations disagree (0.6.17; drift guard until YAML codegen lands) |
 
 `gokata lint` = `mode=validate` running **both passes**. Exit code 1 on any
 `E` or `K0xx error`. ms-level, no execution, no network. **The REST runner
@@ -758,6 +759,8 @@ E007 must keep them), mounted-file values, and the raw `ginkgo.json` artifact
 GET  /suite                      suite model (validate-mode output)
 GET  /suite/mindmap              mermaid mindmap / markmap
 GET  /v1/suite/journey           graph.Journey JSON for the web console (0.6.12)
+GET  /v1/source/status           dev checkout HEAD/key/dirty (0.6.17)
+POST /v1/source/rebuild          prebuild the dev binary; no tests run (0.6.17)
 GET  /suite/keywords             registry: services → endpoints → conditions
 POST /lint                       {suite} → findings[]        (same engine as gokata lint)
 
@@ -823,7 +826,7 @@ gokata astx   [path]                     # static keyword extraction (tooling ve
 gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 # Emits are environment variables (GOKATA_EMIT), not a `scan` verb:
 #   GOKATA_MODE=scan GOKATA_EMIT=graph,mindmap,dataflow,coverage,dashboard,events,suite
-gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG] [--data-env ENV]
+gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG] [--data-env ENV] [--dev]
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
@@ -1034,6 +1037,8 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.13** | two Docker targets (`gokata` runner, `web` console), compose stack, deployment guide and a SHA-build container smoke with a dependency-free fixture suite |
 | **0.6.14** | `GET /v1/suite/keywords` and `GET /v1/scenarios` pass through the same redaction boundary as the suite model and journey |
 | **0.6.15** | runner-owned suite events and parallel merge; lazy mode/fixtures in `checks`/`state`; generated hooks reduced to client concerns; `events.owner` and `data.source` options |
+| **0.6.16** | phase-6 contract reconciliation before the closer: full REST redaction, run-labels redaction, MCP config/DSN, container mount, documented CLI/event/fixture contracts |
+| **0.6.17** | dev rebuild: `--dev` keys the binary cache by working-tree content, REST source status/rebuild, web dev panel, `W107` YAML↔Go drift lint |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

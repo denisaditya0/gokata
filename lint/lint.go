@@ -3,10 +3,14 @@ package lint
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
@@ -67,10 +71,90 @@ func RunPathsWithConfig(scenariosDir, stepsDir string, cfg *config.Config) (*Rep
 		return nil, err
 	}
 	report := Run(suite.BuildModel(scenarios), scan, cfg)
+	root := filepath.Dir(filepath.Clean(scenariosDir))
 	if cfg.Data.Source != "hooks" {
-		checkDataKeys(report, scenarios, filepath.Join(filepath.Dir(filepath.Clean(scenariosDir)), "tests", "data"))
+		checkDataKeys(report, scenarios, filepath.Join(root, "tests", "data"))
 	}
+	checkRegistrationDrift(report, scenarios, filepath.Join(root, "tests", "scenarios"))
 	return report, nil
+}
+
+// checkRegistrationDrift keeps YAML and Go registrations in step until YAML
+// becomes the single source and generates the Go file.
+func checkRegistrationDrift(report *Report, scenarios []suite.Scenario, goDir string) {
+	if _, err := os.Stat(goDir); err != nil {
+		return // no Go registration directory in this suite
+	}
+	registered := registeredScenarios(goDir)
+	authored := map[string]bool{}
+	for _, sc := range scenarios {
+		authored[sc.Name] = true
+		if !registered[sc.Name] {
+			report.add(Finding{
+				Code: "W107", Severity: Warning, Where: sc.Name,
+				Message: "scenario is not registered by RunScenarios in tests/scenarios",
+			})
+		}
+	}
+	for name := range registered {
+		if !authored[name] {
+			report.add(Finding{
+				Code: "W107", Severity: Warning, Where: name,
+				Message: "RunScenarios registration has no matching scenario YAML",
+			})
+		}
+	}
+}
+
+func registeredScenarios(dir string) map[string]bool {
+	out := map[string]bool{}
+	paths, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	for _, path := range paths {
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			continue
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			call, ok := node.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			switch fun := call.Fun.(type) {
+			case *ast.SelectorExpr:
+				if fun.Sel.Name != "RunScenarios" {
+					return true
+				}
+			case *ast.Ident:
+				if fun.Name != "RunScenarios" {
+					return true
+				}
+			default:
+				return true
+			}
+			for _, arg := range call.Args {
+				ast.Inspect(arg, func(inner ast.Node) bool {
+					kv, ok := inner.(*ast.KeyValueExpr)
+					if !ok {
+						return true
+					}
+					key, ok := kv.Key.(*ast.Ident)
+					if !ok || key.Name != "Name" {
+						return true
+					}
+					lit, ok := kv.Value.(*ast.BasicLit)
+					if !ok || lit.Kind != token.STRING {
+						return false
+					}
+					if name, err := strconv.Unquote(lit.Value); err == nil {
+						out[name] = true
+					}
+					return false
+				})
+			}
+			return true
+		})
+	}
+	return out
 }
 
 // checkDataKeys keeps scenarios minimal: a data: key only has to name a fixture

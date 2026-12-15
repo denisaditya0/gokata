@@ -128,13 +128,95 @@ func (w *Workspace) Checkout(ctx context.Context, url, ref string) (string, stri
 	return path, sha, nil
 }
 
+// Head returns the full commit at a local repo path.
+func Head(ctx context.Context, repo string) (string, error) {
+	out, err := gitOut(ctx, repo, "rev-parse", "HEAD")
+	if err != nil {
+		return "", fmt.Errorf("workspace: HEAD: %w", err)
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // Binary compiles the suite package in checkout once per SHA and package.
 func (w *Workspace) Binary(ctx context.Context, checkout, sha, pkg string) (string, error) {
 	if !shaPattern.MatchString(sha) || len(sha) != 40 {
 		return "", fmt.Errorf("workspace: invalid sha %q", sha)
 	}
+	return w.build(ctx, checkout, sha, pkg)
+}
+
+const (
+	maxSourceFile  = 4 << 20
+	maxSourceTotal = 64 << 20
+)
+
+// SourceKey hashes HEAD plus tracked and untracked-but-not-ignored regular
+// files. git lists the paths, so symlinks, .gitignore entries and special files
+// never become hash inputs, and totals are bounded.
+func (w *Workspace) SourceKey(ctx context.Context, checkout string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	head, err := gitOut(ctx, checkout, "rev-parse", "HEAD")
+	if err != nil {
+		return "", fmt.Errorf("workspace: source HEAD: %w", err)
+	}
+	raw, err := gitOut(ctx, checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return "", fmt.Errorf("workspace: source files: %w", err)
+	}
+	hash := sha256.New()
+	_, _ = hash.Write([]byte(strings.TrimSpace(head)))
+	total := int64(0)
+	for _, rel := range strings.Split(raw, "\x00") {
+		if rel == "" {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		path := filepath.Join(checkout, filepath.FromSlash(rel))
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxSourceFile {
+			continue
+		}
+		if total+info.Size() > maxSourceTotal {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		_, _ = hash.Write([]byte(rel))
+		_, _ = hash.Write([]byte{0})
+		_, _ = hash.Write(data)
+		_, _ = hash.Write([]byte{0})
+		total += info.Size()
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+// Dirty reports whether the checkout has uncommitted changes.
+func (w *Workspace) Dirty(ctx context.Context, checkout string) (bool, error) {
+	changes, err := gitOut(ctx, checkout, "status", "--porcelain")
+	if err != nil {
+		return false, fmt.Errorf("workspace: status: %w", err)
+	}
+	return strings.TrimSpace(changes) != "", nil
+}
+
+// DevBinary compiles a dirty checkout under a content-derived cache key.
+func (w *Workspace) DevBinary(ctx context.Context, checkout, pkg string) (string, error) {
+	key, err := w.SourceKey(ctx, checkout)
+	if err != nil {
+		return "", err
+	}
+	return w.build(ctx, checkout, "dev-"+shortHash(key), pkg)
+}
+
+func (w *Workspace) build(ctx context.Context, checkout, cacheID, pkg string) (string, error) {
 	cacheKey := pkg + "|" + runtime.Version() + "|" + runtime.GOOS + "/" + runtime.GOARCH
-	dir := filepath.Join(w.Root, "bin", sha, shortHash(cacheKey))
+	dir := filepath.Join(w.Root, "bin", cacheID, shortHash(cacheKey))
 	bin := filepath.Join(dir, "suite")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
@@ -149,23 +231,23 @@ func (w *Workspace) Binary(ctx context.Context, checkout, sha, pkg string) (stri
 	}
 	tmpFile, err := os.CreateTemp(dir, "suite-*.tmp")
 	if err != nil {
-		return "", fmt.Errorf("workspace: build temp %s: %w", sha, err)
+		return "", fmt.Errorf("workspace: build temp %s: %w", cacheID, err)
 	}
 	tmp := tmpFile.Name()
 	if err := tmpFile.Close(); err != nil {
 		_ = os.Remove(tmp)
-		return "", fmt.Errorf("workspace: build temp %s: %w", sha, err)
+		return "", fmt.Errorf("workspace: build temp %s: %w", cacheID, err)
 	}
 	cmd := exec.CommandContext(ctx, "go", "test", "-c", "-o", tmp, pkg)
 	cmd.Dir = checkout
 	cmd.Env = withoutAuthEnv(os.Environ())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		_ = os.Remove(tmp)
-		return "", fmt.Errorf("workspace: build %s: %w: %s", sha, err, redactSecrets(string(out)))
+		return "", fmt.Errorf("workspace: build %s: %w: %s", cacheID, err, redactSecrets(string(out)))
 	}
 	if err := os.Rename(tmp, bin); err != nil {
 		_ = os.Remove(tmp)
-		return "", fmt.Errorf("workspace: cache binary %s: %w", sha, err)
+		return "", fmt.Errorf("workspace: cache binary %s: %w", cacheID, err)
 	}
 	return bin, nil
 }

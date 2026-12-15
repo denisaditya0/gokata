@@ -35,6 +35,7 @@ type Server struct {
 	StepsDir     string
 	ConfigPath   string
 	Auth         Middleware
+	Source       *SourceService // nil outside --dev mode
 }
 
 func New(st store.Store, model suite.Model) *Server {
@@ -45,6 +46,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/suite", s.getModel)
 	mux.HandleFunc("GET /v1/suite/journey", s.getJourney)
+	mux.HandleFunc("GET /v1/source/status", s.getSourceStatus)
+	mux.HandleFunc("POST /v1/source/rebuild", s.postSourceRebuild)
 	mux.HandleFunc("GET /v1/suite/mindmap", s.getMindmap)
 	mux.HandleFunc("GET /v1/suite/keywords", s.getKeywords)
 	mux.HandleFunc("GET /v1/scenarios", s.listScenarios)

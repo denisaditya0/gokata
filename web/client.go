@@ -109,6 +109,36 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) (apiResponse
 	return response, nil
 }
 
+// SourceStatus is the dev rebuild state. A 404 means dev mode is off.
+type SourceStatus struct {
+	Head  string `json:"head"`
+	Key   string `json:"key"`
+	Dirty bool   `json:"dirty"`
+}
+
+func (c *Client) SourceStatus(ctx context.Context) (SourceStatus, error) {
+	var status SourceStatus
+	_, err := c.getJSON(ctx, "/v1/source/status", &status)
+	return status, err
+}
+
+func (c *Client) Rebuild(ctx context.Context) (int, string, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/v1/source/rebuild", nil)
+	if err != nil {
+		return 0, "", "", err
+	}
+	if auth, ok := ctx.Value(authKey{}).(string); ok && auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, "", "", err
+	}
+	defer resp.Body.Close()
+	body, err := readBounded(resp.Body, 1<<20)
+	return resp.StatusCode, strings.TrimSpace(string(body)), resp.Header.Get("WWW-Authenticate"), err
+}
+
 func (c *Client) Journey(ctx context.Context) (graph.Journey, error) {
 	var journey graph.Journey
 	_, err := c.getJSON(ctx, "/v1/suite/journey", &journey)

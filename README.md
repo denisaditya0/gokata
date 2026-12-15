@@ -5,7 +5,7 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.6.0-rc.13 (phase 6, held).** Authoring CLI, LSP, MCP tools,
+**Status: v0.6.0-rc.15 (phase 6, held).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console and runner-owned events/fixtures ship as pre-releases. Phase 6 adds
 real-Ginkgo report compatibility, `gokata demo init`, `gokata run`/`report` and
@@ -30,7 +30,7 @@ gokata lint             # K/E/W findings; exit 1 on errors
 gokata run --binary ./suite.test [--mode real] [--data-env sit] [--store reports]
 gokata report <runId> --format html --out report.html
 gokata demo init        # scaffold a client suite that imports this module
-gokata serve [--repo URL --workspace DIR] [--data-env sit]   # REST + SSE
+gokata serve [--repo URL --workspace DIR] [--data-env sit] [--dev]   # REST + SSE
 gokata-web --api http://127.0.0.1:8080                        # separate console
 ```
 
@@ -43,6 +43,12 @@ into client hooks:
 |---|---|---|
 | `events.owner` | `runner` (default) / `hooks` | runner writes `suite_start`/`suite_end` and merges worker files; `hooks` keeps client-owned boundaries |
 | `data.source` | `auto` (default) / `hooks` | fixtures load lazily from `GOKATA_DATA_FILE`, `tests/data/<DATA_ENV>.yaml` or `tests/data/service/*/<DATA_ENV>.yaml`; `hooks` keeps client-loaded fixtures |
+
+`gokata serve --repo ./suite --dev` keeps a second build cache keyed by the
+working tree, so uncommitted edits rebuild on the next trigger. `GET
+/v1/source/status` reports HEAD/key/dirty and `POST /v1/source/rebuild`
+prebuilds without running tests; the web console shows the same state and a
+manual Rebuild button. Production stays SHA-pinned.
 
 `gokata run`/`gokata serve` accept `--data-env`; REST runs derive it from the
 `run_context` label. Generated hooks keep only client concerns plus a guarded

@@ -54,6 +54,9 @@ type LocalRunner struct {
 	DataSource  string
 	DataEnv     string
 	RunContext  string
+	// Dev keys the build cache by working-tree content so uncommitted edits
+	// rebuild; production stays pinned to the commit SHA.
+	Dev bool
 
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
@@ -123,14 +126,27 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			pkg = "./tests/scenarios"
 		}
 		run.SHA = sha // record the resolved commit even if the build fails
-		binary, err = r.Workspace.Binary(runCtx, checkout, sha, pkg)
+		sourceDir := checkout
+		if r.Dev {
+			// Dev mode builds and runs from the live local repo, so uncommitted
+			// fixtures and config are visible too.
+			sourceDir = r.RepoURL
+			if head, headErr := workspace.Head(runCtx, sourceDir); headErr != nil {
+				return r.finish(storeCtx, run, "error", headErr)
+			} else {
+				run.SHA = head
+			}
+			binary, err = r.Workspace.DevBinary(runCtx, sourceDir, pkg)
+		} else {
+			binary, err = r.Workspace.Binary(runCtx, checkout, sha, pkg)
+		}
 		if err != nil {
 			return r.finish(storeCtx, run, "error", err)
 		}
-		dir = checkout
-		// The checked-out suite decides its own ownership switches.
+		dir = sourceDir
+		// The suite being run decides its own ownership switches.
 		for _, name := range []string{"gokata.yml", "config.yaml"} {
-			configPath := filepath.Join(checkout, name)
+			configPath := filepath.Join(sourceDir, name)
 			if _, err := os.Stat(configPath); err != nil {
 				continue
 			}

@@ -43,6 +43,55 @@ func TestDataKeyWarning(t *testing.T) {
 	}
 }
 
+func TestRegistrationDriftWarning(t *testing.T) {
+	root := t.TempDir()
+	scenariosDir := filepath.Join(root, "scenarios")
+	goDir := filepath.Join(root, "tests", "scenarios")
+	stepsDir := filepath.Join(root, "tests", "steps")
+	for _, dir := range []string{scenariosDir, goDir, stepsDir} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yaml := "scenarios:\n  - scenario: Login\n    service: auth\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n"
+	if err := os.WriteFile(filepath.Join(scenariosDir, "login.yml"), []byte(yaml), 0644); err != nil {
+		t.Fatal(err)
+	}
+	golang := "package scenarios\n\nimport (\"github.com/denisaditya0/gokata/suite\"; . \"github.com/onsi/ginkgo/v2\")\n\nvar _ = Describe(\"Auth\", func() {\n\tsuite.RunScenarios(\"auth\", []suite.Scenario{{Name: \"Logout\"}})\n})\n"
+	if err := os.WriteFile(filepath.Join(goDir, "auth_test.go"), []byte(golang), 0644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunPathsWithConfig(scenariosDir, stepsDir, &config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, finding := range report.Findings {
+		if finding.Code == "W107" {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Errorf("W107 findings = %d, want 2: %s", count, report.Text())
+	}
+	if err := os.Remove(filepath.Join(goDir, "auth_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	report, err = RunPathsWithConfig(scenariosDir, stepsDir, &config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count = 0
+	for _, finding := range report.Findings {
+		if finding.Code == "W107" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("W107 with no registrations = %d, want 1: %s", count, report.Text())
+	}
+}
+
 func TestReferenceSuiteHasNoErrors(t *testing.T) {
 	r, err := RunPaths("../scenarios", "../tests/steps")
 	if err != nil {

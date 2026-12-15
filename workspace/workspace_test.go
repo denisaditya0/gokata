@@ -125,6 +125,73 @@ func TestBinaryBuildsOncePerSHA(t *testing.T) {
 	}
 }
 
+func TestDevBinaryCachesBySourceKey(t *testing.T) {
+	repo, sha := fixture(t)
+	w, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout, _, err := w.Checkout(context.Background(), repo, sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := w.DevBinary(context.Background(), checkout, "./...")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := w.DevBinary(context.Background(), checkout, "./...")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != again {
+		t.Errorf("unchanged source rebuilt: %s -> %s", first, again)
+	}
+	if err := os.WriteFile(filepath.Join(checkout, "dev-note.txt"), []byte("edit"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := w.DevBinary(context.Background(), checkout, "./...")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed == first {
+		t.Error("edited source reused the old binary")
+	}
+}
+
+func TestDevSourceKeyChangesWithEdit(t *testing.T) {
+	repo, sha := fixture(t)
+	w, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout, _, err := w.Checkout(context.Background(), repo, sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := w.SourceKey(context.Background(), checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirty, err := w.Dirty(context.Background(), checkout)
+	if err != nil || dirty {
+		t.Fatalf("clean checkout dirty = %v, %v", dirty, err)
+	}
+	if err := os.WriteFile(filepath.Join(checkout, "dev-note.txt"), []byte("edit"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	second, err := w.SourceKey(context.Background(), checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == second {
+		t.Error("source key did not change after an uncommitted edit")
+	}
+	dirty, err = w.Dirty(context.Background(), checkout)
+	if err != nil || !dirty {
+		t.Errorf("dirty checkout = %v, %v", dirty, err)
+	}
+}
+
 func TestRedactEmbeddedCredentials(t *testing.T) {
 	in := "fatal: unable to access 'https://user:supersecret@host/repo/': failed"
 	got := redactSecrets(in)
