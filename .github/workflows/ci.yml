@@ -57,3 +57,10 @@ jobs:
             GOKATA_EVENTS_FILE="$RUNNER_TEMP/events.jsonl" \
             go test ./tests/scenarios -run TestFeatures
           git diff --exit-code web/journey.json
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run container smoke
+        run: bash scripts/smoke-container.sh

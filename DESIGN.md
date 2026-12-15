@@ -135,7 +135,10 @@ gokata/
 ├── cmd/gokata/                # CLI: lint | scan | run | serve | gen
 ├── cmd/gokata-web/            # web console binary: --api, --addr (0.6.12)
 ├── cmd/gokata-ls/             # LSP binary: completion + go-to-keyword
-└── cmd/gokata-mcp/            # MCP binary: authoring tools over stdio
+├── cmd/gokata-mcp/            # MCP binary: authoring tools over stdio
+├── deploy/                    # compose stack: runner + web (0.6.13)
+├── testdata/container-suite/  # dependency-free SHA-build fixture for smoke
+└── scripts/                   # container smoke script
 ```
 
 ### 2.2 Suite repo (what your team writes)
@@ -896,7 +899,7 @@ runner.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push + PR → `main` | `test`: gofmt · build · vet · `go test -race` (dry-run) · benchmark smoke (`-benchtime=1x`, no timing gate) · dogfood `suite` → `astx` → `lint` |
+| `ci.yml` | push + PR → `main` | `test`: gofmt · build · vet · `go test -race` (dry-run) · benchmark smoke (`-benchtime=1x`, no timing gate) · dogfood `suite` → `astx` → `lint` · templ drift; `container-smoke`: build both image targets and run a SHA-based suite |
 | `release.yml` | milestone tag `v*` pushed by hand *(Stage B adds `*/v\*`)* | re-test → `gh release create --generate-notes` (source-only; `--prerelease` only for `-rc`/`-beta` tags) |
 
 A merge produces one `ci` run. A tag produces one `release` run. Merges are not tagged automatically.
@@ -1006,6 +1009,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.10** | `gokata run` and `gokata report` CLI verbs: execute a suite binary and render stored runs (including HTML) |
 | **0.6.11** | `serve --repo` wires `workspace/`: ref → full SHA → checkout → cached build → run in checkout |
 | **0.6.12** | standalone `gokata-web` TestOps-style console over REST: journey, runs, run detail, report proxy, trend, flakes, scenarios, author form; `serve` drops its dashboard and adds `/v1/suite/journey` |
+| **0.6.13** | two Docker targets (`gokata` runner, `web` console), compose stack, deployment guide and a SHA-build container smoke with a dependency-free fixture suite |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

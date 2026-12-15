@@ -1,0 +1,31 @@
+services:
+  gokata:
+    build:
+      context: ..
+      target: gokata
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Read-only disables scenario write-back from the web console; use :rw
+      # if authoring through the API is required.
+      - ${SUITE_DIR:-./suite}:/suite:ro
+      - data:/var/lib/gokata
+    environment:
+      GOKATA_AUTH_USER: ${GOKATA_AUTH_USER:-}
+      GOKATA_AUTH_PASSWORD: ${GOKATA_AUTH_PASSWORD:-}
+      GOKATA_AUTH_PASSWORD_FILE: ${GOKATA_AUTH_PASSWORD_FILE:-}
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      target: web
+    depends_on:
+      - gokata
+    ports:
+      - "127.0.0.1:8081:8081"
+    command: ["--addr", ":8081", "--api", "http://gokata:8080"]
+    restart: unless-stopped
+
+volumes:
+  data:

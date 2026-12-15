@@ -1,0 +1,96 @@
+# Deployment
+
+Two images are built from the same Dockerfile:
+
+| Target | Contains | Listens |
+|---|---|---|
+| `gokata` (default) | `gokata` binary, Go toolchain, git, SSH client | `8080` (REST) |
+| `web` | `gokata-web` binary, CA certificates only | `8081` (HTML) |
+
+## Mounted client suite
+
+Point `SUITE_DIR` at an existing client checkout. The runner reads scenarios and
+steps from that checkout at startup, then builds each suite binary from a git
+SHA inside its own workspace cache.
+
+```bash
+export SUITE_DIR=/abs/path/to/client-suite
+docker compose -f deploy/compose.yml up -d --build
+curl http://127.0.0.1:8080/v1/suite
+# web console: http://127.0.0.1:8081/
+```
+
+The mount is read-only. The server's store, mirror, worktrees and binary cache
+live in the `data` volume under `/var/lib/gokata`, so they survive restarts.
+Scenario write-back from the web console is disabled by the read-only mount;
+change it to `:rw` if you need authoring through the REST API.
+
+The runner image marks `/suite` as a git `safe.directory`, so a host bind mount
+owned by another UID works without changing ownership. If you move the checkout
+to another path, set `safe.directory` for that path instead.
+
+Trigger a run with a commit SHA reachable from a branch in the mounted repo:
+
+```bash
+curl -X POST http://127.0.0.1:8080/v1/runs \
+  -H 'Content-Type: application/json' \
+  -d '{"ref":"<7-40 hex sha>","mode":"scan"}'
+```
+
+The first run fetches the commit and compiles the suite; later runs reuse the
+cache. No pre-built `--binary` is needed.
+
+## Remote repository
+
+To let the runner clone by itself, override the command with a remote URL or an
+scp-style SSH URL:
+
+```yaml
+services:
+  gokata:
+    command:
+      - serve
+      - --addr
+      - :8080
+      - --repo
+      - git@github.com:org/client-suite.git
+      - --workspace
+      - /var/lib/gokata/workspace
+      - --store
+      - /var/lib/gokata/reports
+```
+
+Mount a passphrase-less deploy key at `/var/lib/gokata/.ssh/id_ed25519` and a
+pre-populated `known_hosts` beside it (or forward an SSH agent socket). Never
+put credentials in the URL. One workspace root is bound to one repository and
+must not be shared between server processes. Checkouts and binaries are keyed
+by full SHA and grow without bound; prune them while the server is idle.
+
+The `--binary` path stays available for pre-built suites:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -v /abs/suite:/suite:ro gokata:local \
+  serve --addr :8080 --binary /suite/suite.test --scenarios /suite/scenarios
+```
+
+## Auth and TLS
+
+Basic auth is optional. Set both `GOKATA_AUTH_USER` and `GOKATA_AUTH_PASSWORD`
+in the API environment; `GOKATA_AUTH_PASSWORD_FILE` is forwarded by compose too
+and must point to a file mounted into the API container. A half-configured setup
+is an error. The web console forwards the browser's `Authorization` header and
+never stores credentials. Ports bind to loopback by default. For remote access,
+put a TLS-terminating reverse proxy in front of both services.
+
+## Verify
+
+```bash
+docker build --target gokata -t gokata:local .
+docker build --target web -t gokata-web:local .
+docker compose -f deploy/compose.yml config
+bash scripts/smoke-container.sh
+```
+
+The smoke script builds a temporary git fixture, submits a run by SHA with no
+pre-built binary, waits for `passed`, and checks the report and web pages.
+Images are not published to a registry; build them locally or in CI.
