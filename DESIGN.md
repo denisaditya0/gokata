@@ -83,7 +83,7 @@ Forbidden shorthand:
 | **Label namespaces** | lowercase single word, client-declared | `stage`, `ticket`, `tier` |
 | **Lint codes** | letter + 3 digits | `E003`, `K006`, `W103` |
 | **Check kinds / event types** | short noun / snake_case noun | `status`, `jmespath`, `gt` · `scenario_start`, `assertion` |
-| **CLI verbs** | one lowercase word = one mode | `lint · scan · run · serve · gen` |
+| **CLI verbs** | one lowercase word = one command; mode verbs and tooling verbs coexist | `lint · scan · run · serve · gen · astx · suite · demo` |
 
 **Cross-cutting:**
 1. kebab-case everywhere a name is *data*, snake_case everywhere a name is
@@ -317,7 +317,8 @@ decided now rather than discovered later.
 | 2 | **`v0.2.0`** ✅ | `mode=scan`, graph/mindmap emits |
 | 3 | **`v0.3.0`** | `serve`, runner, store-fs, reports |
 | 4 | **`v0.4.0`** | scenario editing, LSP, MCP tools |
-| 5 | **`v0.5.0`** | history/trend, reports, security & performance audits |
+| 5 | **`v0.5.0`** ✅ | history/trend, reports, security & performance audits |
+| 6 | **`v0.6.0`** | real-Ginkgo report compatibility (v2 writes a JSON array); `gokata demo init` client-suite scaffold |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
@@ -784,10 +785,12 @@ gokata run    [path] --filter "stage:sit && tier:smoke" --data project PROJ-123 
               # ── example client namespaces (§2.4); another client's CLI looks different ──
 gokata serve  [--addr 127.0.0.1:8080]
 gokata gen                               # regenerate suite bootstrap imports
+gokata demo init [--dir DIR --module PATH] # scaffold a client suite (tooling verb)
 ```
 
 `run-tests.bat` becomes a thin shim over `gokata run` (or is deleted once CI
-migrates). The four verbs map 1:1 onto the four modes — **no hidden fifth verb.**
+migrates). The four mode verbs map 1:1 onto the four modes — **no hidden fifth
+mode.** Tooling verbs (`astx`, `suite`, `demo`) do not execute a mode.
 
 ---
 
@@ -824,7 +827,7 @@ condition (falling back to the keyword rollup), so a graph never shows the
 ### 9.1 Report pipeline — designed from the start (D12)
 
 ```
-raw run data (ginkgo JSON + events + suite model) ──▶ Store ──▶ normalize ─▶ RunResult
+raw run data (ginkgo JSON array or object + events + suite model) ──▶ Store ──▶ normalize ─▶ RunResult
                                                                         │
               ┌────────────┬────────────┬────────────┬─────────────────┘
               ▼            ▼            ▼            ▼
@@ -964,6 +967,15 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.5.5** | performance audit: benchmarks, `go test -race`, 1000-run history query timing — hoisted redaction snapshots, SQLite `created_at` index, shorter FS list lock, bounded trend reads |
 
 *Gate: 1000-run history queryable and fast; security and performance reviews clean.*
+
+#### Phase 6 — `v0.6.x`: real-Ginkgo compatibility
+
+| Patch | Delivers |
+|---|---|
+| **0.6.1** | `report.Normalize` accepts Ginkgo v2's JSON array (and legacy single-object) reports, so `/report`, MCP `get_report` and spec-level trend/flakes work on real runs |
+| **0.6.2** | `gokata demo init` scaffolds a client suite with a real HTTP keyword and framework validators |
+
+*Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 
 #### `v1.0.0` — schema freeze
 

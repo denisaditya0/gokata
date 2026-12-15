@@ -41,6 +41,8 @@ func main() {
 		os.Exit(runLint(args[1:]))
 	case "serve":
 		os.Exit(runServe(args[1:]))
+	case "demo":
+		os.Exit(runDemo(args[1:]))
 	case "--help", "-h", "help":
 		usage(os.Stdout)
 	default:
@@ -59,6 +61,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
 	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH)")
+	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "verbs lint | scan | run | serve | gen ship with their phases; see DESIGN.md §10.2")
 }

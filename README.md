@@ -5,9 +5,9 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: phase 3 complete.** The runner, Store, REST/SSE server, report
-pipeline, container image and server-rendered dashboard ship and are
-dogfooded in CI. Phase 4 (authoring surface: LSP, MCP, write-back) is next —
+**Status: v0.5.0 (phases 0–5 complete).** Authoring CLI, LSP, MCP tools,
+history/trend, SQLite store, HTML reports, security and performance audits all
+ship. Phase 6 adds real-Ginkgo report compatibility and `gokata demo init` —
 see [DESIGN.md](DESIGN.md) §10.
 
 ## Install
@@ -23,6 +23,7 @@ gokata suite            # scenarios/*.yml  -> versioned suite model (JSON)
 gokata suite --schema   # JSON Schema for scenario files (editor completion)
 gokata astx             # tests/steps/**/*.go -> keywords, conditions, asserts
 gokata lint             # K/E/W findings; exit 1 on errors
+gokata demo init        # scaffold a client suite that imports this module
 ```
 
 ## Editor setup

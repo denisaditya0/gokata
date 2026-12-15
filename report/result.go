@@ -1,7 +1,9 @@
 package report
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -28,36 +30,87 @@ type RunResult struct {
 	EventCount map[string]int `json:"eventCount,omitempty"`
 }
 
+// decodeReports accepts both shapes Ginkgo emits: a single object (older
+// versions and hand-written fixtures) and the array written by v2's
+// --ginkgo.json-report flag, including parallel runs with multiple entries.
+func decodeReports(data []byte) ([]types.Report, error) {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil, errors.New("report: empty ginkgo json")
+	}
+	if trimmed[0] == '[' {
+		var reports []types.Report
+		if err := json.Unmarshal(trimmed, &reports); err != nil {
+			return nil, fmt.Errorf("report: decode ginkgo json: %w", err)
+		}
+		if len(reports) == 0 {
+			return nil, errors.New("report: empty ginkgo report array")
+		}
+		for _, report := range reports {
+			if report.SuiteDescription == "" && len(report.SpecReports) == 0 {
+				return nil, errors.New("report: empty ginkgo report")
+			}
+		}
+		return reports, nil
+	}
+	var report types.Report
+	if err := json.Unmarshal(trimmed, &report); err != nil {
+		return nil, fmt.Errorf("report: decode ginkgo json: %w", err)
+	}
+	if report.SuiteDescription == "" && len(report.SpecReports) == 0 {
+		return nil, errors.New("report: empty ginkgo report")
+	}
+	return []types.Report{report}, nil
+}
+
 // Normalize reads a Ginkgo JSON report and the event stream. Test outcome
 // (passed/failed) comes from Ginkgo, never from process exit codes.
 func Normalize(runID string, ginkgoJSON []byte, stream []events.Record) (RunResult, error) {
-	var raw types.Report
-	if err := json.Unmarshal(ginkgoJSON, &raw); err != nil {
-		return RunResult{}, fmt.Errorf("report: decode ginkgo json: %w", err)
+	reports, err := decodeReports(ginkgoJSON)
+	if err != nil {
+		return RunResult{}, err
 	}
 	result := RunResult{
 		RunID:  runID,
-		Suite:  raw.SuiteDescription,
+		Suite:  reports[0].SuiteDescription,
 		Status: "failed",
 		Specs:  []Spec{},
 	}
-	if raw.SuiteSucceeded {
+	var earliest time.Time
+	var maxRunTime time.Duration
+	for _, raw := range reports {
+		if !raw.StartTime.IsZero() && (earliest.IsZero() || raw.StartTime.Before(earliest)) {
+			earliest = raw.StartTime
+		}
+		if raw.RunTime > maxRunTime {
+			maxRunTime = raw.RunTime
+		}
+		for _, spec := range raw.SpecReports {
+			if !spec.StartTime.IsZero() && (earliest.IsZero() || spec.StartTime.Before(earliest)) {
+				earliest = spec.StartTime
+			}
+			item := Spec{
+				Name:     spec.LeafNodeText,
+				State:    spec.State.String(),
+				Duration: spec.RunTime.Round(time.Millisecond).String(),
+			}
+			if spec.Failure.Message != "" {
+				item.Message = spec.Failure.Message
+			}
+			result.Specs = append(result.Specs, item)
+		}
+	}
+	result.StartedAt = earliest
+	result.Duration = maxRunTime.Round(time.Millisecond).String()
+	allPassed := true
+	for _, raw := range reports {
+		if !raw.SuiteSucceeded {
+			allPassed = false
+			break
+		}
+	}
+	if allPassed {
 		result.Status = "passed"
-	}
-	if len(raw.SpecReports) > 0 {
-		result.StartedAt = raw.SpecReports[0].StartTime
-		result.Duration = raw.RunTime.Round(time.Millisecond).String()
-	}
-	for _, spec := range raw.SpecReports {
-		item := Spec{
-			Name:     spec.LeafNodeText,
-			State:    spec.State.String(),
-			Duration: spec.RunTime.Round(time.Millisecond).String(),
-		}
-		if spec.Failure.Message != "" {
-			item.Message = spec.Failure.Message
-		}
-		result.Specs = append(result.Specs, item)
 	}
 	for _, record := range stream {
 		if result.EventCount == nil {
