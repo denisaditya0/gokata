@@ -990,6 +990,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.6** | generated `.gitignore` covers all emitted event, report and diagnostic artifacts |
 | **0.6.7** | generated hooks capture and merge events from all Ginkgo parallel processes |
 | **0.6.8** | generated README/data-hook guidance: YAML vs Ginkgo surfaces, single or per-service fixtures, `reports/` folder |
+| **0.6.9** | `gokata demo init` scaffolds three services (demo/user/product) with parallel-safe hooks for a realistic client trial |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

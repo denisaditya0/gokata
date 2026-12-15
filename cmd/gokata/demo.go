@@ -139,10 +139,63 @@ scenarios:
     steps:
       - {endpoint: get-post, service: demo, condition: not-found}
 `},
+		{"scenarios/user.yml", `# $schema: https://raw.githubusercontent.com/denisaditya0/gokata/main/scenario.schema.json
+scenarios:
+  - scenario: Get user
+    service: user
+    data: get-user
+    labels:
+      stage: [sit]
+      ticket: [DEMO-10]
+      tier: [smoke]
+    steps:
+      - {endpoint: get-user, service: user, condition: success}
+
+  - scenario: Get missing user
+    service: user
+    data: missing-user
+    labels:
+      stage: [sit]
+      ticket: [DEMO-11]
+      tier: [regression]
+    steps:
+      - {endpoint: get-user, service: user, condition: not-found}
+`},
+		{"scenarios/product.yml", `# $schema: https://raw.githubusercontent.com/denisaditya0/gokata/main/scenario.schema.json
+scenarios:
+  - scenario: Get product
+    service: product
+    data: get-product
+    labels:
+      stage: [sit]
+      ticket: [DEMO-20]
+      tier: [smoke]
+    steps:
+      - {endpoint: get-product, service: product, condition: success}
+`},
+		{"tests/data/sit.yaml", `"get-post":
+  post_id: "1"
+"missing-post":
+  post_id: "999"
+"get-user":
+  user_id: "1"
+"missing-user":
+  user_id: "999"
+"get-product":
+  product_id: "1"
+`},
 		{"tests/data/service/demo/sit.yaml", `"get-post":
   post_id: "1"
 "missing-post":
   post_id: "999"
+`},
+		{"tests/data/service/user/sit.yaml", `"get-user":
+  user_id: "1"
+"missing-user":
+  user_id: "999"
+`},
+		{"tests/data/service/product/sit.yaml", `"get-product":
+  product_id: "1"
 `},
 		{"tests/steps/service/demo/init.go", `package demo
 
@@ -178,6 +231,64 @@ func (s Steps) ExecuteGetPost(condition string) {
 	}
 }
 `},
+		{"tests/steps/service/user/init.go", `package user
+
+import "github.com/denisaditya0/gokata/registry"
+
+type Steps struct{ registry.Steps }
+
+func init() {
+	registry.RegisterServiceSteps("user", Steps{})
+	registry.RegisterConditions("get-user", "success", "not-found")
+}
+`},
+		{"tests/steps/service/user/get_user.go", `package user
+
+import (
+	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/state"
+)
+
+func (s Steps) ExecuteGetUser(condition string) {
+	ctx := state.Ctx()
+	resp := httpx.ExecuteHTTPRequest(httpx.BuildRequest("GET", "/users/"+ctx.TDString("user_id"), nil))
+	switch condition {
+	case "success":
+		httpx.ValidateStatusCode(resp, 200)
+		httpx.ValidateJMESPathNotEmpty(resp.Body, "firstName")
+	case "not-found":
+		httpx.ValidateStatusCode(resp, 404)
+	}
+}
+`},
+		{"tests/steps/service/product/init.go", `package product
+
+import "github.com/denisaditya0/gokata/registry"
+
+type Steps struct{ registry.Steps }
+
+func init() {
+	registry.RegisterServiceSteps("product", Steps{})
+	registry.RegisterConditions("get-product", "success")
+}
+`},
+		{"tests/steps/service/product/get_product.go", `package product
+
+import (
+	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/state"
+)
+
+func (s Steps) ExecuteGetProduct(condition string) {
+	ctx := state.Ctx()
+	resp := httpx.ExecuteHTTPRequest(httpx.BuildRequest("GET", "/products/"+ctx.TDString("product_id"), nil))
+	switch condition {
+	case "success":
+		httpx.ValidateStatusCode(resp, 200)
+		httpx.ValidateJMESPathNotEmpty(resp.Body, "title")
+	}
+}
+`},
 		{"tests/hooks/hooks.go", `package hooks
 
 import (
@@ -200,7 +311,7 @@ import (
 
 var _ = SynchronizedBeforeSuite(
 	func() []byte {
-		registry.ValidateServices("demo")
+		registry.ValidateServices("demo", "user", "product")
 		return nil
 	},
 	func(data []byte) {
@@ -229,7 +340,7 @@ var _ = SynchronizedBeforeSuite(
 			state.ParseTestData(raw)
 			return
 		}
-		for _, service := range []string{"demo"} {
+		for _, service := range []string{"demo", "product", "user"} {
 			path := fmt.Sprintf("tests/data/service/%s/%s.yaml", service, env)
 			state.ParseTestData(state.ReadTestDataFile(path))
 		}
@@ -314,6 +425,8 @@ import (
 
 	_ "` + module + `/tests/hooks"
 	_ "` + module + `/tests/steps/service/demo"
+	_ "` + module + `/tests/steps/service/product"
+	_ "` + module + `/tests/steps/service/user"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -352,7 +465,59 @@ var _ = Describe("Demo", Label("demo"), func() {
 	})
 })
 `},
+		{"tests/scenarios/user_test.go", `package features_test
+
+import (
+	"github.com/denisaditya0/gokata/suite"
+	. "github.com/onsi/ginkgo/v2"
+)
+
+var _ = Describe("User", Label("user"), func() {
+	suite.RunScenarios("user", []suite.Scenario{
+		{
+			Name: "Get user",
+			Data: "get-user",
+			Labels: map[string][]string{
+				"stage": {"sit"}, "ticket": {"DEMO-10"}, "tier": {"smoke"},
+			},
+			Steps: []suite.Step{{Endpoint: "get-user", Service: "user", Condition: "success"}},
+		},
+		{
+			Name: "Get missing user",
+			Data: "missing-user",
+			Labels: map[string][]string{
+				"stage": {"sit"}, "ticket": {"DEMO-11"}, "tier": {"regression"},
+			},
+			Steps: []suite.Step{{Endpoint: "get-user", Service: "user", Condition: "not-found"}},
+		},
+	})
+})
+`},
+		{"tests/scenarios/product_test.go", `package features_test
+
+import (
+	"github.com/denisaditya0/gokata/suite"
+	. "github.com/onsi/ginkgo/v2"
+)
+
+var _ = Describe("Product", Label("product"), func() {
+	suite.RunScenarios("product", []suite.Scenario{
+		{
+			Name: "Get product",
+			Data: "get-product",
+			Labels: map[string][]string{
+				"stage": {"sit"}, "ticket": {"DEMO-20"}, "tier": {"smoke"},
+			},
+			Steps: []suite.Step{{Endpoint: "get-product", Service: "product", Condition: "success"}},
+		},
+	})
+})
+`},
 		{"README.md", `Demo client suite generated by gokata demo init.
+
+Three services: demo (posts), user and product. Each has real GET keywords
+against base_url plus authoring YAML and Ginkgo registrations. Run them in
+parallel with the Ginkgo CLI: ginkgo --procs=N ./tests/scenarios
 
 Two authoring surfaces, both describing the same scenarios:
 - scenarios/*.yml is authoring DATA. gokata lint and gokata suite read it

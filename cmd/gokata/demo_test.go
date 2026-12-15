@@ -59,6 +59,20 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 	if !strings.Contains(string(suite), "example.com/x/tests/hooks") {
 		t.Errorf("module path not applied: %s", suite)
 	}
+	for _, service := range []string{"demo", "user", "product"} {
+		if !strings.Contains(string(suite), "tests/steps/service/"+service) {
+			t.Errorf("0_suite_test.go missing service %q", service)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "tests", "steps", "service", service)); err != nil {
+			t.Errorf("missing service %q: %v", service, err)
+		}
+	}
+	if !strings.Contains(contents["tests/hooks/hooks.go"], `[]string{"demo", "product", "user"}`) {
+		t.Error("generated hooks do not register all three services")
+	}
+	if !strings.Contains(contents["tests/hooks/hooks.go"], `registry.ValidateServices("demo", "user", "product")`) {
+		t.Error("generated hooks do not validate all three services")
+	}
 	if !strings.Contains(contents["gokata.yml"], "reports/demo.db") {
 		t.Error("generated store should live under reports/")
 	}
@@ -103,14 +117,26 @@ func TestDemoInitFixtureKeysMatchDataFields(t *testing.T) {
 	for _, file := range files {
 		contents[file.name] = file.body
 	}
-	goSuite := contents["tests/scenarios/demo_test.go"]
-	fixture := contents["tests/data/service/demo/sit.yaml"]
-	yaml := contents["scenarios/demo.yml"]
-	for _, key := range []string{"get-post", "missing-post"} {
-		if !strings.Contains(goSuite, `Data: "`+key+`"`) ||
-			!strings.Contains(fixture, `"`+key+`":`) ||
-			!strings.Contains(yaml, `data: `+key) {
-			t.Errorf("fixture key %q is inconsistent across authoring surfaces", key)
+	services := map[string][]string{
+		"demo":    {"get-post", "missing-post"},
+		"user":    {"get-user", "missing-user"},
+		"product": {"get-product"},
+	}
+	for service, keys := range services {
+		goSuite := contents["tests/scenarios/"+service+"_test.go"]
+		fixture := contents["tests/data/service/"+service+"/sit.yaml"]
+		yaml := contents["scenarios/"+service+".yml"]
+		for _, key := range keys {
+			if !strings.Contains(goSuite, `Data: "`+key+`"`) ||
+				!strings.Contains(fixture, `"`+key+`":`) ||
+				!strings.Contains(yaml, `data: `+key) {
+				t.Errorf("%s: fixture key %q is inconsistent across authoring surfaces", service, key)
+			}
+		}
+	}
+	for _, key := range []string{"get-post", "missing-post", "get-user", "missing-user", "get-product"} {
+		if !strings.Contains(contents["tests/data/sit.yaml"], `"`+key+`":`) {
+			t.Errorf("canonical fixture missing %q", key)
 		}
 	}
 }
