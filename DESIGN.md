@@ -152,6 +152,13 @@ my-suite/
 └── .gitignore                 # ignores *.secrets.yaml, local overrides
 ```
 
+**Client hook reality (0.6.x):** generated suites load either one
+`tests/data/<env>.yaml` or merged per-service files
+`tests/data/service/<service>/<env>.yaml`; a scenario's `data:` key selects its
+block. `scenarios/*.yml` is authoring data for lint/the suite model — Ginkgo
+runs the parallel Go registrations under `tests/scenarios/`. Generated reports,
+events and stores belong under `reports/` and are gitignored.
+
 **Tier rule (secrets):** scenario files never contain values; data files may
 contain non-sensitive literals; anything credential-shaped is `${VAR}` and is
 supplied by the runner from the environment / secret store at execution time.
@@ -982,6 +989,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.5** | REST/MCP reject `procs > 1`; remove invalid `--ginkgo.procs` flag from the subprocess |
 | **0.6.6** | generated `.gitignore` covers all emitted event, report and diagnostic artifacts |
 | **0.6.7** | generated hooks capture and merge events from all Ginkgo parallel processes |
+| **0.6.8** | generated README/data-hook guidance: YAML vs Ginkgo surfaces, single or per-service fixtures, `reports/` folder |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

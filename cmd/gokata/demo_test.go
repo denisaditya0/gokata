@@ -14,12 +14,14 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 	if code := runDemo([]string{"init", "--dir", dir, "--module", "example.com/x"}); code != 0 {
 		t.Fatalf("demo init = %d", code)
 	}
+	contents := map[string]string{}
 	for _, file := range demoFiles("example.com/x") {
 		path := filepath.Join(dir, file.name)
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
+		contents[file.name] = file.body
 		if strings.HasSuffix(file.name, ".go") {
 			if _, err := parser.ParseFile(token.NewFileSet(), file.name, raw, parser.AllErrors); err != nil {
 				t.Errorf("%s does not parse: %v", file.name, err)
@@ -29,13 +31,16 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 			t.Errorf("%s content mismatch", file.name)
 		}
 	}
+	if _, err := os.Stat(filepath.Join(dir, "reports", ".gitkeep")); err != nil {
+		t.Error("generated reports/ folder is missing")
+	}
 	ignore, err := os.ReadFile(filepath.Join(dir, ".gitignore"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(ignore)), "\n")
 	for _, entry := range []string{
-		"reports/", "*.db", "*.db-shm", "*.db-wal", "events.jsonl", "*.jsonl",
+		"reports/*", "!reports/.gitkeep", "*.db", "*.db-shm", "*.db-wal", "events.jsonl", "*.jsonl",
 		"*-suite.json", "*-astx.json", "*-enriched.json", "manual-report.json",
 		"*.err", "*.log", "*.test", "*.exe", "bin/",
 	} {
@@ -53,6 +58,26 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 	}
 	if !strings.Contains(string(suite), "example.com/x/tests/hooks") {
 		t.Errorf("module path not applied: %s", suite)
+	}
+	if !strings.Contains(contents["gokata.yml"], "reports/demo.db") {
+		t.Error("generated store should live under reports/")
+	}
+	for _, want := range []string{
+		"scenarios/*.yml", "tests/scenarios/*.go", "data: key",
+		"tests/data/<env>.yaml", "tests/data/service/<service>/<env>.yaml",
+		"reports/", "tests/steps/service/<service>/*.go",
+	} {
+		if !strings.Contains(contents["README.md"], want) {
+			t.Errorf("generated README missing %q", want)
+		}
+	}
+	for _, want := range []string{
+		`"tests", "data", env+".yaml"`,
+		`"tests/data/service/%s/%s.yaml", service, env`,
+	} {
+		if !strings.Contains(contents["tests/hooks/hooks.go"], want) {
+			t.Errorf("generated hooks missing data rule %q", want)
+		}
 	}
 	hooks, err := os.ReadFile(filepath.Join(dir, "tests", "hooks", "hooks.go"))
 	if err != nil {
