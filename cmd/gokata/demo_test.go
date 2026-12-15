@@ -29,6 +29,20 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 			t.Errorf("%s content mismatch", file.name)
 		}
 	}
+	ignore, err := os.ReadFile(filepath.Join(dir, ".gitignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(ignore)), "\n")
+	for _, entry := range []string{"reports/", "*.db", "*.db-shm", "*.db-wal", "events.jsonl", "*.test", "*.exe", "bin/"} {
+		found := false
+		for _, line := range lines {
+			found = found || line == entry
+		}
+		if !found {
+			t.Errorf(".gitignore missing exact line %q", entry)
+		}
+	}
 	suite, err := os.ReadFile(filepath.Join(dir, "tests", "scenarios", "0_suite_test.go"))
 	if err != nil {
 		t.Fatal(err)

@@ -72,6 +72,15 @@ func runDemo(args []string) int {
 
 func demoFiles(module string) []demoFile {
 	return []demoFile{
+		{".gitignore", `reports/
+*.db
+*.db-shm
+*.db-wal
+events.jsonl
+*.test
+*.exe
+bin/
+`},
 		{"go.mod", `module ` + module + `
 
 go 1.27.5
