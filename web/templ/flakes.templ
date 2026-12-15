@@ -1,0 +1,34 @@
+package views
+
+import (
+	"fmt"
+
+	"github.com/denisaditya0/gokata/trend"
+)
+
+templ FlakesPage(flakes []trend.Flake, window, minRuns int, label string) {
+	<h2>Flakes</h2>
+	<form method="get" action="/flakes" class="filters">
+		<label>Window <input name="window" type="number" min="1" max="1000" value={ fmt.Sprint(window) }/></label>
+		<label>Min runs <input name="minRuns" type="number" min="2" max="1000" value={ fmt.Sprint(minRuns) }/></label>
+		<label>Label <input name="label" value={ label } placeholder="namespace:value"/></label>
+		<button type="submit">Filter</button>
+	</form>
+	<table>
+		<thead>
+			<tr><th>Scenario</th><th>Runs</th><th>Passed</th><th>Failed</th><th>States</th></tr>
+		</thead>
+		<tbody>
+			for _, f := range flakes {
+				<tr>
+					<td>{ f.Name }</td>
+					<td>{ f.Runs }</td>
+					<td>{ f.Passed }</td>
+					<td>{ f.Failed }</td>
+					<td>{ formatList(f.States) }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+	<p class="count">{ len(flakes) } flaky scenarios.</p>
+}

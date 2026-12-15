@@ -23,16 +23,17 @@ type Journey struct {
 // Scenario is one scenario as the graph shows it, with its steps expanded and
 // the dataflow edges collected inside it.
 type Scenario struct {
-	ID       string   `json:"id"` // entry node id
-	Name     string   `json:"name"`
-	Service  string   `json:"service"`
-	Services []string `json:"services"`
-	Journey  bool     `json:"journey"`
-	Env      []string `json:"env"`
-	Project  []string `json:"project"`
-	Labels   []string `json:"labels,omitempty"` // flattened display labels
-	Steps    []Step   `json:"steps"`
-	Deps     []Dep    `json:"deps,omitempty"`
+	ID          string              `json:"id"` // entry node id
+	Name        string              `json:"name"`
+	Service     string              `json:"service"`
+	Services    []string            `json:"services"`
+	Journey     bool                `json:"journey"`
+	Env         []string            `json:"env"`
+	Project     []string            `json:"project"`
+	Labels      []string            `json:"labels,omitempty"`      // flattened display labels
+	LabelGroups map[string][]string `json:"labelGroups,omitempty"` // client namespaces (D10)
+	Steps       []Step              `json:"steps"`
+	Deps        []Dep               `json:"deps,omitempty"`
 }
 
 // Step is one scenario step. Asserts come from the matching keyword branch;
@@ -98,14 +99,15 @@ func BuildJourney(m suite.Model) Journey {
 		}
 
 		node := Scenario{
-			ID:       startID(sc),
-			Name:     sc.Name,
-			Service:  sc.Service,
-			Services: suite.ServicesOf(sc),
-			Journey:  suite.IsJourney(sc),
-			Env:      nonNil(sc.Env),
-			Project:  nonNil(sc.Project),
-			Labels:   suite.LabelsFor(sc),
+			ID:          startID(sc),
+			Name:        sc.Name,
+			Service:     sc.Service,
+			Services:    suite.ServicesOf(sc),
+			Journey:     suite.IsJourney(sc),
+			Env:         nonNil(sc.Env),
+			Project:     nonNil(sc.Project),
+			Labels:      suite.LabelsFor(sc),
+			LabelGroups: cloneLabelGroups(sc.Labels),
 		}
 		for _, st := range sc.Steps {
 			id := nodeID(st)
@@ -220,6 +222,17 @@ func cloneStrings(in []string) []string {
 		return nil
 	}
 	return append([]string(nil), in...)
+}
+
+func cloneLabelGroups(in map[string][]string) map[string][]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string][]string, len(in))
+	for name, values := range in {
+		out[name] = append([]string(nil), values...)
+	}
+	return out
 }
 
 func cloneAsserts(in []suite.Assert) []suite.Assert {

@@ -22,7 +22,6 @@ import (
 	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
-	views "github.com/denisaditya0/gokata/web/templ"
 )
 
 // Server holds only immutable config plus ports. Every mutable run fact is
@@ -44,8 +43,8 @@ func New(st store.Store, model suite.Model) *Server {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", s.dashboard)
 	mux.HandleFunc("GET /v1/suite", s.getModel)
+	mux.HandleFunc("GET /v1/suite/journey", s.getJourney)
 	mux.HandleFunc("GET /v1/suite/mindmap", s.getMindmap)
 	mux.HandleFunc("GET /v1/suite/keywords", s.getKeywords)
 	mux.HandleFunc("GET /v1/scenarios", s.listScenarios)
@@ -67,19 +66,15 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// dashboard renders the server-side view from the journey projection. Filters
-// are plain query parameters and links, so there is no client-side code.
-func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
-	journey := graph.BuildJourney(s.Model)
-	q := r.URL.Query()
-	view := views.Dashboard(journey, q.Get("service"), q.Get("project"), q.Get("env"))
-	var body bytes.Buffer
-	if err := view.Render(r.Context(), &body); err != nil {
-		http.Error(w, "dashboard: render failed", http.StatusInternalServerError)
+// getJourney exposes the redacted journey projection for the web app.
+func (s *Server) getJourney(w http.ResponseWriter, _ *http.Request) {
+	data, err := render.JourneyJSON(graph.BuildJourney(s.Model))
+	if err != nil {
+		writeInternalError(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(body.Bytes())
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
 }
 
 func (s *Server) getModel(w http.ResponseWriter, r *http.Request) {

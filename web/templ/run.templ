@@ -1,0 +1,45 @@
+package views
+
+import (
+	"net/url"
+
+	"github.com/denisaditya0/gokata/events"
+	"github.com/denisaditya0/gokata/store"
+)
+
+templ RunPage(run store.Run, history []events.Record) {
+	<h2>Run { run.ID }</h2>
+	<dl class="facts">
+		<dt>Status</dt>
+		<dd>{ run.Status }</dd>
+		<dt>SHA</dt>
+		<dd><code>{ run.SHA }</code></dd>
+		<dt>Created</dt>
+		<dd>{ run.CreatedAt.Format("2006-01-02 15:04:05") }</dd>
+		<dt>Updated</dt>
+		<dd>{ run.UpdatedAt.Format("2006-01-02 15:04:05") }</dd>
+		<dt>Labels</dt>
+		<dd>{ formatLabels(run.Labels) }</dd>
+	</dl>
+	<nav class="actions">
+		<a href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=html" }>HTML report</a>
+		<a href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=json" }>JSON</a>
+		<a href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=junit" }>JUnit</a>
+		<a href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=markdown" }>Markdown</a>
+	</nav>
+	<h3>Event timeline</h3>
+	<table>
+		<thead>
+			<tr><th>Time</th><th>Type</th><th>Data</th></tr>
+		</thead>
+		<tbody>
+			for _, record := range history {
+				<tr>
+					<td>{ record.Timestamp }</td>
+					<td>{ record.Type }</td>
+					<td><code>{ jsonText(record.Data) }</code></td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}

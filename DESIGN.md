@@ -129,9 +129,11 @@ gokata/
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
+├── web/                       # standalone web console: REST client + templ pages + CSS
 ├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
 ├── mcp/                       # MCP tools for agentic authoring (stdio)
 ├── cmd/gokata/                # CLI: lint | scan | run | serve | gen
+├── cmd/gokata-web/            # web console binary: --api, --addr (0.6.12)
 ├── cmd/gokata-ls/             # LSP binary: completion + go-to-keyword
 └── cmd/gokata-mcp/            # MCP binary: authoring tools over stdio
 ```
@@ -735,6 +737,7 @@ E007 must keep them), mounted-file values, and the raw `ginkgo.json` artifact
 ```
 GET  /suite                      suite model (validate-mode output)
 GET  /suite/mindmap              mermaid mindmap / markmap
+GET  /v1/suite/journey           graph.Journey JSON for the web console (0.6.12)
 GET  /suite/keywords             registry: services → endpoints → conditions
 POST /lint                       {suite} → findings[]        (same engine as gokata lint)
 
@@ -756,6 +759,9 @@ DELETE /runs/{id}                purge artifacts
 GET  /scenarios                  ← alias into the suite model for the editor
 POST /scenarios                  write YAML back to the suite repo (phase 4)
 ```
+
+The wired router prefixes every route with `/v1`; the dashboard moved out of
+`serve` into `gokata-web` (0.6.12) and reads only through these routes.
 
 Runner pipeline behind `POST /runs`:
 
@@ -793,6 +799,7 @@ gokata astx   [path]                     # static keyword extraction (tooling ve
 gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 gokata scan   [path] --emit graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG]
+gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata gen                               # regenerate suite bootstrap imports
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
@@ -815,6 +822,8 @@ projection takes `suite.Model` and returns types with stable ids; a renderer
 walks only those types, so adding a format never touches capture or the model.
 
 1. **Journey graph** (exists): `nodes`/`edges`, cross-service hops dashed red.
+   Scenario `labelGroups` carries namespace → values (D10) so views filter
+   generically without hardcoding client label names.
 2. **Mind map** (exists): tree `service → endpoint → condition → {asserts, requires, produces}`.
    `graph.BuildMindmap` uses `keywords[]` as the tree; scenario steps only add
    condition-specific dataflow where a keyword has no branch. Render targets:
@@ -823,8 +832,9 @@ walks only those types, so adding a format never touches capture or the model.
 
 3. **Dataflow view** (exists): context keys between writers and readers, plus
    the captured `login ──token──▶ get-product` edges in `DATAFLOW_OUT`.
-4. **Live run console** (new): SSE → timeline of the §5.2 hierarchy; the
-   existing `web/` drawer already renders step detail from the same JSON.
+4. **Run console** (0.6.12): `gokata-web` renders the persisted event timeline
+   and report links from REST; it holds no store and uses no client-side code.
+   Live SSE streaming in the web console stays deferred.
 5. **History / trend** (0.5.1–0.5.2): runs over time from stored reports; pass
    rate per label, flake detection (same scenario passing and failing across a
    bounded window of runs). Pure `trend/` projections; no stored aggregates.
@@ -995,6 +1005,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.9** | `gokata demo init` scaffolds three services (demo/user/product) with parallel-safe hooks for a realistic client trial |
 | **0.6.10** | `gokata run` and `gokata report` CLI verbs: execute a suite binary and render stored runs (including HTML) |
 | **0.6.11** | `serve --repo` wires `workspace/`: ref → full SHA → checkout → cached build → run in checkout |
+| **0.6.12** | standalone `gokata-web` TestOps-style console over REST: journey, runs, run detail, report proxy, trend, flakes, scenarios, author form; `serve` drops its dashboard and adds `/v1/suite/journey` |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

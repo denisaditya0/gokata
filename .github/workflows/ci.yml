@@ -39,6 +39,8 @@ jobs:
         run: go test -run '^$' -bench . -benchtime 1x ./store ./trend ./events ./report ./serve
       - name: Build gokata CLI
         run: go build -o bin/gokata ./cmd/gokata
+      - name: Build gokata-web
+        run: go build -o bin/gokata-web ./cmd/gokata-web
       - name: Scenario schema drift
         run: |
           ./bin/gokata suite --schema > scenario.schema.json

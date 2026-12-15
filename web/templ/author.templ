@@ -1,0 +1,31 @@
+package views
+
+import "github.com/denisaditya0/gokata/lint"
+
+templ AuthorPage(file, yamlText, message string, findings []lint.Finding) {
+	<h2>Author scenario</h2>
+	if message != "" {
+		<div class="error">
+			<p>{ message }</p>
+			if len(findings) > 0 {
+				<ul>
+					for _, f := range findings {
+						<li>{ f.Code }: { f.Message }</li>
+					}
+				</ul>
+			}
+		</div>
+	}
+	<form method="post" action="/scenarios/author" class="author">
+		<label>
+			File name
+			<input name="file" value={ file } required placeholder="smoke.yml"/>
+		</label>
+		<label>
+			YAML
+			<textarea name="yaml" rows="20" required>{ yamlText }</textarea>
+		</label>
+		<button type="submit">Save scenario</button>
+	</form>
+	<p class="note">Saving writes the YAML back to the suite's scenario directory through the REST API.</p>
+}

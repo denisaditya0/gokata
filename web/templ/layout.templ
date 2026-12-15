@@ -1,0 +1,29 @@
+package views
+
+templ Layout(title string, content templ.Component) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } - Gokata</title>
+			<link rel="stylesheet" href="/static/app.css"/>
+		</head>
+		<body>
+			<header>
+				<a class="brand" href="/">gokata</a>
+				<nav>
+					<a href="/">Journey</a>
+					<a href="/runs">Runs</a>
+					<a href="/trend">Trend</a>
+					<a href="/flakes">Flakes</a>
+					<a href="/scenarios">Scenarios</a>
+				</nav>
+			</header>
+			<main>
+				@content
+			</main>
+			<footer>Server-rendered from the gokata REST API. No client-side code.</footer>
+		</body>
+	</html>
+}

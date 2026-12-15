@@ -69,6 +69,9 @@ func TestBuildJourneyNodesEdgesAndDeps(t *testing.T) {
 	if !reflect.DeepEqual(j.Scenarios[0].Labels, []string{"auth", "sit"}) {
 		t.Errorf("labels = %v, want flattened [auth sit]", j.Scenarios[0].Labels)
 	}
+	if !reflect.DeepEqual(j.Scenarios[0].LabelGroups, map[string][]string{"stage": {"sit"}}) {
+		t.Errorf("labelGroups = %v, want stage:[sit]", j.Scenarios[0].LabelGroups)
+	}
 }
 
 func TestBuildJourneyPicksBranchAsserts(t *testing.T) {

@@ -1,16 +1,41 @@
-# Gokata Web — server-rendered journey dashboard
+# Gokata Web — standalone TestOps-style console
 
-The dashboard is a set of [templ](https://templ.guide) components in
-`web/templ/`, rendered by `gokata serve` at `/` from the same journey
-projection the JSON emits use. There is no hand-written HTML and no
-client-side JavaScript: filters are query parameters and ordinary links.
-
-## Run it
+`gokata-web` is a separate binary. It reads and writes only through the
+`gokata serve` REST API; it holds no store, config or suite model of its own.
 
 ```bash
-go run ./cmd/gokata serve --addr :8080 --scenarios scenarios --steps tests/steps
-# open http://localhost:8080/
+go run ./cmd/gokata serve --addr 127.0.0.1:8080 --scenarios scenarios --steps tests/steps
+go run ./cmd/gokata-web --addr 127.0.0.1:8081 --api http://127.0.0.1:8080
+# open http://localhost:8081/
 ```
+
+`--api` must be an absolute http(s) origin without a path, query or credentials.
+The browser's `Authorization` header is forwarded to the API; nothing is cached
+or stored in the web process. A reverse proxy may provide auth instead.
+
+## Pages
+
+| Route | REST source |
+|---|---|
+| `/` | `GET /v1/suite/journey` |
+| `/runs` | `GET /v1/runs` with status/label/limit/offset filters |
+| `/runs/{id}` | `GET /v1/runs/{id}` and `GET /v1/runs/{id}/history` |
+| `/runs/{id}/report` | `GET /v1/runs/{id}/report?format=` (html/json/junit/markdown) |
+| `/trend` | `GET /v1/runs/trend` |
+| `/flakes` | `GET /v1/runs/flakes` |
+| `/scenarios` | `GET /v1/scenarios` |
+| `/scenarios/author` | `POST /v1/scenarios` (the only mutation in the UI) |
+
+There is no run trigger, cancel or delete in the web console: those remain CLI,
+REST and MCP operations. The report is proxied unchanged, so client report
+templates still apply.
+
+## Rendering
+
+Pages are [templ](https://templ.guide) components in `web/templ/` rendered on
+the server. Filters are query parameters and ordinary links; there is no
+client-side JavaScript, no external assets and one embedded stylesheet at
+`/static/app.css`. Templ pages set a strict CSP.
 
 The generated Go files (`*_templ.go`) are committed. After editing a `.templ`
 source, regenerate them:
@@ -25,9 +50,9 @@ generated files are stale.
 ## Data
 
 `web/journey.json` remains the machine-readable example for the dashboard's
-data contract. `--emit dashboard` writes it during a scan, and CI diffs it so
-a stale sample fails the build. The server-rendered page does not read that
-file; it projects `suite.Model` directly through `graph.BuildJourney`.
+data contract. `--emit dashboard` writes it during a scan, and CI diffs it so a
+stale sample fails the build. The web app does not read that file; it consumes
+`GET /v1/suite/journey`, a pure projection of `suite.Model`.
 
 | Source | Meaning |
 |---|---|
@@ -35,5 +60,6 @@ file; it projects `suite.Model` directly through `graph.BuildJourney`.
 | `scenarios[].services` | distinct services the steps touch (derived) |
 | `scenarios[].journey` | `true` when it crosses more than one service |
 | `scenarios[].steps` | `{endpoint, service, condition}` plus captured asserts and dataflow |
+| `scenarios[].labelGroups` | client label namespaces, used for dashboard filters |
 | `scenarios[].deps` | cross-step data edges `{from, to, key}` |
 | `services`/`projects`/`envs` | collected label buckets for filters |

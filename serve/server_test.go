@@ -75,32 +75,39 @@ func TestRunRequestRejectsParallelProcs(t *testing.T) {
 	}
 }
 
-func TestDashboardIsServerRendered(t *testing.T) {
+func TestJourneyEndpoint(t *testing.T) {
 	s, _ := testServer(t)
-	rec := request(t, s.Handler(), "GET", "/", "")
-	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, "Login") {
-		t.Fatalf("dashboard = %d %s", rec.Code, body)
+	rec := request(t, s.Handler(), "GET", "/v1/suite/journey", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Login") {
+		t.Fatalf("journey = %d %s", rec.Code, rec.Body.String())
 	}
-	if strings.Contains(body, "<script") || !strings.Contains(rec.Header().Get("Content-Type"), "text/html") {
-		t.Fatalf("dashboard must be server-rendered HTML with no client code")
+	if !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
+		t.Errorf("content type = %q", rec.Header().Get("Content-Type"))
 	}
 }
 
-func TestDashboardFiltersByService(t *testing.T) {
+func TestJourneyEndpointRedactsSecrets(t *testing.T) {
 	st, err := store.NewFS(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	model := suite.BuildModel([]suite.Scenario{
-		{Name: "Login", Service: "auth", Steps: []suite.Step{{Service: "auth", Endpoint: "login", Condition: "success"}}},
-		{Name: "Search", Service: "products", Steps: []suite.Step{{Service: "products", Endpoint: "search", Condition: "success"}}},
-	})
-	s := New(st, model)
-	rec := request(t, s.Handler(), "GET", "/?service=auth", "")
+	model := suite.Model{
+		SuiteVersion: suite.ModelVersion,
+		Keywords: []suite.Keyword{{
+			Service: "auth", Endpoint: "login",
+			Branches: []suite.Branch{{Condition: "success", Asserts: []suite.Assert{{
+				Kind: "field", Path: "body", Expected: map[string]any{"token": "abc123"},
+			}}}},
+		}},
+		Scenarios: []suite.Scenario{{
+			Name: "Login", Service: "auth",
+			Steps: []suite.Step{{Endpoint: "login", Service: "auth", Condition: "success"}},
+		}},
+	}
+	rec := request(t, New(st, model).Handler(), "GET", "/v1/suite/journey", "")
 	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, "Login") || strings.Contains(body, "Search") {
-		t.Fatalf("filtered dashboard = %d %s", rec.Code, body)
+	if rec.Code != http.StatusOK || strings.Contains(body, "abc123") || !strings.Contains(body, "***") {
+		t.Errorf("journey must be redacted: %d %s", rec.Code, body)
 	}
 }
 

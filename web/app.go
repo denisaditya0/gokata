@@ -1,0 +1,324 @@
+// Package webui renders gokata's REST API as server-rendered pages. It holds
+// no store and reads every view over HTTP.
+package webui
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+
+	"github.com/a-h/templ"
+	"github.com/denisaditya0/gokata/lint"
+	views "github.com/denisaditya0/gokata/web/templ"
+)
+
+//go:embed static/app.css
+var staticFiles embed.FS
+
+const contentSecurityPolicy = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+
+// App is the stateless web console: every page is built from REST responses.
+type App struct {
+	client *Client
+	mux    *http.ServeMux
+}
+
+func New(apiBase string) http.Handler {
+	a := &App{client: NewClient(apiBase)}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", a.journey)
+	mux.HandleFunc("GET /runs", a.runs)
+	mux.HandleFunc("GET /runs/{id}", a.run)
+	mux.HandleFunc("GET /runs/{id}/report", a.report)
+	mux.HandleFunc("GET /trend", a.trend)
+	mux.HandleFunc("GET /flakes", a.flakes)
+	mux.HandleFunc("GET /scenarios", a.scenarios)
+	mux.HandleFunc("GET /scenarios/author", a.authorForm)
+	mux.HandleFunc("POST /scenarios/author", a.authorSubmit)
+	mux.Handle("GET /static/app.css", http.FileServer(http.FS(staticFiles)))
+	mux.HandleFunc("/", a.notFound)
+	a.mux = mux
+	return a
+}
+
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.mux.ServeHTTP(w, r)
+}
+
+func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
+	a.renderPage(w, r, http.StatusNotFound, "Not found",
+		views.ErrorPage(http.StatusNotFound, "page not found"))
+}
+
+func (a *App) renderPage(w http.ResponseWriter, r *http.Request, status int, title string, content templ.Component) {
+	var body bytes.Buffer
+	if err := views.Layout(title, content).Render(r.Context(), &body); err != nil {
+		http.Error(w, "gokata-web: render failed", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Authorization")
+	w.WriteHeader(status)
+	_, _ = w.Write(body.Bytes())
+}
+
+// apiFailure reports an API error as a page and returns true when handled.
+func (a *App) apiFailure(w http.ResponseWriter, r *http.Request, err error) bool {
+	if err == nil {
+		return false
+	}
+	var apiErr *apiError
+	if errors.As(err, &apiErr) {
+		// Log status and page path only: an upstream body may contain details
+		// that must not reach this process's logs.
+		fmt.Fprintf(os.Stderr, "gokata-web: API %d for %s\n", apiErr.Status, r.URL.Path)
+		switch {
+		case apiErr.Status == http.StatusUnauthorized:
+			if apiErr.WWWAuthenticate != "" {
+				w.Header().Set("WWW-Authenticate", apiErr.WWWAuthenticate)
+			}
+			a.renderPage(w, r, http.StatusUnauthorized, "Unauthorized",
+				views.ErrorPage(http.StatusUnauthorized, "The API requires credentials."))
+			return true
+		case apiErr.Status == http.StatusNotFound:
+			a.renderPage(w, r, http.StatusNotFound, "Not found",
+				views.ErrorPage(http.StatusNotFound, apiErr.Body))
+			return true
+		case apiErr.Status >= 400 && apiErr.Status < 500:
+			a.renderPage(w, r, apiErr.Status, "Request error",
+				views.ErrorPage(apiErr.Status, apiErr.Body))
+			return true
+		}
+	}
+	fmt.Fprintf(os.Stderr, "gokata-web: API request for %s failed: %T\n", r.URL.Path, err)
+	a.renderPage(w, r, http.StatusBadGateway, "API unreachable",
+		views.ErrorPage(http.StatusBadGateway, "Gokata API is unreachable. Check --api and that gokata serve is running."))
+	return true
+}
+
+func authCtx(r *http.Request) context.Context {
+	return WithAuth(r.Context(), r.Header.Get("Authorization"))
+}
+
+func (a *App) journey(w http.ResponseWriter, r *http.Request) {
+	journey, err := a.client.Journey(authCtx(r))
+	if a.apiFailure(w, r, err) {
+		return
+	}
+	q := r.URL.Query()
+	filters := map[string]string{}
+	for key, values := range q {
+		if key == "service" || len(values) == 0 || values[0] == "" {
+			continue
+		}
+		if len(filters) < 16 {
+			filters[key] = values[0]
+		}
+	}
+	a.renderPage(w, r, http.StatusOK, "Journey",
+		views.Dashboard(journey, q.Get("service"), filters))
+}
+
+func (a *App) runs(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	status, label := q.Get("status"), q.Get("label")
+	limit, offset := boundedInt(q.Get("limit"), 25, 1, 200), boundedInt(q.Get("offset"), 0, 0, 1<<30)
+	params := url.Values{}
+	if status != "" {
+		params.Set("status", status)
+	}
+	if label != "" {
+		params.Set("label", label)
+	}
+	params.Set("limit", strconv.Itoa(limit))
+	params.Set("offset", strconv.Itoa(offset))
+	runs, total, err := a.client.Runs(authCtx(r), params.Encode())
+	if a.apiFailure(w, r, err) {
+		return
+	}
+	a.renderPage(w, r, http.StatusOK, "Runs", views.RunsPage(runs, total, limit, offset, status, label))
+}
+
+func (a *App) run(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	ctx := authCtx(r)
+	run, err := a.client.Run(ctx, id)
+	if a.apiFailure(w, r, err) {
+		return
+	}
+	history, err := a.client.History(ctx, id)
+	if a.apiFailure(w, r, err) {
+		return
+	}
+	a.renderPage(w, r, http.StatusOK, "Run "+run.ID, views.RunPage(run, history))
+}
+
+func (a *App) report(w http.ResponseWriter, r *http.Request) {
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "html"
+	}
+	switch format {
+	case "html", "json", "junit", "markdown":
+	default:
+		a.renderPage(w, r, http.StatusBadRequest, "Bad format",
+			views.ErrorPage(http.StatusBadRequest, "unknown report format: "+format))
+		return
+	}
+	body, _, err := a.client.Report(authCtx(r), r.PathValue("id"), format)
+	if a.apiFailure(w, r, err) {
+		return
+	}
+	// Content type comes from the allowlisted format, not the upstream header.
+	contentTypes := map[string]string{
+		"html": "text/html; charset=utf-8", "json": "application/json",
+		"junit": "application/xml", "markdown": "text/markdown; charset=utf-8",
+	}
+	w.Header().Set("Content-Type", contentTypes[format])
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Authorization")
+	if format == "html" {
+		// Default report templates use inline styles; nothing else is needed.
+		w.Header().Set("Content-Security-Policy",
+			"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+	}
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
+func (a *App) trend(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	window, buckets := boundedInt(q.Get("window"), 20, 1, 1000), boundedInt(q.Get("buckets"), 10, 1, 50)
+	if buckets > window {
+		buckets = window
+	}
+	label := q.Get("label")
+	params := url.Values{}
+	params.Set("window", strconv.Itoa(window))
+	params.Set("buckets", strconv.Itoa(buckets))
+	if label != "" {
+		params.Set("label", label)
+	}
+	bucketsData, err := a.client.Trend(authCtx(r), params.Encode())
+	if a.apiFailure(w, r, err) {
+		return
+	}
+	a.renderPage(w, r, http.StatusOK, "Trend", views.TrendPage(bucketsData, window, buckets, label))
+}
+
+func (a *App) flakes(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	window, minRuns := boundedInt(q.Get("window"), 20, 1, 1000), boundedInt(q.Get("minRuns"), 3, 2, 1000)
+	label := q.Get("label")
+	params := url.Values{}
+	params.Set("window", strconv.Itoa(window))
+	params.Set("minRuns", strconv.Itoa(minRuns))
+	if label != "" {
+		params.Set("label", label)
+	}
+	flakes, err := a.client.Flakes(authCtx(r), params.Encode())
+	if a.apiFailure(w, r, err) {
+		return
+	}
+	a.renderPage(w, r, http.StatusOK, "Flakes", views.FlakesPage(flakes, window, minRuns, label))
+}
+
+func (a *App) scenarios(w http.ResponseWriter, r *http.Request) {
+	scenarios, err := a.client.Scenarios(authCtx(r))
+	if a.apiFailure(w, r, err) {
+		return
+	}
+	a.renderPage(w, r, http.StatusOK, "Scenarios",
+		views.ScenariosPage(scenarios, r.URL.Query().Get("written")))
+}
+
+func (a *App) authorForm(w http.ResponseWriter, r *http.Request) {
+	a.renderPage(w, r, http.StatusOK, "Author scenario", views.AuthorPage("", "", "", nil))
+}
+
+func (a *App) authorSubmit(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		a.renderPage(w, r, http.StatusForbidden, "Forbidden",
+			views.ErrorPage(http.StatusForbidden, "cross-origin writes are not allowed"))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := r.ParseForm(); err != nil {
+		a.renderPage(w, r, http.StatusBadRequest, "Author scenario",
+			views.AuthorPage("", "", "submitted form is invalid or too large", nil))
+		return
+	}
+	file, yamlText := r.FormValue("file"), r.FormValue("yaml")
+	status, body, challenge, err := a.client.WriteScenario(authCtx(r), file, yamlText)
+	if err != nil || status >= 500 {
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gokata-web: write scenario for %s failed: %T\n", r.URL.Path, err)
+		}
+		a.renderPage(w, r, http.StatusBadGateway, "API unreachable",
+			views.ErrorPage(http.StatusBadGateway, "Gokata API is unreachable. Check --api and that gokata serve is running."))
+		return
+	}
+	if status == http.StatusUnauthorized {
+		if challenge != "" {
+			w.Header().Set("WWW-Authenticate", challenge)
+		}
+		a.renderPage(w, r, http.StatusUnauthorized, "Unauthorized",
+			views.ErrorPage(http.StatusUnauthorized, "The API requires credentials."))
+		return
+	}
+	if status == http.StatusOK || status == http.StatusCreated {
+		http.Redirect(w, r, "/scenarios?written="+url.QueryEscape(file), http.StatusSeeOther)
+		return
+	}
+	message := body
+	var findings []lint.Finding
+	if status == http.StatusConflict {
+		var report lint.Report
+		if json.Unmarshal([]byte(body), &report) == nil {
+			findings = report.Findings
+			message = fmt.Sprintf("lint found %d error(s)", report.Errors)
+		}
+	}
+	a.renderPage(w, r, status, "Author scenario", views.AuthorPage(file, yamlText, message, findings))
+}
+
+// sameOrigin rejects cross-site form posts without storing a CSRF token.
+// Non-browser clients (no Origin/Referer/Fetch-Site) are allowed.
+func sameOrigin(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		return site == "same-origin" || site == "none"
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		origin = r.Header.Get("Referer")
+	}
+	if origin == "" {
+		return true
+	}
+	parsed, err := url.Parse(origin)
+	if err != nil || parsed.Host != r.Host {
+		return false
+	}
+	return parsed.Scheme == "http" || parsed.Scheme == "https"
+}
+
+func boundedInt(value string, fallback, min, max int) int {
+	number, err := strconv.Atoi(value)
+	if err != nil || number < min {
+		return fallback
+	}
+	if number > max {
+		return max
+	}
+	return number
+}

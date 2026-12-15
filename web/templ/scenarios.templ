@@ -1,0 +1,26 @@
+package views
+
+import "github.com/denisaditya0/gokata/suite"
+
+templ ScenariosPage(scenarios []suite.Scenario, written string) {
+	<h2>Scenarios</h2>
+	<p><a href="/scenarios/author">Author a scenario</a></p>
+	if written != "" {
+		<p class="count">Saved { written }. Restart gokata serve to refresh the served suite model.</p>
+	}
+	<table>
+		<thead>
+			<tr><th>Name</th><th>Service</th><th>Steps</th></tr>
+		</thead>
+		<tbody>
+			for _, sc := range scenarios {
+				<tr>
+					<td>{ sc.Name }</td>
+					<td>{ sc.Service }</td>
+					<td>{ len(sc.Steps) }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+	<p class="count">{ len(scenarios) } scenarios from the served suite model.</p>
+}

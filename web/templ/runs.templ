@@ -1,0 +1,55 @@
+package views
+
+import (
+	"fmt"
+	"net/url"
+
+	"github.com/denisaditya0/gokata/store"
+)
+
+templ RunsPage(runs []store.Run, total, limit, offset int, status, label string) {
+	<h2>Runs</h2>
+	<form method="get" action="/runs" class="filters">
+		<label>
+			Status
+			<select name="status">
+				<option value="">any</option>
+				for _, value := range statusValues() {
+					if value == status {
+						<option value={ value } selected>{ value }</option>
+					} else {
+						<option value={ value }>{ value }</option>
+					}
+				}
+			</select>
+		</label>
+		<label>Label <input name="label" value={ label } placeholder="namespace:value"/></label>
+		<label>Limit <input name="limit" type="number" min="1" max="200" value={ fmt.Sprint(limit) }/></label>
+		<button type="submit">Filter</button>
+	</form>
+	<p class="count">{ total } runs</p>
+	<table>
+		<thead>
+			<tr><th>ID</th><th>Status</th><th>SHA</th><th>Created</th><th>Labels</th></tr>
+		</thead>
+		<tbody>
+			for _, run := range runs {
+				<tr>
+					<td><a href={ "/runs/" + url.PathEscape(run.ID) }>{ run.ID }</a></td>
+					<td>{ run.Status }</td>
+					<td><code>{ run.SHA }</code></td>
+					<td>{ run.CreatedAt.Format("2006-01-02 15:04") }</td>
+					<td>{ formatLabels(run.Labels) }</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+	<nav class="pager">
+		if offset > 0 {
+			<a href={ runsLink(status, label, limit, offset-limit) }>previous</a>
+		}
+		if offset+len(runs) < total {
+			<a href={ runsLink(status, label, limit, offset+limit) }>next</a>
+		}
+	</nav>
+}
