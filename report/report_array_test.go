@@ -49,6 +49,19 @@ func TestNormalizeArrayAllPassing(t *testing.T) {
 	}
 }
 
+func TestNormalizeSkipsNamelessGinkgoNodes(t *testing.T) {
+	raw := `[{"SuiteDescription":"s","SuiteSucceeded":true,"RunTime":1000000000,
+	  "StartTime":"2026-12-15T00:00:00Z",
+	  "SpecReports":[{"State":"passed"},{"LeafNodeText":"Real scenario","State":"passed"}]}]`
+	result, err := Normalize("run-1", []byte(raw), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Specs) != 1 || result.Specs[0].Name != "Real scenario" {
+		t.Errorf("specs = %+v, want only the named scenario", result.Specs)
+	}
+}
+
 func TestNormalizeRejectsEmptyArrayAndBadJSON(t *testing.T) {
 	if _, err := Normalize("run-1", []byte(`[]`), nil); err == nil || !strings.Contains(err.Error(), "empty ginkgo report array") {
 		t.Errorf("empty array error = %v", err)

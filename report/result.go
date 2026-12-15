@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/denisaditya0/gokata/events"
@@ -88,6 +89,11 @@ func Normalize(runID string, ginkgoJSON []byte, stream []events.Record) (RunResu
 		for _, spec := range raw.SpecReports {
 			if !spec.StartTime.IsZero() && (earliest.IsZero() || spec.StartTime.Before(earliest)) {
 				earliest = spec.StartTime
+			}
+			// Ginkgo reports setup/teardown nodes with no leaf name; they are
+			// not authored scenarios and would render as blank spec rows.
+			if strings.TrimSpace(spec.LeafNodeText) == "" {
+				continue
 			}
 			item := Spec{
 				Name:     spec.LeafNodeText,

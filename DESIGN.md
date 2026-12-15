@@ -974,6 +974,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 |---|---|
 | **0.6.1** | `report.Normalize` accepts Ginkgo v2's JSON array (and legacy single-object) reports, so `/report`, MCP `get_report` and spec-level trend/flakes work on real runs |
 | **0.6.2** | `gokata demo init` scaffolds a client suite with a real HTTP keyword and framework validators |
+| **0.6.3** | `Normalize` skips Ginkgo's nameless setup/teardown spec reports |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 
