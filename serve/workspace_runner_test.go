@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/workspace"
 )
@@ -93,6 +94,18 @@ func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	}
 	if _, err := st.GetArtifact(context.Background(), "run-1", "ginkgo.json"); err != nil {
 		t.Errorf("ginkgo artifact missing: %v", err)
+	}
+	raw, err := st.GetArtifact(context.Background(), "run-1", "events.jsonl")
+	if err != nil {
+		t.Fatalf("events artifact missing: %v", err)
+	}
+	records, err := events.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) < 2 || records[0].Type != events.EventSuiteStart ||
+		records[len(records)-1].Type != events.EventSuiteEnd {
+		t.Errorf("suite boundaries missing from events: %+v", records)
 	}
 }
 

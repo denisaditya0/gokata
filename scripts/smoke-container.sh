@@ -71,6 +71,12 @@ case "$run_json" in
 esac
 
 curl -fsS "http://127.0.0.1:8080/v1/runs/$run_id/report?format=html" | grep -q 'smoke'
+
+history="$(curl -fsS "http://127.0.0.1:8080/v1/runs/$run_id/history")"
+case "$history" in
+  *suite_start*suite_end*) ;;
+  *) echo "smoke: runner-owned suite boundaries missing" >&2; exit 1 ;;
+esac
 for page in / /runs "/runs/$run_id" /trend /flakes /scenarios; do
   html="$(curl -fsS "http://127.0.0.1:8081$page")"
   case "$html" in

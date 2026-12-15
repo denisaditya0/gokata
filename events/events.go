@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -69,10 +70,11 @@ func Parse(data []byte) ([]Record, error) {
 }
 
 var (
-	eventsFile  *os.File
-	eventsMu    sync.Mutex
-	eventsOn    atomic.Bool
-	writeFailed bool
+	eventsFile   *os.File
+	eventsMu     sync.Mutex
+	eventsOn     atomic.Bool
+	eventsClosed atomic.Bool
+	writeFailed  bool
 )
 
 // Path returns the NDJSON destination: GOKATA_EVENTS_FILE, then legacy EVENTS_FILE.
@@ -83,36 +85,90 @@ func Path() string {
 	return os.Getenv("EVENTS_FILE")
 }
 
+// streamPath gives each Ginkgo worker its own file even when a hand-written
+// suite relies on lazy initialization instead of generated hooks.
+func streamPath() string {
+	base := Path()
+	if base == "" || Owner() == "runner" {
+		return base
+	}
+	for _, arg := range os.Args {
+		for _, prefix := range []string{"--ginkgo.parallel.process=", "-ginkgo.parallel.process="} {
+			if strings.HasPrefix(arg, prefix) {
+				if process, err := strconv.Atoi(strings.TrimPrefix(arg, prefix)); err == nil && process > 1 {
+					suffix := "." + strconv.Itoa(process)
+					// Older generated hooks already set the per-process path.
+					if strings.HasSuffix(base, suffix) {
+						return base
+					}
+					return base + suffix
+				}
+			}
+		}
+	}
+	return base
+}
+
+// Owner returns who writes suite boundaries: "runner" (framework) or anything
+// else, where a client's suite hooks own them for compatibility.
+func Owner() string {
+	if owner := os.Getenv("GOKATA_EVENTS_OWNER"); owner != "" {
+		return owner
+	}
+	return "auto"
+}
+
+// InitEvents opens the stream explicitly. It is idempotent and safe to call
+// from hooks or from lazy initialization on the first event.
 func InitEvents() {
-	if Path() == "" {
+	eventsMu.Lock()
+	eventsClosed.Store(false)
+	eventsMu.Unlock()
+	initEvents()
+}
+
+func initEvents() {
+	path := streamPath()
+	if path == "" {
 		return
 	}
-	CloseEvents()
 	eventsMu.Lock()
-	writeFailed = false
-	eventsMu.Unlock()
-	eventsOn.Store(true)
-	// One stream per run: stale lines from a previous run would pollute capture.
-	var err error
-	eventsFile, err = os.OpenFile(Path(), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		eventsOn.Store(false)
+	defer eventsMu.Unlock()
+	if eventsOn.Load() || eventsClosed.Load() {
+		return
 	}
+	if eventsFile != nil {
+		_ = eventsFile.Close()
+		eventsFile = nil
+	}
+	writeFailed = false
+	flags := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	if Owner() == "runner" {
+		// The runner truncated the file and wrote suite_start already.
+		flags = os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	}
+	file, err := os.OpenFile(path, flags, 0644)
+	eventsFile = file
+	eventsOn.Store(err == nil)
 }
 
 func CloseEvents() {
 	eventsOn.Store(false)
+	eventsClosed.Store(true)
 	eventsMu.Lock()
 	defer eventsMu.Unlock()
 	if eventsFile != nil {
-		eventsFile.Close()
+		_ = eventsFile.Close()
 		eventsFile = nil
 	}
 }
 
 func EmitEvent(eventType string, data interface{}) {
+	if Owner() == "runner" && (eventType == EventSuiteStart || eventType == EventSuiteEnd) {
+		return // the runner owns suite boundaries
+	}
 	if !eventsOn.Load() {
-		return
+		initEvents()
 	}
 	raw, err := json.Marshal(data)
 	if err != nil {
@@ -133,6 +189,9 @@ func EmitEvent(eventType string, data interface{}) {
 	}
 	eventsMu.Lock()
 	defer eventsMu.Unlock()
+	if !eventsOn.Load() || eventsFile == nil {
+		return
+	}
 	if _, err := eventsFile.Write(append(line, '\n')); err != nil && !writeFailed {
 		writeFailed = true
 		fmt.Fprintf(os.Stderr, "events: cannot write %s: %v\n", Path(), err)

@@ -46,10 +46,13 @@ type Checker interface {
 var (
 	checkerMu sync.RWMutex
 	checker   Checker = &RealChecker{}
+	modeOnce  sync.Once
 )
 
-// Assert routes an assertion to the active checker.
+// Assert routes an assertion to the active checker. Mode is resolved on first
+// use so a suite does not need hooks to select the checker.
 func Assert(c Check, assert AssertFn) {
+	modeOnce.Do(applyMode)
 	checkerMu.RLock()
 	r := checker
 	checkerMu.RUnlock()
@@ -58,17 +61,23 @@ func Assert(c Check, assert AssertFn) {
 
 // SetChecker swaps the strategy.
 func SetChecker(r Checker) {
+	modeOnce.Do(func() {})
 	checkerMu.Lock()
 	checker = r
 	checkerMu.Unlock()
 }
 
-// InitMode selects the checker based on the run mode. Call once at suite start.
-func InitMode() {
+// InitMode selects the checker based on the run mode. It is idempotent and
+// called lazily by Assert, so hooks no longer have to call it.
+func InitMode() { modeOnce.Do(applyMode) }
+
+func applyMode() {
+	checkerMu.Lock()
+	defer checkerMu.Unlock()
 	if state.Recording() {
-		SetChecker(&DryChecker{})
+		checker = &DryChecker{}
 	} else {
-		SetChecker(&RealChecker{})
+		checker = &RealChecker{}
 	}
 }
 

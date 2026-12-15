@@ -84,6 +84,7 @@ func runServe(args []string) int {
 	repo := fs.String("repo", "", "client suite git URL/path (enables ref-based runs)")
 	workspaceDir := fs.String("workspace", ".gokata/workspace", "workspace root for mirror, checkouts and build cache")
 	suitePkg := fs.String("suite-pkg", "./tests/scenarios", "Go package compiled by go test -c")
+	dataEnv := fs.String("data-env", "", "fixture environment passed to the suite (e.g. sit)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -139,7 +140,11 @@ func runServe(args []string) int {
 	srv.ConfigPath = cfg.Path
 	switch {
 	case *binary != "":
-		srv.Runner = &serve.LocalRunner{Binary: *binary, Store: st}
+		srv.Runner = &serve.LocalRunner{
+			Binary: *binary, Store: st,
+			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
+			DataEnv: *dataEnv, RunContext: cfg.RunContext,
+		}
 	case *repo != "":
 		repoURL := *repo
 		if !strings.Contains(repoURL, "://") && !filepath.IsAbs(repoURL) && !scpLike(repoURL) {
@@ -161,6 +166,8 @@ func runServe(args []string) int {
 		}
 		srv.Runner = &serve.LocalRunner{
 			Store: st, Workspace: ws, RepoURL: repoURL, SuitePkg: *suitePkg,
+			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
+			DataEnv: *dataEnv, RunContext: cfg.RunContext,
 		}
 	}
 	// Optional auth: set GOKATA_AUTH_USER plus a password (or password file).

@@ -11,6 +11,38 @@ import (
 	"github.com/denisaditya0/gokata/suite"
 )
 
+func TestDataKeyWarning(t *testing.T) {
+	root := t.TempDir()
+	scenariosDir := filepath.Join(root, "scenarios")
+	dataDir := filepath.Join(root, "tests", "data")
+	stepsDir := filepath.Join(root, "tests", "steps")
+	for _, dir := range []string{scenariosDir, dataDir, stepsDir} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yaml := "scenarios:\n  - scenario: Login\n    service: auth\n    data: missing-key\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n"
+	if err := os.WriteFile(filepath.Join(scenariosDir, "login.yml"), []byte(yaml), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "sit.yaml"), []byte("known-key:\n  user: emily\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunPathsWithConfig(scenariosDir, stepsDir, &config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "W106" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("missing data key not reported: %s", report.Text())
+	}
+}
+
 func TestReferenceSuiteHasNoErrors(t *testing.T) {
 	r, err := RunPaths("../scenarios", "../tests/steps")
 	if err != nil {

@@ -38,14 +38,15 @@ func TestHelperProcess(t *testing.T) {
 func TestInheritedEnvDropsAuthVars(t *testing.T) {
 	t.Setenv("GOKATA_AUTH_USER", "admin")
 	t.Setenv("GOKATA_AUTH_PASSWORD", "secretvalue")
+	t.Setenv("gokata_auth_password", "secretvalue")
 	t.Setenv("GOKATA_KEEP", "yes")
-	joined := strings.Join(inheritedEnv(), "\n")
-	for _, name := range []string{"GOKATA_AUTH_USER", "GOKATA_AUTH_PASSWORD", "GOKATA_AUTH_PASSWORD_FILE"} {
+	joined := strings.ToLower(strings.Join(inheritedEnv(), "\n"))
+	for _, name := range []string{"gokata_auth_user", "gokata_auth_password", "gokata_auth_password_file"} {
 		if strings.Contains(joined, name+"=") {
 			t.Errorf("auth variable %s passed to suite", name)
 		}
 	}
-	if !strings.Contains(joined, "GOKATA_KEEP=yes") {
+	if !strings.Contains(joined, "gokata_keep=yes") {
 		t.Error("unrelated environment lost")
 	}
 }

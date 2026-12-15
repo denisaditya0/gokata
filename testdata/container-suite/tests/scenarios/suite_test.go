@@ -27,7 +27,17 @@ func TestMain(m *testing.M) {
 	if path := os.Getenv("EVENTS_FILE"); path != "" {
 		event := `{"type":"scenario_end","timestamp":"2026-12-15T00:00:00Z",` +
 			`"data":{"name":"smoke","status":"passed"}}` + "\n"
-		if err := os.WriteFile(path, []byte(event), 0644); err != nil {
+		// Append: the runner wrote suite_start before this process started.
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "fixture: events:", err)
+			os.Exit(1)
+		}
+		if _, err := file.WriteString(event); err != nil {
+			fmt.Fprintln(os.Stderr, "fixture: events:", err)
+			os.Exit(1)
+		}
+		if err := file.Close(); err != nil {
 			fmt.Fprintln(os.Stderr, "fixture: events:", err)
 			os.Exit(1)
 		}

@@ -292,133 +292,53 @@ func (s Steps) ExecuteGetProduct(condition string) {
 		{"tests/hooks/hooks.go", `package hooks
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
-	"path/filepath"
-	"sort"
 	"strconv"
-	"strings"
-	"time"
 
-	"github.com/denisaditya0/gokata/checks"
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/registry"
-	"github.com/denisaditya0/gokata/state"
 	. "github.com/onsi/ginkgo/v2"
 )
 
+// Client concerns live here. Framework events, mode and fixtures are lazy;
+// the guarded block only adds boundaries for direct ginkgo runs. The runner
+// supplies them when it launches the suite.
 var _ = SynchronizedBeforeSuite(
 	func() []byte {
 		registry.ValidateServices("demo", "user", "product")
 		return nil
 	},
-	func(data []byte) {
-		checks.InitMode()
-		base := events.Path()
-		proc := GinkgoParallelProcess()
-		if base != "" && proc > 1 {
-			os.Setenv("GOKATA_EVENTS_FILE", base+"."+strconv.Itoa(proc))
-		}
-		events.InitEvents()
-		if proc == 1 {
-			events.EmitEvent(events.EventSuiteStart, map[string]interface{}{
-				"mode": os.Getenv("DATA_MODE"), "name": os.Getenv("DATA_NAME"), "env": os.Getenv("DATA_ENV"),
-			})
-		}
-		if len(data) > 0 {
-			state.ParseTestData(data)
-		}
-		env := os.Getenv("DATA_ENV")
-		if env == "" {
-			return
-		}
-		// One file for the whole suite, or per-service files merged together.
-		single := filepath.Join(state.ProjectRoot(), "tests", "data", env+".yaml")
-		if raw, err := os.ReadFile(single); err == nil {
-			state.ParseTestData(raw)
-			return
-		}
-		for _, service := range []string{"demo", "product", "user"} {
-			path := fmt.Sprintf("tests/data/service/%s/%s.yaml", service, env)
-			state.ParseTestData(state.ReadTestDataFile(path))
+	func([]byte) {
+		if events.Owner() != "runner" {
+			if base := events.Path(); base != "" && GinkgoParallelProcess() > 1 {
+				_ = os.Setenv("GOKATA_EVENTS_FILE", base+"."+strconv.Itoa(GinkgoParallelProcess()))
+			}
+			if GinkgoParallelProcess() == 1 {
+				events.EmitEvent(events.EventSuiteStart, nil)
+			}
 		}
 	},
 )
 
 var _ = SynchronizedAfterSuite(
 	func() {
-		// Workers flush here; process 1 stays open to close the timeline after
-		// the barrier, when every worker has finished.
-		if GinkgoParallelProcess() != 1 {
+		httpx.CloseHTTPConnections()
+		if events.Owner() != "runner" && GinkgoParallelProcess() != 1 {
 			events.CloseEvents()
 		}
-		httpx.CloseHTTPConnections()
 	},
 	func() {
-		events.EmitEvent(events.EventSuiteEnd, nil)
-		events.CloseEvents()
-		if base := events.Path(); base != "" {
-			mergeEvents(base)
+		if events.Owner() != "runner" {
+			events.EmitEvent(events.EventSuiteEnd, nil)
+			events.CloseEvents()
+			if base := events.Path(); base != "" {
+				_ = events.Merge(base)
+			}
 		}
 	},
 )
-
-type eventLine struct {
-	at   time.Time
-	text string
-}
-
-func mergeEvents(base string) {
-	paths := []string{base}
-	for i := 2; i <= 64; i++ {
-		part := base + "." + strconv.Itoa(i)
-		if _, err := os.Stat(part); err == nil {
-			paths = append(paths, part)
-		}
-	}
-	lines := []eventLine{}
-	unread := map[string]bool{}
-	for _, path := range paths {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			fmt.Printf("demo: read %s: %v\n", path, err)
-			unread[path] = true
-			continue
-		}
-		for _, text := range strings.Split(string(raw), "\n") {
-			if strings.TrimSpace(text) == "" {
-				continue
-			}
-			var record events.Record
-			if err := json.Unmarshal([]byte(text), &record); err != nil {
-				continue
-			}
-			at, _ := time.Parse(time.RFC3339Nano, record.Timestamp)
-			lines = append(lines, eventLine{at, text})
-		}
-	}
-	sort.Slice(lines, func(i, j int) bool { return lines[i].at.Before(lines[j].at) })
-	var merged strings.Builder
-	for _, line := range lines {
-		merged.WriteString(line.text + "\n")
-	}
-	if err := os.WriteFile(base, []byte(merged.String()), 0644); err != nil {
-		fmt.Printf("demo: merge events: %v\n", err)
-		return
-	}
-	for _, path := range paths[1:] {
-		if unread[path] {
-			continue
-		}
-		if err := os.Remove(path); err != nil {
-			fmt.Printf("demo: remove %s: %v\n", path, err)
-		}
-	}
-}
-`},
-		{"tests/scenarios/0_suite_test.go", `package features_test
+`}, {"tests/scenarios/0_suite_test.go", `package features_test
 
 import (
 	"testing"

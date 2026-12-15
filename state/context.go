@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"sync"
 
 	"github.com/denisaditya0/gokata/events"
@@ -53,7 +55,76 @@ func CurrentStep() string { return CurrentStepRef().Name }
 
 // --- Test Data Store ---
 
-var testDataStore = make(map[string]map[string]interface{})
+var (
+	testDataStore = make(map[string]map[string]interface{})
+	dataOnce      = new(sync.Once)
+	dataMu        sync.Mutex
+)
+
+// ResetData clears the loaded fixture snapshot. Tests call it after changing
+// data-related environment variables.
+func ResetData() {
+	dataMu.Lock()
+	defer dataMu.Unlock()
+	dataOnce = new(sync.Once)
+	testDataStore = make(map[string]map[string]interface{})
+}
+
+var dataEnvPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// ensureData loads fixtures once on first use, so suites do not need hooks to
+// populate the store. GOKATA_DATA_SOURCE=hooks keeps the older behavior.
+// GOKATA_DATA_FILE is trusted operator input and may name any readable file.
+func ensureData() {
+	dataMu.Lock()
+	once := dataOnce
+	dataMu.Unlock()
+	once.Do(loadData)
+}
+
+func loadData() {
+	dataMu.Lock()
+	defer dataMu.Unlock()
+	if os.Getenv("GOKATA_DATA_SOURCE") == "hooks" {
+		return
+	}
+	if path := os.Getenv("GOKATA_DATA_FILE"); path != "" {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			panic(fmt.Sprintf("state: data file %s: %v", path, err))
+		}
+		ParseTestData(raw)
+		return
+	}
+	env := os.Getenv("DATA_ENV")
+	if env == "" {
+		return
+	}
+	if !dataEnvPattern.MatchString(env) {
+		fmt.Fprintf(os.Stderr, "state: invalid DATA_ENV %q; use letters, digits, _ or -\n", env)
+		return
+	}
+	root := ProjectRoot()
+	single := filepath.Join(root, "tests", "data", env+".yaml")
+	if raw, err := os.ReadFile(single); err == nil {
+		ParseTestData(raw)
+		return
+	}
+	pattern := filepath.Join(root, "tests", "data", "service", "*", env+".yaml")
+	paths, _ := filepath.Glob(pattern)
+	if len(paths) == 0 {
+		fmt.Fprintf(os.Stderr, "state: no test data for env %q; checked %s and %s\n", env, single, pattern)
+		return
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			panic(fmt.Sprintf("state: data file %s: %v", path, err))
+		}
+		ParseTestData(raw)
+	}
+}
 
 func ReadTestDataFile(path string) []byte {
 	data, err := os.ReadFile(path)
@@ -183,6 +254,7 @@ func (c *TestContext) Has(key string) bool {
 
 // Test Data
 func (c *TestContext) LoadTestData(scenarioName string) {
+	ensureData()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if td, exists := testDataStore[scenarioName]; exists {

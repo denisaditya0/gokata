@@ -16,6 +16,21 @@ func write(t *testing.T, body string) string {
 	return path
 }
 
+func TestOwnershipOptions(t *testing.T) {
+	c, err := Load(write(t, "events:\n  owner: runner\ndata:\n  source: hooks\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Events.Owner != "runner" || c.Data.Source != "hooks" {
+		t.Errorf("options = %+v %+v", c.Events, c.Data)
+	}
+	for _, body := range []string{"events:\n  owner: other\n", "data:\n  source: other\n"} {
+		if _, err := Load(write(t, body)); err == nil {
+			t.Errorf("invalid option accepted: %q", body)
+		}
+	}
+}
+
 func TestLoadDefaultsWhenMissing(t *testing.T) {
 	c, err := Load(filepath.Join(t.TempDir(), "nope.yml"))
 	if err == nil {

@@ -23,6 +23,7 @@ func main() {
 	storeDir := flag.String("store", "reports", "run store directory")
 	binary := flag.String("binary", "", "compiled suite binary (enables run tools)")
 	configPath := flag.String("config", "", "config file (default: search upward)")
+	dataEnv := flag.String("data-env", "", "fixture environment passed to the suite (e.g. sit)")
 	flag.Parse()
 
 	base, err := filepath.Abs(*root)
@@ -58,7 +59,11 @@ func main() {
 	}
 	var runner serve.Runner
 	if *binary != "" {
-		runner = &serve.LocalRunner{Binary: resolve(base, *binary), Store: st}
+		runner = &serve.LocalRunner{
+			Binary: resolve(base, *binary), Store: st,
+			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
+			DataEnv: *dataEnv, RunContext: cfg.RunContext,
+		}
 	}
 	srv := &mcp.Server{
 		Store:        st,

@@ -5,10 +5,11 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.6.0-rc.10 (phase 6, held).** Authoring CLI, LSP, MCP tools,
-history/trend, SQLite store, HTML reports, workspace-backed runs and a
-standalone web console ship as pre-releases. Phase 6 adds real-Ginkgo report
-compatibility, `gokata demo init`, `gokata run`/`report` and `gokata-web` —
+**Status: v0.6.0-rc.13 (phase 6, held).** Authoring CLI, LSP, MCP tools,
+history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
+web console and runner-owned events/fixtures ship as pre-releases. Phase 6 adds
+real-Ginkgo report compatibility, `gokata demo init`, `gokata run`/`report` and
+`gokata-web` —
 see [DESIGN.md](DESIGN.md) §10. The plain `v0.6.0` tag is held until client-suite
 validation is approved.
 

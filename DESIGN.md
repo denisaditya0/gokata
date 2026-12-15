@@ -210,6 +210,12 @@ labels:
   ticket: {pattern: "^[A-Z][A-Z0-9]+-\\d+$"}         # open set → format-checked, not enumerated
   tier:   {enum: [smoke, regression, sanity]}        # purpose axis (industry standard)
   team:   {enum: [checkout, auth-team]}              # ownership axis
+
+# Ownership switches (0.6.15): framework defaults, older suites opt back in
+events:
+  owner: runner        # runner | hooks (hooks = client owns suite boundaries)
+data:
+  source: auto         # auto | hooks (hooks = client loads fixtures)
 ```
 
 | Concept | Owner | Notes |
@@ -771,8 +777,9 @@ Runner pipeline behind `POST /runs`:
 
 ```
 validate(§4.3) → workspace(git fetch + worktree@full SHA, 0.6.11) → build(bin/<sha>/<pkg>, cached)
-  → spawn(subprocess in checkout: EVENTS_FILE, GOKATA_MODE, --ginkgo.label-filter)
+  → spawn(subprocess in checkout: EVENTS_FILE, GOKATA_MODE, GOKATA_EVENTS_OWNER, --ginkgo.label-filter)
   → tail(events.jsonl → SSE) → collect(exit code + report → artifacts)
+The runner writes suite_start/suite_end and merges per-process files (0.6.15).
 `serve --binary PATH` keeps the pre-built path; `--repo` enables ref-based runs.
 ```
 
@@ -802,10 +809,10 @@ gokata lint   [path]                     # mode=validate
 gokata astx   [path]                     # static keyword extraction (tooling verb)
 gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 gokata scan   [path] --emit graph,mindmap,dataflow,coverage,dashboard,events,suite
-gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG]
+gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG] [--data-env ENV]
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata gen                               # regenerate suite bootstrap imports
-gokata run    --binary PATH [--mode real|dry|scan] [--filter F] --store DIR
+gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
 gokata demo init [--dir DIR --module PATH] # scaffold a client suite (tooling verb)
 ```
@@ -1012,6 +1019,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.12** | standalone `gokata-web` TestOps-style console over REST: journey, runs, run detail, report proxy, trend, flakes, scenarios, author form; `serve` drops its dashboard and adds `/v1/suite/journey` |
 | **0.6.13** | two Docker targets (`gokata` runner, `web` console), compose stack, deployment guide and a SHA-build container smoke with a dependency-free fixture suite |
 | **0.6.14** | `GET /v1/suite/keywords` and `GET /v1/scenarios` pass through the same redaction boundary as the suite model and journey |
+| **0.6.15** | runner-owned suite events and parallel merge; lazy mode/fixtures in `checks`/`state`; generated hooks reduced to client concerns; `events.owner` and `data.source` options |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

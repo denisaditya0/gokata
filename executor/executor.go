@@ -39,8 +39,9 @@ func inheritedEnv() []string {
 	out := []string{}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
-		switch name {
-		case "GOKATA_AUTH_USER", "GOKATA_AUTH_PASSWORD", "GOKATA_AUTH_PASSWORD_FILE":
+		if strings.EqualFold(name, "GOKATA_AUTH_USER") ||
+			strings.EqualFold(name, "GOKATA_AUTH_PASSWORD") ||
+			strings.EqualFold(name, "GOKATA_AUTH_PASSWORD_FILE") {
 			continue
 		}
 		out = append(out, entry)

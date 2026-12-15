@@ -21,6 +21,18 @@ type LabelRule struct {
 	Pattern string   `yaml:"pattern"`
 }
 
+// EventsConfig selects who writes suite boundaries and merges parallel events.
+// Empty means runner-owned when launched by gokata; bare go test keeps hooks.
+type EventsConfig struct {
+	Owner string `yaml:"owner"` // runner | hooks
+}
+
+// DataConfig selects fixture loading. "auto" loads from tests/data on first use;
+// "hooks" keeps the older client-hook behavior.
+type DataConfig struct {
+	Source string `yaml:"source"` // auto | hooks
+}
+
 type Config struct {
 	Suite      string               `yaml:"suite"`
 	BaseURL    string               `yaml:"base_url"`
@@ -28,6 +40,8 @@ type Config struct {
 	Retry      int                  `yaml:"retry"`
 	RunContext string               `yaml:"run_context"`
 	Labels     map[string]LabelRule `yaml:"labels"`
+	Events     EventsConfig         `yaml:"events"`
+	Data       DataConfig           `yaml:"data"`
 
 	// Extension points: typo'd keys fail loudly, but a client can still carry
 	// its own data here instead of asking for a framework field.
@@ -101,6 +115,16 @@ func find() (string, error) {
 
 // Validate compiles every label pattern once and reports the first bad one.
 func (c *Config) Validate() error {
+	switch c.Events.Owner {
+	case "", "runner", "hooks":
+	default:
+		return fmt.Errorf("events.owner must be runner or hooks")
+	}
+	switch c.Data.Source {
+	case "", "auto", "hooks":
+	default:
+		return fmt.Errorf("data.source must be auto or hooks")
+	}
 	for _, ns := range c.Namespaces() {
 		rule := c.Labels[ns]
 		if rule.Pattern == "" {

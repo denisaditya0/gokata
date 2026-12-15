@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/denisaditya0/gokata/config"
+	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/executor"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/workspace"
@@ -45,8 +47,36 @@ type LocalRunner struct {
 	RepoURL   string
 	SuitePkg  string
 
+	// Event and fixture ownership. Empty means runner-owned events and auto
+	// fixture loading; "hooks" preserves the older client-hook behavior.
+	EventsOwner string
+	DataSource  string
+	DataEnv     string
+	RunContext  string
+
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
+}
+
+// runOptions is resolved per run: checkout config overrides server flags in
+// workspace mode, so a client can opt into hooks-owned events or fixtures.
+type runOptions struct {
+	eventsOwner string
+	dataSource  string
+	dataEnv     string
+	runContext  string
+}
+
+func (o *runOptions) applyConfig(cfg *config.Config) {
+	if cfg.Events.Owner != "" {
+		o.eventsOwner = cfg.Events.Owner
+	}
+	if cfg.Data.Source != "" {
+		o.dataSource = cfg.Data.Source
+	}
+	if cfg.RunContext != "" {
+		o.runContext = cfg.RunContext
+	}
 }
 
 // ValidateRequest requires a ref only when the workspace runner is active.
@@ -77,6 +107,10 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	}()
 
 	storeCtx := context.WithoutCancel(ctx)
+	opts := runOptions{
+		eventsOwner: r.EventsOwner, dataSource: r.DataSource,
+		dataEnv: r.DataEnv, runContext: r.RunContext,
+	}
 	binary, dir := r.Binary, ""
 	if r.Workspace != nil {
 		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, req.Ref)
@@ -93,11 +127,20 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			return r.finish(storeCtx, run, "error", err)
 		}
 		dir = checkout
+		// The checked-out suite decides its own ownership switches.
+		configPath := filepath.Join(checkout, "gokata.yml")
+		if _, err := os.Stat(configPath); err == nil {
+			cfg, err := config.Load(configPath)
+			if err != nil {
+				return r.finish(storeCtx, run, "error", err)
+			}
+			opts.applyConfig(cfg)
+		}
 	}
-	return r.startWithBinary(runCtx, run, req, binary, dir)
+	return r.startWithBinary(runCtx, run, req, binary, dir, opts)
 }
 
-func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req RunRequest, binary, dir string) error {
+func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions) error {
 	storeCtx := context.WithoutCancel(ctx)
 	tmp, err := os.MkdirTemp("", "gokata-run-")
 	if err != nil {
@@ -111,15 +154,54 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 	if mode == "" {
 		mode = "real"
 	}
-	env := []string{"EVENTS_FILE=" + eventsPath, "GOKATA_MODE=" + mode}
+	owner, source := opts.eventsOwner, opts.dataSource
+	if owner == "" {
+		owner = "runner"
+	}
+	if source == "" {
+		source = "auto"
+	}
+	dataEnv := opts.dataEnv
+	if dataEnv == "" && opts.runContext != "" {
+		for _, value := range req.Labels[opts.runContext] {
+			dataEnv = value
+			break
+		}
+	}
+	// Override both event names and clear any inherited data file: the suite
+	// must use its own checkout, never the server host's fixtures.
+	env := []string{
+		"EVENTS_FILE=" + eventsPath, "GOKATA_EVENTS_FILE=" + eventsPath,
+		"GOKATA_MODE=" + mode, "GOKATA_EVENTS_OWNER=" + owner,
+		"GOKATA_DATA_SOURCE=" + source, "GOKATA_DATA_FILE=",
+	}
+	if dataEnv != "" {
+		env = append(env, "DATA_ENV="+dataEnv)
+	}
 	args := []string{"--ginkgo.json-report=" + reportPath}
 	if req.Filter != "" {
 		args = append(args, "--ginkgo.label-filter="+req.Filter)
 	}
 
+	if owner == "runner" {
+		if err := events.Truncate(eventsPath); err != nil {
+			return r.finish(storeCtx, run, "error", err)
+		}
+		if err := events.Append(eventsPath, events.EventSuiteStart, map[string]any{"mode": mode}); err != nil {
+			return r.finish(storeCtx, run, "error", err)
+		}
+	}
 	result, err := (executor.Cmd{}).Execute(ctx, executor.Request{
 		Binary: binary, Args: args, Env: env, Dir: dir,
 	})
+	if owner == "runner" {
+		if endErr := events.Append(eventsPath, events.EventSuiteEnd, nil); endErr != nil {
+			fmt.Fprintf(os.Stderr, "serve: suite_end for %s: %v\n", run.ID, endErr)
+		}
+		if mergeErr := events.Merge(eventsPath); mergeErr != nil {
+			fmt.Fprintf(os.Stderr, "serve: merge events for %s: %v\n", run.ID, mergeErr)
+		}
+	}
 	if data, readErr := os.ReadFile(eventsPath); readErr == nil {
 		_ = r.Store.PutArtifact(storeCtx, run.ID, "events.jsonl", data)
 	}

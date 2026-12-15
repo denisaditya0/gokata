@@ -67,9 +67,6 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 			t.Errorf("missing service %q: %v", service, err)
 		}
 	}
-	if !strings.Contains(contents["tests/hooks/hooks.go"], `[]string{"demo", "product", "user"}`) {
-		t.Error("generated hooks do not register all three services")
-	}
 	if !strings.Contains(contents["tests/hooks/hooks.go"], `registry.ValidateServices("demo", "user", "product")`) {
 		t.Error("generated hooks do not validate all three services")
 	}
@@ -85,29 +82,22 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 			t.Errorf("generated README missing %q", want)
 		}
 	}
-	for _, want := range []string{
-		`"tests", "data", env+".yaml"`,
-		`"tests/data/service/%s/%s.yaml", service, env`,
-	} {
-		if !strings.Contains(contents["tests/hooks/hooks.go"], want) {
-			t.Errorf("generated hooks missing data rule %q", want)
-		}
-	}
 	hooks, err := os.ReadFile(filepath.Join(dir, "tests", "hooks", "hooks.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"SynchronizedAfterSuite", "GinkgoParallelProcess()", "mergeEvents", "time.RFC3339Nano", "EventSuiteEnd"} {
+	for _, want := range []string{
+		"SynchronizedAfterSuite", "httpx.CloseHTTPConnections()",
+		`events.Owner() != "runner"`, "events.Merge(base)",
+	} {
 		if !strings.Contains(string(hooks), want) {
 			t.Errorf("generated hooks missing %q", want)
 		}
 	}
-	if strings.Contains(string(hooks), "var _ = AfterSuite") {
-		t.Error("generated hooks use unsynchronized AfterSuite")
-	}
-	if !strings.Contains(string(hooks), "if GinkgoParallelProcess() != 1") ||
-		strings.Count(string(hooks), "events.EmitEvent(events.EventSuiteEnd") != 1 {
-		t.Error("suite_end must be emitted once, after the parallel barrier")
+	for _, unwanted := range []string{"ParseTestData", "func mergeEvents"} {
+		if strings.Contains(string(hooks), unwanted) {
+			t.Errorf("generated hooks should not own %q", unwanted)
+		}
 	}
 }
 

@@ -3,12 +3,16 @@ package lint
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/suite"
+	"gopkg.in/yaml.v3"
 )
 
 type Severity string
@@ -62,7 +66,47 @@ func RunPathsWithConfig(scenariosDir, stepsDir string, cfg *config.Config) (*Rep
 	if err != nil {
 		return nil, err
 	}
-	return Run(suite.BuildModel(scenarios), scan, cfg), nil
+	report := Run(suite.BuildModel(scenarios), scan, cfg)
+	if cfg.Data.Source != "hooks" {
+		checkDataKeys(report, scenarios, filepath.Join(filepath.Dir(filepath.Clean(scenariosDir)), "tests", "data"))
+	}
+	return report, nil
+}
+
+// checkDataKeys keeps scenarios minimal: a data: key only has to name a fixture
+// present in some env file, not carry the fixture itself.
+func checkDataKeys(report *Report, scenarios []suite.Scenario, dataDir string) {
+	keys := map[string]bool{}
+	_ = filepath.WalkDir(dataDir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return nil
+		}
+		ext := strings.ToLower(filepath.Ext(path))
+		if ext != ".yaml" && ext != ".yml" {
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		var doc map[string]any
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			return nil
+		}
+		for key := range doc {
+			keys[key] = true
+		}
+		return nil
+	})
+	for _, sc := range scenarios {
+		if sc.Data == "" || keys[sc.Data] {
+			continue
+		}
+		report.add(Finding{
+			Code: "W106", Severity: Warning, Where: sc.Name,
+			Message: fmt.Sprintf("data key %q not found in %s", sc.Data, dataDir),
+		})
+	}
 }
 
 // Run applies the K-series to the keyword scan and the E/W-series to the
