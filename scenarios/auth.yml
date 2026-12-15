@@ -1,5 +1,5 @@
 # $schema: https://raw.githubusercontent.com/denisaditya0/gokata/main/scenario.schema.json
-# `data:` is inert until the YAML runtime path lands; fixtures are keyed by name for now.
+# `data:` names a fixture block resolved from tests/data/<DATA_ENV>.yaml (or per-service files).
 scenarios:
   - scenario: Login with valid credentials
     service: auth

@@ -66,7 +66,7 @@ func runDemo(args []string) int {
 	}
 	fmt.Printf("demo: created %d files in %s\n", len(files), *dir)
 	fmt.Println("demo: next: go mod tidy")
-	fmt.Println("demo: then: GOKATA_MODE=scan DATA_MODE=service DATA_NAME=demo DATA_ENV=sit go test ./tests/scenarios")
+	fmt.Println("demo: then: GOKATA_MODE=scan DATA_ENV=sit go test ./tests/scenarios")
 	return 0
 }
 

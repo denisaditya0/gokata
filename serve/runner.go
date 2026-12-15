@@ -11,6 +11,7 @@ import (
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/executor"
+	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/workspace"
 )
@@ -128,13 +129,17 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		}
 		dir = checkout
 		// The checked-out suite decides its own ownership switches.
-		configPath := filepath.Join(checkout, "gokata.yml")
-		if _, err := os.Stat(configPath); err == nil {
+		for _, name := range []string{"gokata.yml", "config.yaml"} {
+			configPath := filepath.Join(checkout, name)
+			if _, err := os.Stat(configPath); err != nil {
+				continue
+			}
 			cfg, err := config.Load(configPath)
 			if err != nil {
 				return r.finish(storeCtx, run, "error", err)
 			}
 			opts.applyConfig(cfg)
+			break
 		}
 	}
 	return r.startWithBinary(runCtx, run, req, binary, dir, opts)
@@ -175,9 +180,8 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 		"GOKATA_MODE=" + mode, "GOKATA_EVENTS_OWNER=" + owner,
 		"GOKATA_DATA_SOURCE=" + source, "GOKATA_DATA_FILE=",
 	}
-	if dataEnv != "" {
-		env = append(env, "DATA_ENV="+dataEnv)
-	}
+	// Always set DATA_ENV: inherited host/CI values must not select fixtures.
+	env = append(env, "DATA_ENV="+dataEnv)
 	args := []string{"--ginkgo.json-report=" + reportPath}
 	if req.Filter != "" {
 		args = append(args, "--ginkgo.label-filter="+req.Filter)
@@ -213,6 +217,17 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 		status = "failed"
 		if result.ExitCode == 0 {
 			status = "passed"
+		}
+		// Outcome is Ginkgo-derived when a report is available; exit code is
+		// only the fallback for a suite that did not write one.
+		if raw, readErr := os.ReadFile(reportPath); readErr == nil {
+			var records []events.Record
+			if eventData, e := os.ReadFile(eventsPath); e == nil {
+				records, _ = events.Parse(eventData)
+			}
+			if parsed, nerr := report.Normalize(run.ID, raw, records); nerr == nil {
+				status = parsed.Status
+			}
 		}
 	}
 	return r.finish(storeCtx, run, status, err)

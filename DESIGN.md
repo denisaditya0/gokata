@@ -1,6 +1,6 @@
 # Gokata — Design Contract
 
-> Status: **draft v0.1** — this is the contract the prototype implements against.
+> Status: **phase 6 (`v0.6.x`)** — plain `v0.6.0` is held pending release approval.
 > Anything not settled here is tracked in [§11 Open Decisions](#11-open-decisions).
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -19,9 +19,11 @@ intermediate representation.
                                           │
         ┌───────────────┬─────────────────┼──────────────────┬──────────────┐
         ▼               ▼                 ▼                  ▼              ▼
-   gokata lint      gokata scan       gokata run         REST /suite    MCP tools
+   gokata lint      GOKATA_EMIT       gokata run         REST /v1       MCP tools
    (IDE linter)     (mind map,        (subprocess        (web app,      (agent
-                     graph, asserts)    executor)          CI, IDE)       authoring)
+                     graph, asserts)   executor)          CI, IDE)       authoring)
+
+   gokata report renders stored runs (json/junit/markdown/html, D12).
 ```
 
 **Rule of thumb:** every feature must be expressible as *a function of the suite model*
@@ -83,7 +85,7 @@ Forbidden shorthand:
 | **Label namespaces** | lowercase single word, client-declared | `stage`, `ticket`, `tier` |
 | **Lint codes** | letter + 3 digits | `E003`, `K006`, `W103` |
 | **Check kinds / event types** | short noun / snake_case noun | `status`, `jmespath`, `gt` · `scenario_start`, `assertion` |
-| **CLI verbs** | one lowercase word = one command; mode verbs and tooling verbs coexist | `lint · scan · run · serve · gen · astx · suite · demo` |
+| **CLI verbs** | one lowercase word = one command; mode verbs and tooling verbs coexist | `lint · astx · suite · run · report · serve · demo · version` |
 
 **Cross-cutting:**
 1. kebab-case everywhere a name is *data*, snake_case everywhere a name is
@@ -132,7 +134,7 @@ gokata/
 ├── web/                       # standalone web console: REST client + templ pages + CSS
 ├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
 ├── mcp/                       # MCP tools for agentic authoring (stdio)
-├── cmd/gokata/                # CLI: lint | scan | run | serve | gen
+├── cmd/gokata/                # CLI: lint | astx | suite | run | report | serve | demo | version
 ├── cmd/gokata-web/            # web console binary: --api, --addr (0.6.12)
 ├── cmd/gokata-ls/             # LSP binary: completion + go-to-keyword
 ├── cmd/gokata-mcp/            # MCP binary: authoring tools over stdio
@@ -149,18 +151,17 @@ my-suite/
 ├── scenarios/                 # ← Tier 1: spec only, no values, no secrets
 │   ├── auth.yml
 │   └── products.yml
-├── steps/service/             # ← Tier 2: keyword implementations (the only Go written)
+├── tests/steps/service/       # ← Tier 2: keyword implementations (the only Go written)
 │   ├── auth/{init.go,login.go}
 │   └── products/{init.go,get_product.go}
-├── data/<mode>/<name>/<stage>.yml  # ← Tier 3a: non-secret fixtures, ${VAR} placeholders
-│                                  #    <stage> = the client's run-context namespace (§2.4)
+├── tests/data/<env>.yaml      # ← Tier 3a: non-secret fixtures, ${VAR} placeholders
 └── .gitignore                 # ignores *.secrets.yaml, local overrides
 ```
 
-**Client hook reality (0.6.x):** generated suites load either one
-`tests/data/<env>.yaml` or merged per-service files
-`tests/data/service/<service>/<env>.yaml`; a scenario's `data:` key selects its
-block. `scenarios/*.yml` is authoring data for lint/the suite model — Ginkgo
+**Fixture reality (0.6.15):** fixtures are loaded lazily from
+`GOKATA_DATA_FILE` (trusted operator input), `tests/data/<DATA_ENV>.yaml`, or
+sorted `tests/data/service/*/<DATA_ENV>.yaml`; a scenario's `data:` key selects
+its block. `DATA_MODE`/`DATA_NAME` are not read by the framework. `scenarios/*.yml` is authoring data for lint/the suite model — Ginkgo
 runs the parallel Go registrations under `tests/scenarios/`. Generated reports,
 events and stores belong under `reports/` and are gitignored.
 
@@ -230,11 +231,12 @@ Rules:
    Same for adding a stage, renaming a team, or dropping `project` entirely.
 2. **Unknown namespace or value → `E006`** at lint time, with the valid set in
    the message. Typos die in the editor, not in a 3am CI run.
-3. **One namespace is the *run context*** (today's `DATA_ENV`): the runner
-   injects its value, fixtures resolve against it (`data/<mode>/<name>/<stage>`),
-   and `--filter` selects on it. Clients name it whatever they call it
-   (`stage`, `env`, `profile`) — the framework only requires exactly one
-   namespace be marked `runContext: true`.
+3. **One namespace is the *run context*** (today's `DATA_ENV`): clients name it
+   in the top-level `run_context:` key (`stage`, `env`, `profile`) — there is no
+   `runContext: true` marker on a label rule. The runner injects `DATA_ENV`
+   from `--data-env` or the first value of that namespace in `POST /runs`
+   labels; fixtures then resolve against `tests/data/<env>.yaml` or
+   `tests/data/service/*/<env>.yaml`. `--filter` selects on labels.
 4. **`labels.go` dies.** `Auth`/`Products`/`SIT`/`Staging`/`Sanity` constants
    become: services → derived from the keyword registry; stages/tiers/tickets →
    declared in `gokata.yml`.
@@ -333,10 +335,10 @@ decided now rather than discovered later.
 | plumbing | `v0.0.x` ✅ | package skeleton (§2.1 split, module at repo root), renames (`S`→`Scenario`, `ctx`→`state`), `suiteVersion` + `gokata --version`, **redaction (§5.3)**, CI |
 | 1 | **`v0.1.0`** ✅ | suite model + `astx` + `gokata lint` + `gokata.yml` |
 | 2 | **`v0.2.0`** ✅ | `mode=scan`, graph/mindmap emits |
-| 3 | **`v0.3.0`** | `serve`, runner, store-fs, reports |
-| 4 | **`v0.4.0`** | scenario editing, LSP, MCP tools |
+| 3 | **`v0.3.0`** ✅ | `serve`, runner, store-fs, reports |
+| 4 | **`v0.4.0`** ✅ | scenario editing, LSP, MCP tools |
 | 5 | **`v0.5.0`** ✅ | history/trend, reports, security & performance audits |
-| 6 | **`v0.6.0`** | real-Ginkgo report compatibility (v2 writes a JSON array); `gokata demo init` client-suite scaffold |
+| 6 | **`v0.6.0`** (held) | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events/fixtures |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
@@ -455,13 +457,13 @@ Mapping from today's flags:
 DRY_RUN=true                      → mode=scan  (or dry)
 LIST_MODE=true                    → mode=validate --print
 GRAPH_MODE=true + DRY_RUN=true    → mode=scan --emit graph,mindmap,events
-DATA_MODE/NAME/ENV                → run context (env/name), not a mode
+DATA_ENV                          → fixture environment (single path segment)
 ```
 
 Wire names: `GOKATA_MODE` selects the enum, `GOKATA_EMIT` takes the comma
 list of emits, `GOKATA_EVENTS_FILE` the NDJSON path. The legacy flags above
 are accepted as aliases for one release. Today the test process reads the env
-vars; the `--emit` flag belongs to `gokata scan` and lands with that verb.
+vars (`GOKATA_EMIT`); the `--emit` flag in older unit notes was never shipped.
 
 `scan` and `dry` differ only in *intent and default emits*; they may share an
 implementation. If we collapse them, keep both names as aliases — agents and
@@ -469,11 +471,11 @@ humans search for "dry run".
 
 ### 3.2 Emits (orthogonal flags)
 
-`--emit graph` (`.mmd`), `--emit mindmap` (mermaid `mindmap` + markmap),
-`--emit dataflow` (`.mmd` of context keys), `--emit coverage` (markdown
-K002/K008/K003 matrix) and `--emit dashboard` (`web/journey.json` for the bundled
-dashboard) join `--emit events` (NDJSON), `--emit suite` (JSON) and
-`--emit report[:format]` — default `report` = Ginkgo's own JSON (the "basic"
+Historical emit names below are now `GOKATA_EMIT` values: `graph` (`.mmd`), `mindmap` (mermaid `mindmap` + markmap),
+`dataflow` (`.mmd` of context keys), `coverage` (markdown
+K002/K008/K003 matrix) and `dashboard` (`web/journey.json` for the bundled
+dashboard) join `events` (NDJSON), `suite` (JSON) and
+`report[:format]` — default `report` = Ginkgo's own JSON (the "basic"
 one), with `report:html`, `report:junit`, … as renderers come online (§9);
 `report:pdf` is deferred. The emit suffix is parsed but not consumed by a CLI
 verb today — rendering is on demand in `serve`/`mcp`.
@@ -523,7 +525,8 @@ scenarios:
 > `scenario.schema.json` both enforce exactly this shape.
 
 **Fixture lookup (decided D8):** `data:` is the *only* key used to find the
-scenario's block in `data/<mode>/<name>/<stage>.yml`. Renaming a scenario's
+scenario's block in `tests/data/<env>.yaml` or
+`tests/data/service/*/<env>.yaml`. Renaming a scenario's
 display text can never break its fixtures. A scenario that omits `data:`
 simply has no fixtures (its steps must then use context/`env` values only).
 
@@ -632,8 +635,9 @@ finished stream with astx detail offline. Events carry the step identity
 | `E006` | error | label namespace undeclared in `gokata.yml`, or value violates its `enum`/`pattern` *(message lists valid values)* |
 | `E007` | error | data file references `${VAR}` not present in the run environment |
 | `W101` | warning | scenario declares no labels → never matches any run filter |
-| `W103` | warning | `data:` key declared but no matching block exists in the test-data file |
-| `W104` | warning | scenario reads test data (`TestContext.TD*`) but declares no `data:` key *(static via AST)* |
+| `W103` | warning | `data:` key declared but no matching block exists in the test-data file *(deferred)* |
+| `W104` | warning | scenario reads test data (`TestContext.TD*`) but declares no `data:` key *(deferred, static via AST)* |
+| `W106` | warning | minimal scenario's `data:` key is absent from every `tests/data/**/*.yaml` (0.6.15; skipped when `data.source: hooks`) |
 
 `gokata lint` = `mode=validate` running **both passes**. Exit code 1 on any
 `E` or `K0xx error`. ms-level, no execution, no network. **The REST runner
@@ -642,8 +646,9 @@ calls it before spawning anything.**
 **Implemented in unit 0.1.3:** `K002`, `K003`, `K006`, `K007`, `K008`,
 `E001`–`E005`, `W101`, `W105`. **Unit 0.1.4 added:** `K001` (declared vs
 implemented conditions, read statically from `RegisterConditions` calls) and
-`E006` (label namespaces and values). Deferred: `K004`/`K005` (need the runtime
-registry), `E007`/`W103`/`W104` (need data resolution).
+`E006` (label namespaces and values). **Unit 0.6.15 added:** `W106`.
+Deferred: `K004`/`K005` (need the runtime registry), `W103`/`W104`. `E007`
+is enforced by `secrets/` at runtime.
 
 > **How details are extracted (D11) — basic AST, same trick as Ginkgo:**
 > Ginkgo itself ships `ginkgo/outline` — a pure `go/ast` walker over
@@ -677,6 +682,10 @@ queued → validating → provisioning → building → running → collecting �
              │             │            │           │                    TIMED_OUT
              └─────────────┴────────────┴───────────┴──▶ ERROR           CANCELLED
 ```
+
+The intermediate states above describe the intended runner lifecycle. The
+shipped `serve.LocalRunner` persists only `queued` and the terminal state;
+`runner/state.go` is not wired into REST/CLI/MCP (0.6.x).
 
 | State | Meaning | Failure here is… |
 |---|---|---|
@@ -722,12 +731,14 @@ Plus dataflow events `produces` / `requires` (emitted only in scan modes).
 
 ```jsonc
 { "type": "scenario_start", "timestamp": "2026-12-13T10:00:00.123Z",
-  "runId": "r_20261213_100000", "data": { "name": "...", "labels": [...] } }
+  "data": { "name": "...", "labels": [...] } }
 ```
 
-**Redaction is mandatory at every output boundary.** Key-based masking
-(`password`, `passwd`, `token`, `authorization`, `secret`, `cookie`, `api_key`,
-`credential`, `private_key`) covers `EmitEvent`, the `▶/◀` console log,
+A run is identified by the store record (`run-<hex>`) and the artifact path,
+not by a field in each event. **Redaction is mandatory at every output boundary.**
+Key-based masking (`password`, `passwd`, `pwd`, `token`, `authorization`,
+`secret`, `cookie`, `api_key`, `api-key`, `apikey`, `credential`, `private_key`,
+`private-key`, `privatekey`, `access-key`) covers `EmitEvent`, the `▶/◀` console log,
 history and report JSON. Free text (`Spec.Message`, `scenario_end.error`,
 URLs) passes through `events.RedactText`/`RedactURL`: values of
 credential-named environment variables (at least 8 characters), PEM private
@@ -761,7 +772,7 @@ GET  /runs/flakes?window=&minRuns=&label=
                                  scenarios that both passed and failed (0.5.2)
 GET  /runs/{id}/events           SSE live stream (NDJSON → text/event-stream)
 GET  /runs/{id}/report?format=… rendered report (default json; html/markdown/junit
-                                pdf deferred) + raw artifacts for download
+                                pdf deferred). Raw artifacts are read from Store by the renderer, not downloaded.
 POST /runs/{id}/cancel
 DELETE /runs/{id}                purge artifacts
 
@@ -777,7 +788,9 @@ Runner pipeline behind `POST /runs`:
 
 ```
 validate(§4.3) → workspace(git fetch + worktree@full SHA, 0.6.11) → build(bin/<sha>/<pkg>, cached)
-  → spawn(subprocess in checkout: EVENTS_FILE, GOKATA_MODE, GOKATA_EVENTS_OWNER, --ginkgo.label-filter)
+  → spawn(subprocess in checkout: EVENTS_FILE + GOKATA_EVENTS_FILE, GOKATA_MODE,
+           GOKATA_EVENTS_OWNER, GOKATA_DATA_SOURCE, optional DATA_ENV,
+           GOKATA_DATA_FILE cleared, --ginkgo.json-report, --ginkgo.label-filter)
   → tail(events.jsonl → SSE) → collect(exit code + report → artifacts)
 The runner writes suite_start/suite_end and merges per-process files (0.6.15).
 `serve --binary PATH` keeps the pre-built path; `--repo` enables ref-based runs.
@@ -808,10 +821,10 @@ keywords[]`, so lint results and the graph can never disagree.
 gokata lint   [path]                     # mode=validate
 gokata astx   [path]                     # static keyword extraction (tooling verb)
 gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
-gokata scan   [path] --emit graph,mindmap,dataflow,coverage,dashboard,events,suite
+# Emits are environment variables (GOKATA_EMIT), not a `scan` verb:
+#   GOKATA_MODE=scan GOKATA_EMIT=graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG] [--data-env ENV]
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
-gokata gen                               # regenerate suite bootstrap imports
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
 gokata demo init [--dir DIR --module PATH] # scaffold a client suite (tooling verb)
@@ -899,9 +912,10 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **3** | `gokata serve`: state machine + subprocess executor + SSE | web console, CI trigger, KRE replacement |
 | **4** | Scenario editing API + LSP + MCP tools | agentic authoring loop |
 | **5** | History/trend + coverage matrix | reporting product |
+| **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events/fixtures | stable client-suite use; plain `v0.6.0` held for approval |
 
 Each phase ships independently usable; nothing before phase 3 requires the
-runner.
+runner. Phase 6 progress is tracked by the unit table in §10.2.
 
 ### 10.1 CI layout (two workflows)
 
@@ -945,7 +959,7 @@ A merge produces one `ci` run. A tag produces one `release` run. Merges are not 
 | **0.1.1** | `suite/` types (Scenario/Step/Keyword + `labels:` map per D10); YAML→model parser; generated `scenario.schema.json` (linter layer 1); `--emit suite` | reference scenarios parse + schema-validate |
 | **0.1.2** | `astx/`: `Execute*` endpoints, literal `case` conditions, `Set/Get/TD*` keys, `Validate*` literal args, `file:line`; `RegisterConditions` override; **K006 raw-`Expect` detection** | extraction matches a hand-audit of `auth`+`products` |
 | **0.1.3** | `gokata lint` verb; K-series (K001–K007) + static E/W subset; text + JSON findings; exit codes | seeded faults (typo'd condition, unknown service, raw `Expect`, missing producer) all caught |
-| **0.1.4** | `gokata.yml` client config: label namespaces, `enum`/`pattern` validation, `runContext` marker, `labelIndex` | unknown namespace/value errors *list the valid set* |
+| **0.1.4** | `gokata.yml` client config: label namespaces, `enum`/`pattern` validation, historical `runContext` marker (now top-level `run_context`), `labelIndex` | unknown namespace/value errors *list the valid set* |
 | **0.1.5** | dogfood CI gate: `suite` → `astx` → `lint` on every push (the repo's own `scenarios/` + `tests/` are the reference suite while monorepo); README CLI docs | **CI green including dogfood → phase 1 done** ✅ |
 
 #### Phase 2 — `v0.2.x`: scan & visualization
@@ -1037,13 +1051,13 @@ its phase*, not undecided — see the table at the end of this section.
 
 | # | Decision | Rationale |
 |---|---|---|
-| D1 | **`scan` and `dry` are separate aliases** of the same non-real execution path; artifacts stay behind `--emit` | both words are searched by humans and agents; intent differs (explore vs rehearse) |
+| D1 | **`scan` and `dry` are separate aliases** of the same non-real execution path; artifacts are selected by `GOKATA_EMIT` | both words are searched by humans and agents; intent differs (explore vs rehearse) |
 | D2 | **One scenario file per feature/service** (`scenarios/products.yml`) | feature-level review, low file churn, future home for `Background:` |
 | D8 | **Explicit `data:` key** in the scenario, sole fixture lookup key | renaming a scenario must never break fixtures (kills `W103` at the root) |
 | D3 | **Monorepo now → split at phase 3** (when the runner lands) | fast atomic schema churn during prototyping; the runner needs a clone boundary anyway. Split-proofing rules in §2.3 |
 | D4 | **Store is a port with an adoption ladder**: filesystem → SQLite (local) → database → S3/object, each added as a plugin *when needed* | `fs` covers phase 3; SQLite ships at 0.5.1; DB/S3 beyond v0.5.x when scale demands — no premature infrastructure |
 | D5 | **Auth is an adapter-level plugin, default = none** (basic/token/mTLS added later, config-selected) | runs are internal by default; auth is deployment-specific middleware, never core logic |
-| D6 | **Parallel by default; scenarios opt out with `serial: true`** (costly shared resources, stateful sandboxes, order-dependent side effects). Run-level `procs` knob | Ginkgo already models this (`Serial` decorator); authoring rule: if scenarios depend on each other's *output*, merge them into one scenario with two steps — lint pushes that way instead of growing cross-scenario ordering |
+| D6 | **Parallel by default; scenarios opt out with `serial: true`** (costly shared resources, stateful sandboxes, order-dependent side effects). A run-level `procs` knob is deferred; REST/MCP reject `procs > 1` (0.6.5) | Ginkgo already models this (`Serial` decorator); authoring rule: if scenarios depend on each other's *output*, merge them into one scenario with two steps — lint pushes that way instead of growing cross-scenario ordering |
 | D7 | **Phase-1 renames: `S` → `Scenario`, `ctx` → `state`** (deprecated aliases kept one release: `type S = Scenario`) | both are exported public-API nouns; phase 1 rewrites the module anyway, so renaming is free *now* and a breaking change forever after. One-letter types don't survive an SDK/LSP/MCP; `ctx` collides with Go's `context.Context` idiom |
 | D9 | **Neutral core: zero company vocabulary in the framework.** All namespaces (`stage`, `ticket`, `tier`, `team`, …) are client-declared in `gokata.yml` and validated by the linter (§2.4) | the same binary must serve any client; adding a stage/team/axis is config, never a framework change |
 | D10 | **Label shape: `service:` as a sibling field (structural) + everything else under a `labels:` map** | consequence of D9 — the v1 scenario schema names no company vocabulary; filter chips render from `labelIndex`; one shape to parse, validate and render |
@@ -1077,7 +1091,7 @@ survey. **Nothing here is scheduled** until promoted into §10.
 | B3 | **Pre / Main / Post step groups** | `executePreTest / executeMainTest / executePostTest` | neutral; maps to setup → verify → teardown; renders as sections in mind map + console |
 | B4 | **Tracker reconciliation lint** *(deferred beyond v0.4.0)* (scenario must exist as a Jira Test issue) | `TestSuiteUtil.getListJiraScenario` JQL exact-match, run-fails-if-missing | **client plugin**: only active if `gokata.yml` declares `tracker: {type: jira, …}`. Neutrality preserved — the framework ships no Jira knowledge. |
 | B5 | **Naming-convention lints** (lowercase, `verb object with condition`, steps never labeled) | `TestSuiteUtil` lowercase rule + verb patterns | rules themselves are config-declared patterns, not hardcoded |
-| B6 | **Data root precedence** (project → service → stage, env-prefix row filter) | `InternalData.getDataTest` 3 roots | layout already mode-shaped (`data/<mode>/<name>/<stage>`); precedence is a resolver enhancement |
+| B6 | **Data root precedence** (project → service → stage, env-prefix row filter) | `InternalData.getDataTest` 3 roots | legacy layout (`data/<mode>/<name>/<stage>`); current lazy loader uses `tests/data/<env>.yaml` and per-service files |
 
 **Design nuance recorded (no decision needed):** the Katalon template
 overloads *one* string — scenario filename = Jira Test summary = datatest key.

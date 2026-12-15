@@ -86,6 +86,28 @@ func TestJourneyEndpoint(t *testing.T) {
 	}
 }
 
+func TestRunEndpointsRedactLabels(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := store.Run{
+		ID: "run-1", Status: "passed", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		Labels: map[string][]string{"token": {"abc123"}},
+	}
+	if err := st.Put(context.Background(), run); err != nil {
+		t.Fatal(err)
+	}
+	s := New(st, suite.Model{})
+	for _, path := range []string{"/v1/runs", "/v1/runs/run-1"} {
+		rec := request(t, s.Handler(), "GET", path, "")
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || strings.Contains(body, "abc123") || !strings.Contains(body, "***") {
+			t.Errorf("%s must redact labels: %d %s", path, rec.Code, body)
+		}
+	}
+}
+
 func TestKeywordsEndpointRedactsSecrets(t *testing.T) {
 	st, err := store.NewFS(t.TempDir())
 	if err != nil {
@@ -178,6 +200,13 @@ func TestRunsAreIdempotent(t *testing.T) {
 	rec := request(t, h, "GET", "/v1/runs", "")
 	if rec.Code != 200 || strings.Count(rec.Body.String(), id) != 1 {
 		t.Errorf("list = %d %s", rec.Code, rec.Body.String())
+	}
+	var listed []store.Run
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 {
+		t.Errorf("idempotent retry left %d runs, want 1: %s", len(listed), rec.Body.String())
 	}
 	rec = request(t, h, "GET", "/v1/runs/"+id, "")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "passed") {

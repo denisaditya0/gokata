@@ -26,9 +26,10 @@ or stored in the web process. A reverse proxy may provide auth instead.
 | `/scenarios` | `GET /v1/scenarios` |
 | `/scenarios/author` | `POST /v1/scenarios` (the only mutation in the UI) |
 
-There is no run trigger, cancel or delete in the web console: those remain CLI,
-REST and MCP operations. The report is proxied unchanged, so client report
-templates still apply.
+There is no run trigger, cancel or delete in the web console. Cancel and delete
+are REST routes only; triggering is available through `gokata run`, REST and MCP
+`trigger_run`. The report is proxied unchanged, so client report templates still
+apply.
 
 ## Rendering
 
@@ -50,7 +51,7 @@ generated files are stale.
 ## Data
 
 `web/journey.json` remains the machine-readable example for the dashboard's
-data contract. `--emit dashboard` writes it during a scan, and CI diffs it so a
+data contract. `GOKATA_EMIT=dashboard` writes it during a scan, and CI diffs it so a
 stale sample fails the build. The web app does not read that file; it consumes
 `GET /v1/suite/journey`, a pure projection of `suite.Model`.
 
@@ -62,4 +63,6 @@ stale sample fails the build. The web app does not read that file; it consumes
 | `scenarios[].steps` | `{endpoint, service, condition}` plus captured asserts and dataflow |
 | `scenarios[].labelGroups` | client label namespaces, used for dashboard filters |
 | `scenarios[].deps` | cross-step data edges `{from, to, key}` |
-| `services`/`projects`/`envs` | collected label buckets for filters |
+| `labelGroups` | client label namespaces; the dashboard renders these as filters |
+| `services` | derived from scenario services |
+| `projects`/`envs` | legacy Go-runtime fields, empty for YAML-authored suites |

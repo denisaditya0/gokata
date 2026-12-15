@@ -65,12 +65,12 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  suite --events F --steps DIR  enrich the model with a scan stream + astx detail")
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
-	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG)")
-	fmt.Fprintln(w, "  run               execute a suite binary (flags: --binary PATH --mode real|dry|scan --filter F --store DIR)")
+	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV)")
+	fmt.Fprintln(w, "  run               execute a suite binary (flags: --binary PATH --mode real|dry|scan --filter F --data-env ENV --store DIR)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (flags: --format json|junit|markdown|html --out FILE --store DIR)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
 	fmt.Fprintln(w, "")
-	fmt.Fprintln(w, "verbs lint | scan | run | serve | gen ship with their phases; see DESIGN.md §10.2")
+	fmt.Fprintln(w, "emits use GOKATA_MODE/GOKATA_EMIT; see DESIGN.md §10.2 for the phase log")
 }
 
 // runServe exposes the suite model and run lifecycle over REST /v1.

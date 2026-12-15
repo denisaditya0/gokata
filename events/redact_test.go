@@ -42,6 +42,21 @@ func TestRedactPreservesSensitiveContainerShape(t *testing.T) {
 	}
 }
 
+func TestRedactMasksTokenOnlyUserinfo(t *testing.T) {
+	for _, input := range []string{
+		"GET https://ghp_secret123@github.com/org/repo failed",
+		"https://ghp_secret123@github.com/org/repo",
+	} {
+		got := RedactText(input)
+		if strings.Contains(got, "ghp_secret123") || !strings.Contains(got, "***@") {
+			t.Errorf("redacted = %q", got)
+		}
+	}
+	if got := RedactURL("https://ghp_secret123@github.com/org/repo"); strings.Contains(got, "ghp_secret123") {
+		t.Errorf("redacted URL = %q", got)
+	}
+}
+
 func TestRedactTextMasksCredentialValues(t *testing.T) {
 	t.Setenv("GOKATA_TEST_API_TOKEN", "supersecretvalue")
 	cases := []struct {

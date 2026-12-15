@@ -20,10 +20,14 @@ curl http://127.0.0.1:8080/v1/suite
 # web console: http://127.0.0.1:8081/
 ```
 
-The mount is read-only. The server's store, mirror, worktrees and binary cache
-live in the `data` volume under `/var/lib/gokata`, so they survive restarts.
-Scenario write-back from the web console is disabled by the read-only mount;
-change it to `:rw` if you need authoring through the REST API.
+The suite checkout is mounted writable: client `gokata.yml` files commonly point
+sqlite at `reports/demo.db`, and scenario authoring writes back to `scenarios/`.
+The mirror, worktrees and binary cache live in the named volume under
+`/var/lib/gokata`. If you need a read-only checkout, configure the client store
+with an absolute `/var/lib/gokata/reports` path first. Scenario write-back from
+the web console works with the default writable mount. On native Linux Docker,
+the container runs as UID `10001`; make sure the mounted checkout is writable by
+that UID (or chown it) so a client sqlite DSN under `reports/` can be opened.
 
 The runner image marks `/suite` as a git `safe.directory`, so a host bind mount
 owned by another UID works without changing ownership. If you move the checkout
@@ -60,6 +64,10 @@ services:
       - /var/lib/gokata/reports
 ```
 
+In `--repo` mode the server starts with an empty suite model: scenario and
+journey pages stay empty until the model is loaded from a local `--scenarios`
+directory at startup. Runs still execute code from the checkout.
+
 Mount a passphrase-less deploy key at `/var/lib/gokata/.ssh/id_ed25519` and a
 pre-populated `known_hosts` beside it (or forward an SSH agent socket). Never
 put credentials in the URL. One workspace root is bound to one repository and
@@ -69,9 +77,18 @@ by full SHA and grow without bound; prune them while the server is idle.
 The `--binary` path stays available for pre-built suites:
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 -v /abs/suite:/suite:ro gokata:local \
-  serve --addr :8080 --binary /suite/suite.test --scenarios /suite/scenarios
+docker run --rm -p 127.0.0.1:8080:8080 -v /abs/suite:/suite:rw -v gokata-data:/var/lib/gokata gokata:local \
+  serve --addr :8080 --binary /suite/suite.test --scenarios /suite/scenarios --store /var/lib/gokata/reports
 ```
+
+## Events and fixtures
+
+By default the runner writes `suite_start`/`suite_end`, merges worker event
+files, and loads fixtures lazily from the checkout. In workspace mode the
+checked-out `gokata.yml` overrides server-side `events.owner` and `data.source`.
+Older suites can set `events.owner: hooks` and `data.source: hooks` to keep
+client hooks in charge. Pass a fixture environment with `--data-env` on the
+runner or via the `run_context` label on `POST /v1/runs`.
 
 ## Auth and TLS
 

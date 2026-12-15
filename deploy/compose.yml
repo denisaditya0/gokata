@@ -6,9 +6,9 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      # Read-only disables scenario write-back from the web console; use :rw
-      # if authoring through the API is required.
-      - ${SUITE_DIR:-./suite}:/suite:ro
+      # Writable so client sqlite DSNs (reports/demo.db) and scenario write-back
+      # work; the runner's mirror/cache still live in the data volume below.
+      - ${SUITE_DIR:-./suite}:/suite:rw
       - data:/var/lib/gokata
     environment:
       GOKATA_AUTH_USER: ${GOKATA_AUTH_USER:-}

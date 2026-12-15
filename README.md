@@ -10,8 +10,9 @@ history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console and runner-owned events/fixtures ship as pre-releases. Phase 6 adds
 real-Ginkgo report compatibility, `gokata demo init`, `gokata run`/`report` and
 `gokata-web` —
-see [DESIGN.md](DESIGN.md) §10. The plain `v0.6.0` tag is held until client-suite
-validation is approved.
+see [DESIGN.md](DESIGN.md) §10. The plain `v0.6.0` tag is held pending the final
+consolidated review and explicit approval. Once tagged, `@latest` resolves to
+`v0.6.0`; until then it resolves to `v0.5.0`.
 
 ## Install
 
@@ -26,10 +27,27 @@ gokata suite            # scenarios/*.yml  -> versioned suite model (JSON)
 gokata suite --schema   # JSON Schema for scenario files (editor completion)
 gokata astx             # tests/steps/**/*.go -> keywords, conditions, asserts
 gokata lint             # K/E/W findings; exit 1 on errors
-gokata run --binary ./suite.test [--mode real]  # execute a suite, print runId/status
+gokata run --binary ./suite.test [--mode real] [--data-env sit] [--store reports]
 gokata report <runId> --format html --out report.html
 gokata demo init        # scaffold a client suite that imports this module
+gokata serve [--repo URL --workspace DIR] [--data-env sit]   # REST + SSE
+gokata-web --api http://127.0.0.1:8080                        # separate console
 ```
+
+## Suite ownership (0.6.x)
+
+The framework owns events and fixtures by default; older suites can opt back
+into client hooks:
+
+| `gokata.yml` | Values | Meaning |
+|---|---|---|
+| `events.owner` | `runner` (default) / `hooks` | runner writes `suite_start`/`suite_end` and merges worker files; `hooks` keeps client-owned boundaries |
+| `data.source` | `auto` (default) / `hooks` | fixtures load lazily from `GOKATA_DATA_FILE`, `tests/data/<DATA_ENV>.yaml` or `tests/data/service/*/<DATA_ENV>.yaml`; `hooks` keeps client-loaded fixtures |
+
+`gokata run`/`gokata serve` accept `--data-env`; REST runs derive it from the
+`run_context` label. Generated hooks keep only client concerns plus a guarded
+block for direct `ginkgo` runs. The ownership switches are passed to the suite
+as `GOKATA_EVENTS_OWNER` and `GOKATA_DATA_SOURCE`.
 
 ## Editor setup
 
@@ -93,7 +111,7 @@ go test ./tests/scenarios -args --ginkgo.label-filter="auth && sit"
 ```
 
 `GOKATA_MODE` is `validate | scan | dry | real`; `GOKATA_EMIT` selects
-artifacts (`graph,mindmap,dataflow,coverage,dashboard,events,suite`). The previous `DRY_RUN`/`LIST_MODE`/
+artifacts (`graph,mindmap,dataflow,coverage,dashboard,events,suite,report[:format]`). The previous `DRY_RUN`/`LIST_MODE`/
 `GRAPH_MODE` flags remain as aliases for one release.
 
 Scan capture writes the enriched suite model (keywords, dataflow, deps):

@@ -57,12 +57,13 @@ DESIGN.md §13.
 | `trend/` | pure run-history projections: pass-rate buckets, flake detection |
 | `report/` | run-result renderers (json/junit/markdown/html) + client templates |
 | `registry/` | service → keyword map |
-| `astx/`, `graph/` | frozen stubs for phase 1 / phase 2 |
+| `astx/`, `graph/` | shipped in phases 1 / 2; graph owns journey/mindmap projections |
 | `scenarios/` | authoring YAML (parsed by `gokata suite`) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations |
 | `lsp/` | LSP wire + static keyword index (stdio) |
 | `mcp/` | MCP tools: list_steps, validate, dry_run, trigger_run, get_report, get_flakes |
-| `cmd/gokata/` | CLI (`version`, `suite`; more verbs with their phases) |
+| `cmd/gokata/` | CLI (`version`, `suite`, `astx`, `lint`, `run`, `report`, `serve`, `demo`) |
+| `web/`, `cmd/gokata-web/` | standalone TestOps-style console over REST |
 | `cmd/gokata-ls/` | LSP binary: completion + go-to-keyword |
 | `cmd/gokata-mcp/` | MCP binary: agent authoring tools |
 

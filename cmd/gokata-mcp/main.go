@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/mcp"
@@ -31,7 +32,17 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gokata-mcp: %v\n", err)
 		os.Exit(1)
 	}
-	cfg, err := config.Load(resolve(base, *configPath))
+	configFile := resolve(base, *configPath)
+	if *configPath == "" {
+		configFile = ""
+		for _, name := range []string{"gokata.yml", "config.yaml"} {
+			if _, err := os.Stat(filepath.Join(base, name)); err == nil {
+				configFile = filepath.Join(base, name)
+				break
+			}
+		}
+	}
+	cfg, err := config.Load(configFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gokata-mcp: %v\n", err)
 		os.Exit(1)
@@ -45,8 +56,20 @@ func main() {
 		os.Exit(1)
 	}
 	if plugin := cfg.Plugins["store"]; plugin != nil {
-		if path, ok := plugin["path"].(string); ok && path != "" && !filepath.IsAbs(path) {
-			plugin["path"] = resolve(base, path)
+		for _, key := range []string{"path", "dsn"} {
+			value, ok := plugin[key].(string)
+			if !ok || value == "" || filepath.IsAbs(value) {
+				continue
+			}
+			// Connection strings and in-memory DSNs are not file paths.
+			if key == "dsn" && (value == ":memory:" || strings.Contains(value, "://") || strings.Contains(value, "=")) {
+				continue
+			}
+			prefix := ""
+			if strings.HasPrefix(value, "file:") {
+				prefix, value = "file:", strings.TrimPrefix(value, "file:")
+			}
+			plugin[key] = prefix + resolve(base, value)
 		}
 	}
 	st, err := store.FromConfig(cfg.Plugins, resolve(base, *storeDir))
@@ -70,7 +93,7 @@ func main() {
 		Runner:       runner,
 		ScenariosDir: resolve(base, *scenarios),
 		StepsDir:     resolve(base, *steps),
-		ConfigPath:   resolve(base, *configPath),
+		ConfigPath:   configFile,
 		Version:      version,
 	}
 	if err := mcp.Serve(os.Stdin, os.Stdout, os.Stderr, srv); err != nil {

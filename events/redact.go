@@ -38,7 +38,7 @@ var (
 	jwtPattern        = regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`)
 	credentialPairPat = regexp.MustCompile(`(?i)(["']?)([a-z0-9_-]*(?:password|passwd|pwd|token|secret|cookie|authorization|api[_-]?key|apikey|credential)[a-z0-9_-]*)(["']?)(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&)\]}"'{\[]+)`)
 	placeholderPat    = regexp.MustCompile(`\$\{[^}]*\}`)
-	urlPasswordPat    = regexp.MustCompile(`(?i)(https?://[^/@\s]+):([^@\s]+)@`)
+	urlPasswordPat    = regexp.MustCompile(`(?i)(https?://)[^/@\s]+@`)
 	urlCredentialPat  = regexp.MustCompile(`(?i)([?&][a-z0-9_-]*(?:token|key|secret|password|passwd|api[_-]?key|apikey|credential|sig|signature)[a-z0-9_-]*=)[^&\s"']+`)
 )
 
@@ -94,7 +94,7 @@ func (r Redactor) maskSegment(text string) string {
 		}
 		return parts[1] + parts[2] + parts[3] + parts[4] + quote + "***" + quote
 	})
-	out = urlPasswordPat.ReplaceAllString(out, "${1}:***@")
+	out = urlPasswordPat.ReplaceAllString(out, "${1}***@")
 	out = urlCredentialPat.ReplaceAllString(out, "${1}***")
 	return out
 }
@@ -118,6 +118,9 @@ func (r Redactor) URL(raw string) string {
 	if u.User != nil {
 		if _, ok := u.User.Password(); ok {
 			u.User = url.UserPassword(u.User.Username(), "***")
+		} else {
+			// A token-only userinfo (e.g. https://ghp_secret@host) is a credential.
+			u.User = url.User("***")
 		}
 	}
 	query := u.Query()

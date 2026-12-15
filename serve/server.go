@@ -104,6 +104,30 @@ func (s *Server) getKeywords(w http.ResponseWriter, _ *http.Request) {
 
 // redactJSON marshals a typed model value, masks credential-shaped fields and
 // returns bytes safe to write at an output boundary.
+// redactEventLine re-redacts one stored NDJSON record, including nested
+// credential-shaped values, so SSE and /history agree on the same artifact.
+func redactEventLine(line string) string {
+	var value any
+	if err := json.Unmarshal([]byte(line), &value); err != nil {
+		return events.RedactText(line)
+	}
+	data, err := json.Marshal(events.Redact(value))
+	if err != nil {
+		return events.RedactText(line)
+	}
+	return string(data)
+}
+
+func writeRedactedJSON(w http.ResponseWriter, value any) {
+	data, err := redactJSON(value)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
+}
+
 func redactJSON(value any) ([]byte, error) {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -192,6 +216,10 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err)
 		return
 	}
+	if submitted != id {
+		// An idempotent retry won: this newly persisted queued record never ran.
+		_ = s.Store.Remove(context.WithoutCancel(r.Context()), id)
+	}
 	writeJSON(w, http.StatusAccepted, map[string]string{"runId": submitted})
 }
 
@@ -212,7 +240,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Total-Count", strconv.Itoa(total))
-	writeJSON(w, http.StatusOK, page)
+	writeRedactedJSON(w, page)
 }
 
 func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
@@ -221,7 +249,7 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, run)
+	writeRedactedJSON(w, run)
 }
 
 func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {
@@ -315,14 +343,13 @@ func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
 
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
-	redactor := events.NewRedactor()
 	sent := 0
 	for {
 		if data, err := s.Store.GetArtifact(r.Context(), id, "events.jsonl"); err == nil {
 			lines, next := completeLines(data, sent)
 			if next > sent {
 				for _, line := range lines {
-					_, _ = fmt.Fprintf(w, "data: %s\n\n", redactor.Text(line))
+					_, _ = fmt.Fprintf(w, "data: %s\n\n", redactEventLine(line))
 				}
 				sent = next
 				flusher.Flush()
