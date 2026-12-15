@@ -30,7 +30,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          FLAGS="--generate-notes --verify-tag"
-          # Prerelease only for explicit pre-release tags (v0.2.0-rc.1, -beta).
+          # A release can be cut by hand just before this workflow runs. Keep
+          # its notes: only fill in the missing release and prerelease flag.
+          FLAGS="--verify-tag"
           case "$RELEASE_TAG" in *-*) FLAGS="$FLAGS --prerelease";; esac
-          gh release create "$RELEASE_TAG" $FLAGS
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release edit "$RELEASE_TAG" $FLAGS
+          else
+            gh release create "$RELEASE_TAG" --generate-notes $FLAGS
+          fi
