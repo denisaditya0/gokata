@@ -23,7 +23,13 @@ type ScenarioWrite struct {
 var scenarioFilePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+\.ya?ml$`)
 
 func (s *Server) listScenarios(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.Model.Scenarios)
+	data, err := redactJSON(s.Model.Scenarios)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
 }
 
 // writeScenario validates with the same parser as the CLI, runs both lint

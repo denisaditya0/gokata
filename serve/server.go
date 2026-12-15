@@ -89,11 +89,31 @@ func (s *Server) getModel(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getMindmap(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte(render.MindmapMermaid(graph.BuildMindmap(s.Model))))
+	_, _ = w.Write([]byte(events.RedactText(render.MindmapMermaid(graph.BuildMindmap(s.Model)))))
 }
 
 func (s *Server) getKeywords(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.Model.Keywords)
+	data, err := redactJSON(s.Model.Keywords)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
+}
+
+// redactJSON marshals a typed model value, masks credential-shaped fields and
+// returns bytes safe to write at an output boundary.
+func redactJSON(value any) ([]byte, error) {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	var generic any
+	if err := json.Unmarshal(raw, &generic); err != nil {
+		return nil, err
+	}
+	return json.Marshal(events.Redact(generic))
 }
 
 func (s *Server) postLint(w http.ResponseWriter, r *http.Request) {

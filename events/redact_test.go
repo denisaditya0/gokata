@@ -24,6 +24,24 @@ func TestRedactMasksSensitiveKeys(t *testing.T) {
 	}
 }
 
+func TestRedactPreservesSensitiveContainerShape(t *testing.T) {
+	data := map[string]any{
+		"labels": map[string]any{"token": []any{"abc123", "def456"}},
+	}
+	out, ok := Redact(data).(map[string]any)
+	if !ok {
+		t.Fatalf("unexpected shape: %T", out)
+	}
+	labels, ok := out["labels"].(map[string]any)
+	if !ok {
+		t.Fatalf("labels shape: %T", out["labels"])
+	}
+	values, ok := labels["token"].([]any)
+	if !ok || len(values) != 2 || values[0] != "***" || values[1] != "***" {
+		t.Errorf("masked slice = %#v", labels["token"])
+	}
+}
+
 func TestRedactTextMasksCredentialValues(t *testing.T) {
 	t.Setenv("GOKATA_TEST_API_TOKEN", "supersecretvalue")
 	cases := []struct {

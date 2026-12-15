@@ -151,13 +151,34 @@ func RedactURL(raw string) string { return NewRedactor().URL(raw) }
 // through RedactText.
 func Redact(v interface{}) interface{} { return NewRedactor().Value(v) }
 
+// maskSensitive hides a sensitive value while keeping its JSON shape, so typed
+// clients can still decode the response after redaction.
+func maskSensitive(r Redactor, v interface{}) interface{} {
+	switch value := v.(type) {
+	case map[string]interface{}:
+		out := make(map[string]interface{}, len(value))
+		for key, item := range value {
+			out[key] = maskSensitive(r, item)
+		}
+		return out
+	case []interface{}:
+		out := make([]interface{}, len(value))
+		for i, item := range value {
+			out[i] = maskSensitive(r, item)
+		}
+		return out
+	default:
+		return "***"
+	}
+}
+
 func redactWith(r Redactor, v interface{}) interface{} {
 	switch value := v.(type) {
 	case map[string]interface{}:
 		out := make(map[string]interface{}, len(value))
 		for key, item := range value {
 			if isSensitive(key) {
-				out[key] = "***"
+				out[key] = maskSensitive(r, item)
 			} else {
 				out[key] = redactWith(r, item)
 			}

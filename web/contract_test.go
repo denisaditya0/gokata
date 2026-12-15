@@ -36,7 +36,7 @@ func TestWebAgainstRealServe(t *testing.T) {
 
 	model := suite.BuildModel([]suite.Scenario{{
 		Name: "Login", Service: "auth",
-		Labels: map[string][]string{"tier": {"smoke"}},
+		Labels: map[string][]string{"tier": {"smoke"}, "token": {"abc123"}},
 		Steps: []suite.Step{
 			{Service: "auth", Endpoint: "login", Condition: "success"},
 		},

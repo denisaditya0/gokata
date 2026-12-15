@@ -764,7 +764,8 @@ POST /scenarios                  write YAML back to the suite repo (phase 4)
 ```
 
 The wired router prefixes every route with `/v1`; the dashboard moved out of
-`serve` into `gokata-web` (0.6.12) and reads only through these routes.
+`serve` into `gokata-web` (0.6.12) and reads only through these routes. Every
+route that serves suite-model data applies §5.3 redaction (0.6.14).
 
 Runner pipeline behind `POST /runs`:
 
@@ -1010,6 +1011,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.11** | `serve --repo` wires `workspace/`: ref → full SHA → checkout → cached build → run in checkout |
 | **0.6.12** | standalone `gokata-web` TestOps-style console over REST: journey, runs, run detail, report proxy, trend, flakes, scenarios, author form; `serve` drops its dashboard and adds `/v1/suite/journey` |
 | **0.6.13** | two Docker targets (`gokata` runner, `web` console), compose stack, deployment guide and a SHA-build container smoke with a dependency-free fixture suite |
+| **0.6.14** | `GET /v1/suite/keywords` and `GET /v1/scenarios` pass through the same redaction boundary as the suite model and journey |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

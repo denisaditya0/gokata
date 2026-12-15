@@ -12,6 +12,22 @@ import (
 	"github.com/denisaditya0/gokata/suite"
 )
 
+func TestScenarioListRedactsSecrets(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := suite.BuildModel([]suite.Scenario{{
+		Name: "Login", Service: "auth",
+		Labels: map[string][]string{"token": {"abc123"}},
+	}})
+	rec := request(t, New(st, model).Handler(), "GET", "/v1/scenarios", "")
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || strings.Contains(body, "abc123") || !strings.Contains(body, "***") {
+		t.Errorf("scenario list must be redacted: %d %s", rec.Code, body)
+	}
+}
+
 func writebackServer(t *testing.T) (*Server, string) {
 	t.Helper()
 	root := t.TempDir()

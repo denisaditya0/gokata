@@ -86,6 +86,27 @@ func TestJourneyEndpoint(t *testing.T) {
 	}
 }
 
+func TestKeywordsEndpointRedactsSecrets(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := suite.Model{
+		SuiteVersion: suite.ModelVersion,
+		Keywords: []suite.Keyword{{
+			Service: "auth", Endpoint: "login",
+			Branches: []suite.Branch{{Condition: "success", Asserts: []suite.Assert{{
+				Kind: "field", Path: "body", Expected: map[string]any{"token": "abc123"},
+			}}}},
+		}},
+	}
+	rec := request(t, New(st, model).Handler(), "GET", "/v1/suite/keywords", "")
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || strings.Contains(body, "abc123") || !strings.Contains(body, "***") {
+		t.Errorf("keywords must be redacted: %d %s", rec.Code, body)
+	}
+}
+
 func TestJourneyEndpointRedactsSecrets(t *testing.T) {
 	st, err := store.NewFS(t.TempDir())
 	if err != nil {
