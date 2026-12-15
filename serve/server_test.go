@@ -61,6 +61,20 @@ func request(t *testing.T, h http.Handler, method, path, body string) *httptest.
 	return rec
 }
 
+func TestRunRequestRejectsParallelProcs(t *testing.T) {
+	if !validRunRequest(RunRequest{Procs: 1}) {
+		t.Error("procs=1 should be accepted")
+	}
+	if validRunRequest(RunRequest{Procs: 4}) {
+		t.Error("procs>1 should be rejected: ginkgo.procs is CLI-only")
+	}
+	s, _ := testServer(t)
+	rec := request(t, s.Handler(), "POST", "/v1/runs", `{"procs":4}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST procs=4 = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestDashboardIsServerRendered(t *testing.T) {
 	s, _ := testServer(t)
 	rec := request(t, s.Handler(), "GET", "/", "")

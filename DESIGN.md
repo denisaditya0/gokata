@@ -674,8 +674,11 @@ queued → validating → provisioning → building → running → collecting �
 **Test outcome ≠ infra outcome** — CI and the dashboard must treat them
 differently (a red build is not the same as a broken runner).
 
-**Parallelism (D6):** parallel is the *default* — the executor spawns the
-suite binary with `--ginkgo.procs=N` (run-level `procs` knob). A scenario that
+**Parallelism (D6):** Ginkgo owns scheduling. `--procs` is a CLI-only flag,
+not a flag on the suite binary: REST and MCP reject `procs > 1`, `LocalRunner`
+ignores the field, and parallel runs must be driven by the Ginkgo CLI
+(`ginkgo --procs=N`) outside the REST runner (a real parallel Executor is
+deferred). A scenario that
 cannot share a run concurrently — costly shared resources, stateful sandboxes,
 order-dependent side effects — declares `serial: true`, and Ginkgo's `Serial`
 decorator holds it out of the pool. Authoring rule: if two scenarios genuinely
@@ -976,6 +979,8 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.2** | `gokata demo init` scaffolds a client suite with a real HTTP keyword and framework validators |
 | **0.6.3** | `Normalize` skips Ginkgo's nameless setup/teardown spec reports |
 | **0.6.4** | `gokata demo init` generates a `.gitignore` for runs, stores, events and binaries |
+| **0.6.5** | REST/MCP reject `procs > 1`; remove invalid `--ginkgo.procs` flag from the subprocess |
+| **0.6.6** | generated `.gitignore` covers all emitted event, report and diagnostic artifacts |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

@@ -346,8 +346,10 @@ func validRunRequest(req RunRequest) bool {
 	default:
 		return false
 	}
+	// Ginkgo parallelism is a CLI concern; a single suite binary cannot accept
+	// --ginkgo.procs. Reject procs > 1 instead of spawning a broken process.
 	return len(req.Filter) <= 256 && len(req.IdempotencyKey) <= 128 &&
-		req.Procs >= 0 && req.Procs <= 64
+		req.Procs >= 0 && req.Procs <= 1
 }
 
 func terminal(status string) bool {

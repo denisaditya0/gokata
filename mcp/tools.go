@@ -166,6 +166,9 @@ func (s *Server) startRun(mode string, arguments json.RawMessage) (string, bool)
 	if s.Runner == nil || s.Store == nil {
 		return mode + " run: no runner configured (set --binary and --store)", true
 	}
+	if params.Procs < 0 || params.Procs > 1 {
+		return mode + " run: parallel procs are not supported by the local executor; use the ginkgo CLI", true
+	}
 	ctx := context.Background()
 	id, err := newRunID()
 	if err != nil {

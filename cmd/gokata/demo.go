@@ -77,6 +77,13 @@ func demoFiles(module string) []demoFile {
 *.db-shm
 *.db-wal
 events.jsonl
+*.jsonl
+*-suite.json
+*-astx.json
+*-enriched.json
+manual-report.json
+*.err
+*.log
 *.test
 *.exe
 bin/

@@ -34,7 +34,11 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(ignore)), "\n")
-	for _, entry := range []string{"reports/", "*.db", "*.db-shm", "*.db-wal", "events.jsonl", "*.test", "*.exe", "bin/"} {
+	for _, entry := range []string{
+		"reports/", "*.db", "*.db-shm", "*.db-wal", "events.jsonl", "*.jsonl",
+		"*-suite.json", "*-astx.json", "*-enriched.json", "manual-report.json",
+		"*.err", "*.log", "*.test", "*.exe", "bin/",
+	} {
 		found := false
 		for _, line := range lines {
 			found = found || line == entry

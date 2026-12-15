@@ -147,6 +147,28 @@ func TestRunAndReportTools(t *testing.T) {
 	}
 }
 
+func TestRunToolsRejectParallelProcs(t *testing.T) {
+	srv, _ := testServer(t)
+	ctx := context.Background()
+	before, err := srv.Store.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"dry_run", "trigger_run"} {
+		result := srv.callTool(callParams{Name: name, Arguments: json.RawMessage(`{"procs":4}`)})
+		if !result.IsError || !strings.Contains(textOf(result), "parallel procs") {
+			t.Errorf("%s: %+v", name, result)
+		}
+	}
+	after, err := srv.Store.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != len(before) {
+		t.Errorf("rejected runs left an orphan: %d -> %d", len(before), len(after))
+	}
+}
+
 func TestGetFlakesTool(t *testing.T) {
 	srv, _ := testServer(t)
 	ctx := context.Background()

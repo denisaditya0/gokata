@@ -60,9 +60,6 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	if req.Filter != "" {
 		args = append(args, "--ginkgo.label-filter="+req.Filter)
 	}
-	if req.Procs > 1 {
-		args = append(args, fmt.Sprintf("--ginkgo.procs=%d", req.Procs))
-	}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
