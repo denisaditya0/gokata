@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/executor"
 	"github.com/denisaditya0/gokata/report"
+	"github.com/denisaditya0/gokata/runner"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/workspace"
 )
@@ -114,19 +116,26 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	}()
 
 	storeCtx := context.WithoutCancel(ctx)
+	machine := runner.New()
 	opts := runOptions{
 		eventsOwner: r.EventsOwner, dataSource: r.DataSource,
 		dataEnv: r.DataEnv, runContext: r.RunContext,
 	}
 	binary, dir := r.Binary, r.Dir
 	var templates report.Templates
+	if err := r.advance(storeCtx, &run, machine, runner.Validating); err != nil {
+		return r.finish(storeCtx, run, machine, "error", err)
+	}
 	if r.Workspace != nil {
 		// Workspace runs always scope report templates to the checkout, even
 		// when it declares none, so server-startup templates cannot leak in.
 		templates = report.Templates{}
+		if err := r.advance(storeCtx, &run, machine, runner.Provisioning); err != nil {
+			return r.finish(storeCtx, run, machine, "error", err)
+		}
 		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, req.Ref)
 		if err != nil {
-			return r.finish(storeCtx, run, "error", err)
+			return r.finish(storeCtx, run, machine, "error", err)
 		}
 		pkg := r.SuitePkg
 		if pkg == "" {
@@ -134,12 +143,15 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		}
 		run.SHA = sha // record the resolved commit even if the build fails
 		sourceDir := checkout
+		if err := r.advance(storeCtx, &run, machine, runner.Building); err != nil {
+			return r.finish(storeCtx, run, machine, "error", err)
+		}
 		if r.Dev {
 			// Dev mode builds and runs from the live local repo, so uncommitted
 			// fixtures and config are visible too.
 			sourceDir = r.RepoURL
 			if head, headErr := workspace.Head(runCtx, sourceDir); headErr != nil {
-				return r.finish(storeCtx, run, "error", headErr)
+				return r.finish(storeCtx, run, machine, "error", headErr)
 			} else {
 				run.SHA = head
 			}
@@ -148,7 +160,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			binary, err = r.Workspace.Binary(runCtx, checkout, sha, pkg)
 		}
 		if err != nil {
-			return r.finish(storeCtx, run, "error", err)
+			return r.finish(storeCtx, run, machine, "error", err)
 		}
 		dir = sourceDir
 		// The suite being run decides its own ownership switches.
@@ -159,36 +171,45 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			}
 			cfg, err := config.Load(configPath)
 			if err != nil {
-				return r.finish(storeCtx, run, "error", err)
+				return r.finish(storeCtx, run, machine, "error", err)
 			}
 			opts.applyConfig(cfg)
 			loaded, err := report.LoadTemplates(cfg.Plugins, sourceDir)
 			if err != nil {
-				return r.finish(storeCtx, run, "error", err)
+				return r.finish(storeCtx, run, machine, "error", err)
 			}
 			if loaded != nil {
 				templates = loaded
 			}
 			break
 		}
+	} else {
+		// A pre-built binary skips checkout/compile work but follows the same
+		// state machine so clients see a consistent lifecycle.
+		if err := r.advance(storeCtx, &run, machine, runner.Provisioning); err != nil {
+			return r.finish(storeCtx, run, machine, "error", err)
+		}
+		if err := r.advance(storeCtx, &run, machine, runner.Building); err != nil {
+			return r.finish(storeCtx, run, machine, "error", err)
+		}
 	}
-	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates)
+	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates, machine)
 }
 
-func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates) error {
+func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine) error {
 	storeCtx := context.WithoutCancel(ctx)
 	if templates != nil {
 		data, err := json.Marshal(templates)
 		if err != nil {
-			return r.finish(storeCtx, run, "error", err)
+			return r.finish(storeCtx, run, machine, "error", err)
 		}
 		if err := r.Store.PutArtifact(storeCtx, run.ID, report.TemplatesArtifact, data); err != nil {
-			return r.finish(storeCtx, run, "error", err)
+			return r.finish(storeCtx, run, machine, "error", err)
 		}
 	}
 	tmp, err := os.MkdirTemp("", "gokata-run-")
 	if err != nil {
-		return r.finish(storeCtx, run, "error", err)
+		return r.finish(storeCtx, run, machine, "error", err)
 	}
 	defer os.RemoveAll(tmp)
 	eventsPath := filepath.Join(tmp, "events.jsonl")
@@ -228,15 +249,21 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 
 	if owner == "runner" {
 		if err := events.Truncate(eventsPath); err != nil {
-			return r.finish(storeCtx, run, "error", err)
+			return r.finish(storeCtx, run, machine, "error", err)
 		}
 		if err := events.Append(eventsPath, events.EventSuiteStart, map[string]any{"mode": mode}); err != nil {
-			return r.finish(storeCtx, run, "error", err)
+			return r.finish(storeCtx, run, machine, "error", err)
 		}
+	}
+	if err := r.advance(storeCtx, &run, machine, runner.Running); err != nil {
+		return r.finish(storeCtx, run, machine, "error", err)
 	}
 	result, err := (executor.Cmd{}).Execute(ctx, executor.Request{
 		Binary: binary, Args: args, Env: env, Dir: dir,
 	})
+	if err := r.advance(storeCtx, &run, machine, runner.Collecting); err != nil {
+		return r.finish(storeCtx, run, machine, "error", err)
+	}
 	if owner == "runner" {
 		if endErr := events.Append(eventsPath, events.EventSuiteEnd, nil); endErr != nil {
 			fmt.Fprintf(os.Stderr, "serve: suite_end for %s: %v\n", run.ID, endErr)
@@ -269,17 +296,40 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 			}
 		}
 	}
-	return r.finish(storeCtx, run, status, err)
+	return r.finish(storeCtx, run, machine, status, err)
+}
+
+// advance moves the machine and persists the intermediate status unless
+// cancellation already made the run terminal.
+func (r *LocalRunner) advance(ctx context.Context, run *store.Run, machine *runner.Machine, to runner.State) error {
+	if err := machine.Advance(to); err != nil {
+		return err
+	}
+	current, err := r.Store.Get(ctx, run.ID)
+	if err == nil && terminal(current.Status) {
+		return fmt.Errorf("serve: run %s is already %s", run.ID, current.Status)
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	run.Status = string(to)
+	run.UpdatedAt = time.Now().UTC()
+	return r.Store.Put(ctx, *run)
 }
 
 // finish persists a terminal status unless a cancellation already did.
-func (r *LocalRunner) finish(ctx context.Context, run store.Run, status string, err error) error {
+func (r *LocalRunner) finish(ctx context.Context, run store.Run, machine *runner.Machine, status string, err error) error {
 	current, getErr := r.Store.Get(ctx, run.ID)
 	if getErr == nil && terminal(current.Status) {
 		return err
 	}
 	if err != nil {
 		_ = r.Store.PutArtifact(ctx, run.ID, "error.txt", []byte(err.Error()))
+	}
+	if machine != nil {
+		if advErr := machine.Advance(runner.State(status)); advErr != nil {
+			return advErr
+		}
 	}
 	run.Status, run.UpdatedAt = status, time.Now().UTC()
 	if putErr := r.Store.Put(ctx, run); putErr != nil {

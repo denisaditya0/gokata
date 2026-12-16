@@ -700,9 +700,11 @@ queued → validating → provisioning → building → running → collecting �
              └─────────────┴────────────┴───────────┴──▶ ERROR           CANCELLED
 ```
 
-The intermediate states above describe the intended runner lifecycle. The
-shipped `serve.LocalRunner` persists only `queued` and the terminal state;
-`runner/state.go` is not wired into REST/CLI/MCP (0.6.x).
+`serve.LocalRunner` drives `runner/state.go` and persists each intermediate
+status through REST/CLI/MCP: `queued` (written by the caller), `validating`,
+`provisioning`, `building`, `running`, `collecting`, then the terminal outcome.
+A pre-built binary passes through `provisioning` and `building` without work.
+Cancellation marks the run terminal and later transitions are ignored.
 
 | State | Meaning | Failure here is… |
 |---|---|---|

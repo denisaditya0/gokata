@@ -5,7 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/denisaditya0/gokata/events"
@@ -69,12 +71,32 @@ func TestScenario(t *testing.T) {}
 	return dir, run("rev-parse", "HEAD")
 }
 
+type recordingStore struct {
+	store.Store
+	mu       sync.Mutex
+	statuses []string
+}
+
+func (s *recordingStore) Put(ctx context.Context, run store.Run) error {
+	s.mu.Lock()
+	s.statuses = append(s.statuses, run.Status)
+	s.mu.Unlock()
+	return s.Store.Put(ctx, run)
+}
+
+func (s *recordingStore) recorded() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.statuses...)
+}
+
 func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	repo, sha := gitSuiteFixture(t)
-	st, err := store.NewFS(t.TempDir())
+	fs, err := store.NewFS(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	st := &recordingStore{Store: fs}
 	ws, err := workspace.New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +108,10 @@ func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	run := store.Run{ID: "run-1", Status: "queued"}
 	if err := runner.Start(context.Background(), run, RunRequest{Ref: sha, Mode: "real"}); err != nil {
 		t.Fatalf("Start: %v", err)
+	}
+	wantStatuses := []string{"validating", "provisioning", "building", "running", "collecting", "passed"}
+	if got := st.recorded(); !reflect.DeepEqual(got, wantStatuses) {
+		t.Errorf("persisted statuses = %v, want %v", got, wantStatuses)
 	}
 	stored, err := st.Get(context.Background(), "run-1")
 	if err != nil {
@@ -168,6 +194,27 @@ func TestWorkspaceRunnerUsesCheckoutReportTemplates(t *testing.T) {
 	rec := request(t, srv.Handler(), "GET", "/v1/runs/run-tpl/report?format=html", "")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "checkout run-tpl") {
 		t.Errorf("workspace report = %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPrebuiltRunnerPersistsLifecycleAndError(t *testing.T) {
+	fs, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &recordingStore{Store: fs}
+	runner := &LocalRunner{Store: st, Binary: filepath.Join(t.TempDir(), "missing-suite")}
+	run := store.Run{ID: "run-pre", Status: "queued"}
+	if err := runner.Start(context.Background(), run, RunRequest{Mode: "real"}); err == nil {
+		t.Fatal("missing binary should fail")
+	}
+	want := []string{"validating", "provisioning", "building", "running", "collecting", "error"}
+	if got := st.recorded(); !reflect.DeepEqual(got, want) {
+		t.Errorf("persisted statuses = %v, want %v", got, want)
+	}
+	stored, err := st.Get(context.Background(), "run-pre")
+	if err != nil || stored.Status != "error" {
+		t.Fatalf("stored run = %+v, %v", stored, err)
 	}
 }
 
