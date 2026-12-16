@@ -3,6 +3,7 @@
 package webui
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"embed"
@@ -19,10 +20,12 @@ import (
 	views "github.com/denisaditya0/gokata/web/templ"
 )
 
-//go:embed static/app.css
+//go:embed static/app.css static/live.js
 var staticFiles embed.FS
 
-const contentSecurityPolicy = "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+// script-src/connect-src cover the run page's external live.js and same-origin
+// SSE proxy; no inline scripts are allowed.
+const contentSecurityPolicy = "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 // App is the stateless web console: every page is built from REST responses.
 type App struct {
@@ -36,6 +39,7 @@ func New(apiBase string) http.Handler {
 	mux.HandleFunc("GET /{$}", a.journey)
 	mux.HandleFunc("GET /runs", a.runs)
 	mux.HandleFunc("GET /runs/{id}", a.run)
+	mux.HandleFunc("GET /runs/{id}/events", a.runEvents)
 	mux.HandleFunc("GET /runs/{id}/report", a.report)
 	mux.HandleFunc("GET /trend", a.trend)
 	mux.HandleFunc("GET /flakes", a.flakes)
@@ -44,6 +48,7 @@ func New(apiBase string) http.Handler {
 	mux.HandleFunc("GET /scenarios/author", a.authorForm)
 	mux.HandleFunc("POST /scenarios/author", a.authorSubmit)
 	mux.Handle("GET /static/app.css", http.FileServer(http.FS(staticFiles)))
+	mux.Handle("GET /static/live.js", http.FileServer(http.FS(staticFiles)))
 	mux.HandleFunc("/", a.notFound)
 	a.mux = mux
 	return a
@@ -198,6 +203,63 @@ func (a *App) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.renderPage(w, r, http.StatusOK, "Run "+run.ID, views.RunPage(run, history))
+}
+
+// runEvents proxies the API's SSE stream so the browser uses same-origin
+// EventSource and the web process keeps forwarding only the request's auth.
+func (a *App) runEvents(w http.ResponseWriter, r *http.Request) {
+	resp, err := a.client.OpenEvents(authCtx(r), r.PathValue("id"))
+	if err != nil {
+		var apiErr *apiError
+		if errors.As(err, &apiErr) {
+			switch apiErr.Status {
+			case http.StatusUnauthorized:
+				if apiErr.WWWAuthenticate != "" {
+					w.Header().Set("WWW-Authenticate", apiErr.WWWAuthenticate)
+				}
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			case http.StatusNotFound:
+				http.Error(w, "run not found", http.StatusNotFound)
+				return
+			default:
+				if apiErr.Status >= 400 && apiErr.Status < 500 {
+					http.Error(w, "events rejected", apiErr.Status)
+					return
+				}
+			}
+		}
+		fmt.Fprintf(os.Stderr, "gokata-web: events for %s failed: %T\n", r.URL.Path, err)
+		http.Error(w, "Gokata API is unreachable", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Add("Vary", "Authorization")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+	reader := bufio.NewReader(resp.Body)
+	buf := make([]byte, 32*1024)
+	for {
+		n, readErr := reader.Read(buf)
+		if n > 0 {
+			if _, err := w.Write(buf[:n]); err != nil {
+				return
+			}
+			flusher.Flush()
+		}
+		if readErr != nil {
+			return
+		}
+	}
 }
 
 func (a *App) report(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,5 @@
 // Package views holds the server-rendered dashboard components generated from
-// .templ sources. There is no client-side JavaScript.
+// .templ sources. The only client script is the external live-events listener.
 package views
 
 import (
@@ -128,6 +128,17 @@ func jsonText(data json.RawMessage) string {
 
 func pct(rate float64) string {
 	return fmt.Sprintf("%.0f%%", rate*100)
+}
+
+// liveAttr enables the external SSE listener only while a run can still emit
+// events; terminal runs render the persisted timeline without scripting.
+func liveAttr(status string) string {
+	switch status {
+	case "passed", "failed", "error", "timed_out", "cancelled":
+		return "false"
+	default:
+		return "true"
+	}
 }
 
 func statusValues() []string {

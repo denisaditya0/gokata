@@ -24,6 +24,14 @@ type fakeAPI struct {
 	unauthorized   bool
 	sourceStatus   *SourceStatus
 	rebuildStatus  int
+	runStatus      string
+}
+
+func (f *fakeAPI) status() string {
+	if f.runStatus == "" {
+		return "passed"
+	}
+	return f.runStatus
 }
 
 var fixtureTime = time.Date(2026, 12, 15, 10, 30, 0, 0, time.UTC)
@@ -64,9 +72,19 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Labels: map[string][]string{"tier": {"smoke"}},
 		}})
 	case strings.HasSuffix(path, "/history"):
-		f.writeJSON(w, map[string]any{"runId": "run-1", "status": "passed", "events": []events.Record{{
+		f.writeJSON(w, map[string]any{"runId": "run-1", "status": f.status(), "events": []events.Record{{
 			Type: "spec_end", Timestamp: "2026-12-15T10:30:00Z", Data: json.RawMessage(`{"name":"Login"}`),
 		}}})
+	case strings.HasSuffix(path, "/events"):
+		if strings.Contains(path, "missing") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"type\":\"step\",\"timestamp\":\"2026-12-15T10:30:00Z\",\"data\":{}}\n\n")
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
 	case strings.Contains(path, "/report"):
 		if r.URL.Query().Get("format") == "html" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -76,7 +94,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.writeJSON(w, map[string]any{"id": "run-1"})
 	case strings.HasPrefix(path, "/v1/runs/"):
 		f.writeJSON(w, store.Run{
-			ID: "run-1", Status: "passed", SHA: "abcdef1234567",
+			ID: "run-1", Status: f.status(), SHA: "abcdef1234567",
 			CreatedAt: fixtureTime, UpdatedAt: fixtureTime,
 		})
 	case path == "/v1/source/status":
@@ -336,6 +354,75 @@ func TestUnreachableAPIReturns502(t *testing.T) {
 	rec := getPage(t, New("http://127.0.0.1:1"), "/runs", "")
 	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "unreachable") {
 		t.Errorf("down API = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestLiveScriptIsServed(t *testing.T) {
+	_, api := newTestApp(t)
+	rec := getPage(t, New(api.URL), "/static/live.js", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), "javascript") {
+		t.Errorf("live.js = %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(rec.Body.String(), "EventSource") {
+		t.Error("live.js must open the event stream")
+	}
+}
+
+func TestRunningRunPageEnablesLiveEvents(t *testing.T) {
+	fake, api := newTestApp(t)
+	fake.runStatus = "running"
+	rec := getPage(t, New(api.URL), "/runs/run-1", "")
+	body := rec.Body.String()
+	for _, want := range []string{
+		`<script src="/static/live.js"`, `data-live="true"`,
+		`data-events-url="/runs/run-1/events"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("running page missing %q", want)
+		}
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "connect-src 'self'") {
+		t.Errorf("CSP = %q", csp)
+	}
+	if strings.Contains(body, "onclick=") {
+		t.Error("no inline handlers are allowed")
+	}
+}
+
+func TestTerminalRunPageHasNoScript(t *testing.T) {
+	_, api := newTestApp(t)
+	rec := getPage(t, New(api.URL), "/runs/run-1", "")
+	if strings.Contains(rec.Body.String(), "<script") {
+		t.Error("terminal run must not load live script")
+	}
+}
+
+func TestEventsStreamIsProxiedWithAuth(t *testing.T) {
+	fake, api := newTestApp(t)
+	fake.runStatus = "running"
+	rec := getPage(t, New(api.URL), "/runs/run-1/events", "Basic dXNlcjpwYXNz")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `data: {"type":"step"`) {
+		t.Errorf("events = %d %q", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "text/event-stream") {
+		t.Errorf("content type = %q", rec.Header().Get("Content-Type"))
+	}
+	if fake.auth != "Basic dXNlcjpwYXNz" {
+		t.Errorf("forwarded auth = %q", fake.auth)
+	}
+}
+
+func TestEventsStreamErrors(t *testing.T) {
+	fake, api := newTestApp(t)
+	rec := getPage(t, New(api.URL), "/runs/missing/events", "")
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("missing run events = %d %s", rec.Code, rec.Body.String())
+	}
+	fake.unauthorized = true
+	rec = getPage(t, New(api.URL), "/runs/run-1/events", "")
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Header().Get("WWW-Authenticate"), "Basic") {
+		t.Errorf("401 events = %d %v", rec.Code, rec.Header())
 	}
 }
 

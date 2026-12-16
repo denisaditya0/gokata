@@ -21,6 +21,7 @@ or stored in the web process. A reverse proxy may provide auth instead.
 | `/` | `GET /v1/suite/journey`, `GET /v1/source/status` (dev mode only) |
 | `/runs` | `GET /v1/runs` with status/label/limit/offset filters |
 | `/runs/{id}` | `GET /v1/runs/{id}` and `GET /v1/runs/{id}/history` |
+| `/runs/{id}/events` | `GET /v1/runs/{id}/events` SSE proxy (live event timeline) |
 | `/runs/{id}/report` | `GET /v1/runs/{id}/report?format=` (html/json/junit/markdown) |
 | `/trend` | `GET /v1/runs/trend` |
 | `/flakes` | `GET /v1/runs/flakes` |
@@ -39,9 +40,12 @@ apply.
 ## Rendering
 
 Pages are [templ](https://templ.guide) components in `web/templ/` rendered on
-the server. Filters are query parameters and ordinary links; there is no
-client-side JavaScript, no external assets and one embedded stylesheet at
-`/static/app.css`. Templ pages set a strict CSP.
+the server. Filters are query parameters and ordinary links. The only client
+script is the embedded `/static/live.js`, loaded on non-terminal run pages to
+replay and follow the API's SSE stream through the same-origin proxy
+`/runs/{id}/events`; it stops when the stream closes and never triggers a run.
+Templ pages set a strict CSP allowing only self-hosted styles, script and
+connect for that stream.
 
 The generated Go files (`*_templ.go`) are committed. After editing a `.templ`
 source, regenerate them:

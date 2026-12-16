@@ -28,7 +28,7 @@ templ RunPage(run store.Run, history []events.Record) {
 		<a href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=markdown" }>Markdown</a>
 	</nav>
 	<h3>Event timeline</h3>
-	<table>
+	<table id="event-timeline" data-live={ liveAttr(run.Status) } data-events-url={ "/runs/" + url.PathEscape(run.ID) + "/events" }>
 		<thead>
 			<tr><th>Time</th><th>Type</th><th>Data</th></tr>
 		</thead>
@@ -42,4 +42,7 @@ templ RunPage(run store.Run, history []events.Record) {
 			}
 		</tbody>
 	</table>
+	if liveAttr(run.Status) == "true" {
+		<script src="/static/live.js" defer></script>
+	}
 }

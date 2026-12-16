@@ -23,18 +23,22 @@ import (
 // Client is a thin REST client. All methods bound response sizes and accept a
 // context so page requests cannot hang indefinitely.
 type Client struct {
-	base string
-	http *http.Client
+	base   string
+	http   *http.Client
+	stream *http.Client
 }
 
 func NewClient(base string) *Client {
+	redirect := func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	return &Client{
 		base: strings.TrimRight(base, "/"),
 		http: &http.Client{
 			Timeout: 30 * time.Second,
 			// Never forward Authorization to a redirect target.
-			CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
+			CheckRedirect: redirect,
 		},
+		// SSE stays open until the run is terminal; context cancellation bounds it.
+		stream: &http.Client{CheckRedirect: redirect},
 	}
 }
 
@@ -175,6 +179,30 @@ func (c *Client) History(ctx context.Context, id string) ([]events.Record, error
 	}
 	_, err := c.getJSON(ctx, "/v1/runs/"+url.PathEscape(id)+"/history", &payload)
 	return payload.Events, err
+}
+
+// OpenEvents opens the API's SSE stream for one run. The caller closes the body.
+func (c *Client) OpenEvents(ctx context.Context, id string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/v1/runs/"+url.PathEscape(id)+"/events", nil)
+	if err != nil {
+		return nil, err
+	}
+	if auth, ok := ctx.Value(authKey{}).(string); ok && auth != "" {
+		req.Header.Set("Authorization", auth)
+	}
+	resp, err := c.stream.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		body, _ := readBounded(resp.Body, 1<<20)
+		return nil, &apiError{
+			Status: resp.StatusCode, Body: strings.TrimSpace(string(body)),
+			WWWAuthenticate: resp.Header.Get("WWW-Authenticate"),
+		}
+	}
+	return resp, nil
 }
 
 // Report returns the rendered report body and content type unchanged.

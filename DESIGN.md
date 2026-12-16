@@ -132,7 +132,7 @@ gokata/
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
-├── web/                       # standalone web console: REST client + templ pages + CSS
+├── web/                       # standalone web console: REST client + templ pages + CSS + SSE proxy
 ├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
 ├── mcp/                       # MCP tools for agentic authoring (stdio)
 ├── cmd/gokata/                # CLI: lint | gen | astx | suite | run | report | serve | demo | version
@@ -881,8 +881,10 @@ walks only those types, so adding a format never touches capture or the model.
 3. **Dataflow view** (exists): context keys between writers and readers, plus
    the captured `login ──token──▶ get-product` edges in `DATAFLOW_OUT`.
 4. **Run console** (0.6.12): `gokata-web` renders the persisted event timeline
-   and report links from REST; it holds no store and uses no client-side code.
-   Live SSE streaming in the web console stays deferred.
+   and report links from REST; it holds no store. Non-terminal run pages load
+   one external `/static/live.js` that follows `/runs/{id}/events` (same-origin
+   SSE proxy) and stops when the stream closes; terminal pages stay script-free
+   and there is no auto-run loop or inline script (0.7.6).
 5. **History / trend** (0.5.1–0.5.2): runs over time from stored reports; pass
    rate per label, flake detection (same scenario passing and failing across a
    bounded window of runs). Pure `trend/` projections; no stored aggregates.
