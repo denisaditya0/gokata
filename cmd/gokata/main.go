@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
@@ -24,8 +25,30 @@ import (
 	"github.com/denisaditya0/gokata/workspace"
 )
 
-// version is stamped at release time via -ldflags "-X main.version=v0.1.0".
-var version = "0.0.2-dev"
+// version is stamped at release time via -ldflags "-X main.version=v0.7.0".
+var version = devVersion
+
+const devVersion = "0.0.2-dev"
+
+// resolveVersion prefers the ldflags stamp, then the Go module version that
+// `go install ...@tag` embeds, so installed binaries report their tag.
+func resolveVersion(stamped, build string) string {
+	if stamped != "" && stamped != devVersion {
+		return stamped
+	}
+	if build != "" && build != "(devel)" {
+		return build
+	}
+	return devVersion
+}
+
+func resolvedVersion() string {
+	build := ""
+	if info, ok := debug.ReadBuildInfo(); ok {
+		build = info.Main.Version
+	}
+	return resolveVersion(version, build)
+}
 
 func main() {
 	args := os.Args[1:]
@@ -35,7 +58,7 @@ func main() {
 	}
 	switch args[0] {
 	case "--version", "version":
-		fmt.Printf("gokata %s (suite model v%d)\n", version, suite.ModelVersion)
+		fmt.Printf("gokata %s (suite model v%d)\n", resolvedVersion(), suite.ModelVersion)
 	case "suite":
 		os.Exit(runSuite(args[1:]))
 	case "astx":
