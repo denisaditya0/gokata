@@ -122,7 +122,7 @@ bin/
 go 1.27.5
 
 require (
-	github.com/denisaditya0/gokata v0.6.0-rc.18
+	github.com/denisaditya0/gokata v0.6.0-rc.19
 	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 )
@@ -140,6 +140,7 @@ labels:
   stage:  {enum: [sit, staging]}
   ticket: {pattern: "^[A-Z][A-Z0-9]+-[0-9]+$"}
   tier:   {enum: [smoke, regression]}
+  fixture: {enum: [get-post, missing-post, get-user, missing-user, get-product]}
 
 plugins:
   store:
@@ -150,8 +151,8 @@ plugins:
 scenarios:
   - scenario: Get post
     service: demo
-    data: get-post
     labels:
+      fixture: [get-post]
       stage: [sit]
       ticket: [DEMO-1]
       tier: [smoke]
@@ -160,8 +161,8 @@ scenarios:
 
   - scenario: Get missing post
     service: demo
-    data: missing-post
     labels:
+      fixture: [missing-post]
       stage: [sit]
       ticket: [DEMO-2]
       tier: [regression]
@@ -172,8 +173,8 @@ scenarios:
 scenarios:
   - scenario: Get user
     service: user
-    data: get-user
     labels:
+      fixture: [get-user]
       stage: [sit]
       ticket: [DEMO-10]
       tier: [smoke]
@@ -182,8 +183,8 @@ scenarios:
 
   - scenario: Get missing user
     service: user
-    data: missing-user
     labels:
+      fixture: [missing-user]
       stage: [sit]
       ticket: [DEMO-11]
       tier: [regression]
@@ -194,8 +195,8 @@ scenarios:
 scenarios:
   - scenario: Get product
     service: product
-    data: get-product
     labels:
+      fixture: [get-product]
       stage: [sit]
       ticket: [DEMO-20]
       tier: [smoke]
@@ -403,8 +404,10 @@ Authoring is Go-authoritative (gokata.yml: authoring.source: go):
 Test data:
 - Put all fixtures in one tests/data/<env>.yaml. If that file is absent,
   tests/data/service/<service>/<env>.yaml files are merged instead.
-- A scenario's data: key selects its block; renaming the display name cannot
-  break fixture lookup.
+- The default YAML provider selects a block by a fixture label, a data label,
+  an explicit data: key, or the scenario name (in that order). These scenarios
+  use fixture labels, so renaming the display name cannot break lookup. Register
+  a custom state.DataProvider in a hook to load from a database or API instead.
 
 Keywords live in tests/steps/service/<service>/*.go. The named condition
 parameter and its literal switch cases are the branches astx/lint see.
@@ -415,7 +418,7 @@ raw Gomega in keyword code. Events and the SQLite store live under reports/
 Zed:
 - .zed/tasks.json provides "gokata: lint suite" and "gokata: suite model"
   tasks; run them with task: spawn. The gokata CLI must be on PATH
-  (go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0-rc.18 until the
+  (go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0-rc.19 until the
   plain v0.6.0 tag exists). This suite has
   no scenario YAML, so YAML schema completion does not apply.
 

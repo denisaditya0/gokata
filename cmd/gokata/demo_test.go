@@ -91,7 +91,7 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 		t.Error("generated store should live under reports/")
 	}
 	for _, want := range []string{
-		"authoring.source: go", "tests/scenarios/generated_test.go", "data: key",
+		"authoring.source: go", "tests/scenarios/generated_test.go", "fixture label",
 		".zed/tasks.json",
 		"tests/data/<env>.yaml", "tests/data/service/<service>/<env>.yaml",
 		"reports/", "tests/steps/service/<service>/*.go",
@@ -137,11 +137,14 @@ func TestDemoInitFixtureKeysMatchDataFields(t *testing.T) {
 		goSuite := contents["tests/scenarios/generated_test.go"]
 		fixture := contents["tests/data/service/"+service+"/sit.yaml"]
 		for _, key := range keys {
-			if !strings.Contains(goSuite, `Data: "`+key+`"`) ||
+			if !strings.Contains(goSuite, `"`+key+`"`) ||
 				!strings.Contains(fixture, `"`+key+`":`) {
 				t.Errorf("%s: fixture key %q absent from registrations or fixtures", service, key)
 			}
 		}
+	}
+	if strings.Contains(contents["tests/scenarios/generated_test.go"], "Data: ") {
+		t.Error("generated scenarios must not carry data keys")
 	}
 	for _, key := range []string{"get-post", "missing-post", "get-user", "missing-user", "get-product"} {
 		if !strings.Contains(contents["tests/data/sit.yaml"], `"`+key+`":`) {

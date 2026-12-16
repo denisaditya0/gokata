@@ -5,9 +5,9 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.6.0-rc.18 (phase 6, held).** Authoring CLI, LSP, MCP tools,
+**Status: v0.6.0-rc.19 (phase 6, held).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
-web console and runner-owned events/fixtures ship as pre-releases. Phase 6 adds
+web console, runner-owned events and client-owned fixtures ship as pre-releases. Phase 6 adds
 real-Ginkgo report compatibility, `gokata demo init`, `gokata gen` (YAML →
 Ginkgo registrations), `gokata run`/`report` and `gokata-web` —
 see [DESIGN.md](DESIGN.md) §10. The plain `v0.6.0` tag is held pending the final
@@ -37,8 +37,8 @@ gokata-web --api http://127.0.0.1:8080                        # separate console
 
 ## Suite ownership (0.6.x)
 
-The framework owns events and fixtures by default; older suites can opt back
-into client hooks:
+The framework owns events by default and supplies a default fixture provider;
+the client can replace the data source with its own provider:
 
 | `gokata.yml` | Values | Meaning |
 |---|---|---|
@@ -51,6 +51,12 @@ working tree, so uncommitted edits rebuild on the next trigger. `GET
 /v1/source/status` reports HEAD/key/dirty and `POST /v1/source/rebuild`
 prebuilds without running tests; the web console shows the same state and a
 manual Rebuild button. Production stays SHA-pinned.
+
+Fixture data is chosen by a `state.DataProvider`: the default reads
+`tests/data/<DATA_ENV>.yaml` and selects in this order — `fixture` label, `data`
+label, explicit data key, scenario name. Register your own provider in a suite
+hook to load from a database or API. Generated scenarios carry no data key;
+`Scenario.Data` remains a deprecated fallback.
 
 `gokata run`/`gokata serve` accept `--data-env`; REST runs derive it from the
 `run_context` label. Generated hooks keep only client concerns plus a guarded
@@ -74,7 +80,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0-rc.18`
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0-rc.19`
   until the plain `v0.6.0` tag exists).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.

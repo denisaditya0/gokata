@@ -184,6 +184,39 @@ func TestGeneratedCustomPackageHasNoDrift(t *testing.T) {
 	}
 }
 
+func TestFixtureLabelKeyWarning(t *testing.T) {
+	root := t.TempDir()
+	scenariosDir := filepath.Join(root, "scenarios")
+	goDir := filepath.Join(root, "tests", "scenarios")
+	stepsDir := filepath.Join(root, "tests", "steps")
+	dataDir := filepath.Join(root, "tests", "data")
+	for _, dir := range []string{scenariosDir, goDir, stepsDir, dataDir} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yaml := "scenarios:\n  - scenario: Login\n    service: auth\n    labels:\n      fixture: [missing-fixture]\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n"
+	if err := os.WriteFile(filepath.Join(scenariosDir, "login.yml"), []byte(yaml), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "sit.yaml"), []byte("known:\n  id: 1\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunPathsWithConfig(scenariosDir, stepsDir, &config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "W106" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("fixture label key not checked: %s", report.Text())
+	}
+}
+
 func TestReferenceSuiteHasNoErrors(t *testing.T) {
 	r, err := RunPaths("../scenarios", "../tests/steps")
 	if err != nil {

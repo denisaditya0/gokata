@@ -160,11 +160,14 @@ my-suite/
 └── .gitignore                 # ignores *.secrets.yaml, local overrides
 ```
 
-**Fixture reality (0.6.19):** fixtures are confined to the suite tree:
+**Fixture reality (0.6.21):** the default provider confines fixtures to the suite tree:
 `tests/data/<DATA_ENV>.yaml` takes precedence, otherwise sorted
 `tests/data/service/*/<DATA_ENV>.yaml` files are merged. External data file
-paths are not honoured; a scenario's `data:` key selects its block.
-`DATA_MODE`/`DATA_NAME` are not read.
+paths are not honoured. `DATA_MODE`/`DATA_NAME` are not read.
+`state.DataProvider` is the data seam: the default YAML provider selects a
+block by `fixture` label, `data` label, explicit `data:` key, then scenario
+name; a client hook can register a provider backed by a database or API.
+Generated scenarios carry no data key; `Scenario.Data` is a deprecated fallback.
 `gokata.yml: authoring.source` selects the model source: `yaml` (default for
 existing suites) parses `scenarios/*.yml` and `gokata gen` emits
 `tests/scenarios/generated_test.go`; `go` derives the model from `RunScenarios`
@@ -227,13 +230,14 @@ authoring:
 events:
   owner: runner        # runner | hooks (hooks = client owns suite boundaries)
 data:
-  source: auto         # auto | hooks (hooks = client loads fixtures)
+  source: auto         # auto | hooks (legacy client-loaded fixtures)
 ```
 
 | Concept | Owner | Notes |
 |---|---|---|
 | `service` | **framework reserved** | structural: owns keywords, drives journeys & mind map |
 | `condition` | **framework reserved** | branch selector of a keyword |
+| `fixture`, `data` | **framework-reserved label namespaces** | default provider's fixture selectors (0.6.21) |
 | `stage`, `ticket`, `tier`, `team`, … | **client config** | arbitrary namespaces, each with `enum` or `pattern` |
 
 Rules:
@@ -349,7 +353,7 @@ decided now rather than discovered later.
 | 3 | **`v0.3.0`** ✅ | `serve`, runner, store-fs, reports |
 | 4 | **`v0.4.0`** ✅ | scenario editing, LSP, MCP tools |
 | 5 | **`v0.5.0`** ✅ | history/trend, reports, security & performance audits |
-| 6 | **`v0.6.0`** (held) | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events/fixtures |
+| 6 | **`v0.6.0`** (held) | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events, client-owned fixtures |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
@@ -516,9 +520,9 @@ home for shared `Background:` step sequences.
 # $schema: https://raw.githubusercontent.com/<org>/gokata/main/scenario.schema.json
 scenarios:
   - scenario: E2E: Login then get product
-    data: e2e-login              # explicit fixture key (decided D8) — NOT the scenario name
     service: products            # owner / regression grouping (structural, framework-reserved)
     labels:                      # client-declared namespaces (§2.4) — shape: decided D10
+      fixture: [e2e-login]       # primary fixture selector (0.6.21); data: is a deprecated fallback
       stage: [sit, staging]      # ← example client values
       ticket: [PROJ-123]         # ← example client values
     serial: false                # D6: PARALLEL is the default; serial: true opts this
@@ -535,11 +539,11 @@ scenarios:
 > mapping can't hold them. The parser (`gokata suite`) and the generated
 > `scenario.schema.json` both enforce exactly this shape.
 
-**Fixture lookup (decided D8):** `data:` is the *only* key used to find the
-scenario's block in `tests/data/<env>.yaml` or
-`tests/data/service/*/<env>.yaml`. Renaming a scenario's
-display text can never break its fixtures. A scenario that omits `data:`
-simply has no fixtures (its steps must then use context/`env` values only).
+**Fixture lookup (D8, revised 0.6.21):** `state.DataProvider` resolves blocks.
+The default YAML provider selects in order: `fixture` label, `data` label,
+explicit `data:` key (deprecated fallback), scenario name. A client hook can
+register a provider backed by a database or API. Names and labels are inputs,
+not fixtures themselves; omitting `data:` no longer means "no fixtures".
 
 Reserved for later (do not implement yet, but do not paint us into a corner):
 `steps[].with:` (per-step parameters), `steps[].retry:`, `when:`/`meta:`.
@@ -648,7 +652,7 @@ finished stream with astx detail offline. Events carry the step identity
 | `W101` | warning | scenario declares no labels → never matches any run filter |
 | `W103` | warning | `data:` key declared but no matching block exists in the test-data file *(deferred)* |
 | `W104` | warning | scenario reads test data (`TestContext.TD*`) but declares no `data:` key *(deferred, static via AST)* |
-| `W106` | warning | minimal scenario's `data:` key is absent from every `tests/data/**/*.yaml` (0.6.15; skipped when `data.source: hooks`) |
+| `W106` | warning | a `fixture`/`data` label value or explicit `data:` key is absent from every `tests/data/**/*.yaml` (0.6.15; label checks in 0.6.21; skipped when `data.source: hooks`) |
 | `W107` | warning | `tests/scenarios/generated_test.go` differs from the output of `gokata gen` (full parity); suites without a generated file fall back to comparing scenario names; skipped when `authoring.source: go` (0.6.17–0.6.19) |
 
 `gokata lint` = `mode=validate` running **both passes**. Exit code 1 on any
@@ -927,7 +931,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **3** | `gokata serve`: state machine + subprocess executor + SSE | web console, CI trigger, KRE replacement |
 | **4** | Scenario editing API + LSP + MCP tools | agentic authoring loop |
 | **5** | History/trend + coverage matrix | reporting product |
-| **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events/fixtures | stable client-suite use; plain `v0.6.0` held for approval |
+| **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events, client-owned fixtures | stable client-suite use; plain `v0.6.0` held for approval |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase 6 progress is tracked by the unit table in §10.2.
@@ -1054,6 +1058,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.18** | YAML-authoritative codegen: pure `codegen/` renderer and `gokata gen`; `demo init` emits generated registrations |
 | **0.6.19** | `authoring.source: yaml\|go`; AST loading of `RunScenarios` for Go-authoritative suites; `demo init` ships no scenario YAML; fixtures confined to `tests/data` |
 | **0.6.20** | editor integration: `demo init` ships `.zed/tasks.json` (`gokata: lint suite`, `gokata: suite model`); Zed tasks run via `task: spawn` with the CLI on PATH |
+| **0.6.21** | `state.DataProvider` seam; fixture blocks selected by `fixture`/`data` labels, explicit key, or name; generated scenarios carry no `Data` |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 
@@ -1073,7 +1078,7 @@ its phase*, not undecided — see the table at the end of this section.
 |---|---|---|
 | D1 | **`scan` and `dry` are separate aliases** of the same non-real execution path; artifacts are selected by `GOKATA_EMIT` | both words are searched by humans and agents; intent differs (explore vs rehearse) |
 | D2 | **One scenario file per feature/service** (`scenarios/products.yml`) | feature-level review, low file churn, future home for `Background:` |
-| D8 | **Explicit `data:` key** in the scenario, sole fixture lookup key | renaming a scenario must never break fixtures (kills `W103` at the root) |
+| D8 | **Client-owned data provider** selects fixtures by `fixture`/`data` labels, explicit `data:` key, or scenario name (0.6.21 revised the original `data:`-only decision) | renaming a scenario need not break fixtures when a label or explicit key is used; W106 checks keys |
 | D3 | **Monorepo now → split at phase 3** (when the runner lands) | fast atomic schema churn during prototyping; the runner needs a clone boundary anyway. Split-proofing rules in §2.3 |
 | D4 | **Store is a port with an adoption ladder**: filesystem → SQLite (local) → database → S3/object, each added as a plugin *when needed* | `fs` covers phase 3; SQLite ships at 0.5.1; DB/S3 beyond v0.5.x when scale demands — no premature infrastructure |
 | D5 | **Auth is an adapter-level plugin, default = none** (basic/token/mTLS added later, config-selected) | runs are internal by default; auth is deployment-specific middleware, never core logic |
@@ -1120,12 +1125,14 @@ gokata deliberately separates the three jobs:
 | Key | Job | Change impact |
 |---|---|---|
 | `scenario:` | display name / report identity | free to rename |
-| `data:` | fixture lookup (D8) | independent of the name |
+| `labels.fixture` / `labels.data` | primary fixture selector (0.6.21) | independent of the name |
+| `data:` | deprecated fixture key fallback (D8) | independent of the name |
 | `labels.ticket` | traceability (B4, when enabled) | independent of both |
 
-Renaming a scenario's display text can break **neither** its fixtures nor its
-traceability link — the exact failure mode the template has, and the reason
-`W103` exists.
+With a fixture/data label or explicit `data:` key, renaming the display text
+breaks neither fixtures nor traceability. Without either, the default provider
+falls back to the scenario name, so a rename changes the fixture key. `W106`
+checks authored keys; `W103` remains deferred.
 
 ---
 

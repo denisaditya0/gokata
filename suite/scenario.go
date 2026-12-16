@@ -49,15 +49,6 @@ type Scenario struct {
 // S is a deprecated alias for Scenario (D7). It will be removed at v1.0.0.
 type S = Scenario
 
-// fixtureKey returns the test-data key for a scenario: the explicit `data:`
-// value when set, otherwise the display name (D8).
-func fixtureKey(sc Scenario) string {
-	if sc.Data != "" {
-		return sc.Data
-	}
-	return sc.Name
-}
-
 // runSteps executes the declarative Steps slice, then the optional StepsFunc.
 func (sc Scenario) runSteps() {
 	for _, step := range sc.Steps {
@@ -131,7 +122,7 @@ func RunScenarios(service string, scenarios []Scenario) {
 		runFunc := func() {
 			state.Ctx().Clear()
 			httpx.ResetScenarioLogs()
-			state.Ctx().LoadTestData(fixtureKey(sc))
+			state.Ctx().LoadTestDataFor(sc.Name, sc.Data, sc.Labels)
 
 			events.EmitEvent(events.EventScenarioStart, map[string]interface{}{
 				"name": sc.Name, "labels": labels,

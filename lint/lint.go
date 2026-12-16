@@ -223,13 +223,22 @@ func checkDataKeys(report *Report, scenarios []suite.Scenario, dataDir string) {
 		return nil
 	})
 	for _, sc := range scenarios {
-		if sc.Data == "" || keys[sc.Data] {
-			continue
+		selected := []string{}
+		for _, namespace := range []string{"fixture", "data"} {
+			selected = append(selected, sc.Labels[namespace]...)
 		}
-		report.add(Finding{
-			Code: "W106", Severity: Warning, Where: sc.Name,
-			Message: fmt.Sprintf("data key %q not found in %s", sc.Data, dataDir),
-		})
+		if sc.Data != "" {
+			selected = append(selected, sc.Data)
+		}
+		for _, key := range selected {
+			if keys[key] {
+				continue
+			}
+			report.add(Finding{
+				Code: "W106", Severity: Warning, Where: sc.Name,
+				Message: fmt.Sprintf("fixture key %q not found in %s", key, dataDir),
+			})
+		}
 	}
 }
 

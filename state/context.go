@@ -248,14 +248,18 @@ func (c *TestContext) Has(key string) bool {
 
 // Test Data
 func (c *TestContext) LoadTestData(scenarioName string) {
-	ensureData()
+	c.LoadTestDataFor(scenarioName, "", nil)
+}
+
+// LoadTestDataFor asks the registered provider for this scenario's data.
+func (c *TestContext) LoadTestDataFor(name, dataKey string, labels map[string][]string) {
+	data := currentProvider().Load(name, dataKey, labels)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if td, exists := testDataStore[scenarioName]; exists {
-		c.testData = td
-	} else {
-		c.testData = make(map[string]interface{})
+	if data == nil {
+		data = make(map[string]interface{})
 	}
+	c.testData = data
 }
 
 func (c *TestContext) TD(key string) interface{} {

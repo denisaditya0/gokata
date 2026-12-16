@@ -111,15 +111,6 @@ func TestBuildModelEmitsSuiteVersion(t *testing.T) {
 	}
 }
 
-func TestFixtureKey(t *testing.T) {
-	if got := fixtureKey(Scenario{Name: "display", Data: "e2e-login"}); got != "e2e-login" {
-		t.Errorf("fixtureKey = %q, want the data: key", got)
-	}
-	if got := fixtureKey(Scenario{Name: "display"}); got != "display" {
-		t.Errorf("fixtureKey = %q, want the name fallback", got)
-	}
-}
-
 func TestScenarioSchema(t *testing.T) {
 	raw, err := ScenarioSchema()
 	if err != nil {
