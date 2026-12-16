@@ -35,12 +35,117 @@ func TestDataKeyWarning(t *testing.T) {
 	}
 	found := false
 	for _, finding := range report.Findings {
-		if finding.Code == "W106" {
+		if finding.Code == "W103" {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("missing data key not reported: %s", report.Text())
+		t.Errorf("missing data key not reported as W103: %s", report.Text())
+	}
+	if hasCode(report, "W106") {
+		t.Errorf("explicit data key must be W103, not W106: %s", report.Text())
+	}
+}
+
+func TestFixtureReadWithoutSelectorWarnsW104(t *testing.T) {
+	files := map[string]string{
+		"steps/a/kw.go": `package a
+func (s Steps) ExecuteX(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		_ = ctx.TDString("id")
+	}
+}`,
+		"scenarios/a.yml": `scenarios:
+  - scenario: reads data
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	}
+	r := lintTempCfg(t, files, &config.Config{})
+	f := mustFind(t, r, "W104")
+	if !strings.Contains(f.Message, "selects no fixture") {
+		t.Errorf("W104 message = %q", f.Message)
+	}
+}
+
+func TestFixtureReadSelectorAndNameFallbackSilenceW104(t *testing.T) {
+	steps := map[string]string{
+		"steps/a/kw.go": `package a
+func (s Steps) ExecuteX(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		_ = ctx.TDString("id")
+	}
+}`,
+		"tests/data/sit.yaml": "reads data:\n  id: 1\n",
+	}
+	for name, yaml := range map[string]string{
+		"data key":      "scenarios:\n  - scenario: reads data\n    data: reads data\n    labels: {stage: [sit]}\n    steps:\n      - {endpoint: x, service: a, condition: ok}\n",
+		"fixture label": "scenarios:\n  - scenario: reads data\n    labels: {stage: [sit], fixture: [reads data]}\n    steps:\n      - {endpoint: x, service: a, condition: ok}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{"scenarios/a.yml": yaml}
+			for k, v := range steps {
+				files[k] = v
+			}
+			r := lintTempCfg(t, files, &config.Config{})
+			if hasCode(r, "W104") {
+				t.Errorf("%s should silence W104: %s", name, r.Text())
+			}
+			if hasCode(r, "W103") || hasCode(r, "W106") {
+				t.Errorf("%s should reference an existing block: %s", name, r.Text())
+			}
+		})
+	}
+}
+
+func TestFixtureReadScenarioNameFallbackSilencesW104(t *testing.T) {
+	r := lintTempCfg(t, map[string]string{
+		"steps/a/kw.go": `package a
+func (s Steps) ExecuteX(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		_ = ctx.TDString("id")
+	}
+}`,
+		"scenarios/a.yml": `scenarios:
+  - scenario: reads data
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+		"tests/data/sit.yaml": "reads data:\n  id: 1\n",
+	}, &config.Config{})
+	if hasCode(r, "W104") {
+		t.Errorf("scenario-name block should silence W104: %s", r.Text())
+	}
+}
+
+func TestFixtureReadSkippedWhenHooksOwnData(t *testing.T) {
+	cfg := &config.Config{Data: config.DataConfig{Source: "hooks"}}
+	r := lintTempCfg(t, map[string]string{
+		"steps/a/kw.go": `package a
+func (s Steps) ExecuteX(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		_ = ctx.TDString("id")
+	}
+}`,
+		"scenarios/a.yml": `scenarios:
+  - scenario: reads data
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	}, cfg)
+	if hasCode(r, "W104") || hasCode(r, "W103") || hasCode(r, "W106") {
+		t.Errorf("hooks-owned data should skip fixture key checks: %s", r.Text())
 	}
 }
 

@@ -651,9 +651,9 @@ finished stream with astx detail offline. Events carry the step identity
 | `E006` | error | label namespace undeclared in `gokata.yml`, or value violates its `enum`/`pattern` *(message lists valid values)* |
 | `E007` | error | data file references `${VAR}` not present in the run environment |
 | `W101` | warning | scenario declares no labels → never matches any run filter |
-| `W103` | warning | `data:` key declared but no matching block exists in the test-data file *(deferred)* |
-| `W104` | warning | scenario reads test data (`TestContext.TD*`) but declares no `data:` key *(deferred, static via AST)* |
-| `W106` | warning | a `fixture`/`data` label value or explicit `data:` key is absent from every `tests/data/**/*.yaml` (0.6.15; label checks in 0.6.21; skipped when `data.source: hooks`) |
+| `W103` | warning | explicit `data:` key declared but no matching block exists in any `tests/data/**/*.yaml` (0.7.5; skipped when `data.source: hooks`) |
+| `W104` | warning | scenario reads test data (`TestContext.TD*`, static via AST) but selects no fixture: no `data:` key, no `fixture`/`data` label, and no block named after the scenario (0.7.5; skipped when `data.source: hooks`) |
+| `W106` | warning | a `fixture`/`data` label value is absent from every `tests/data/**/*.yaml` (0.6.15; label checks in 0.6.21; skipped when `data.source: hooks`) |
 | `W107` | warning | `tests/scenarios/generated_test.go` differs from the output of `gokata gen` (full parity); suites without a generated file fall back to comparing scenario names; skipped when `authoring.source: go` (0.6.17–0.6.19) |
 
 `gokata lint` = `mode=validate` running **both passes**. Exit code 1 on any
@@ -664,8 +664,9 @@ calls it before spawning anything.**
 `E001`–`E005`, `W101`, `W105`. **Unit 0.1.4 added:** `K001` (declared vs
 implemented conditions, read statically from `RegisterConditions` calls) and
 `E006` (label namespaces and values). **Unit 0.6.15 added:** `W106`.
-Deferred: `K004`/`K005` (need the runtime registry), `W103`/`W104`. `E007`
-is enforced by `secrets/` at runtime.
+**Unit 0.7.5 added:** `W103` (explicit `data:` key) and `W104` (TD* read with
+no fixture selector/fallback block). Deferred: `K004`/`K005` (need the runtime
+registry). `E007` is enforced by `secrets/` at runtime.
 
 > **How details are extracted (D11) — basic AST, same trick as Ginkgo:**
 > Ginkgo itself ships `ginkgo/outline` — a pure `go/ast` walker over
@@ -1135,8 +1136,9 @@ gokata deliberately separates the three jobs:
 
 With a fixture/data label or explicit `data:` key, renaming the display text
 breaks neither fixtures nor traceability. Without either, the default provider
-falls back to the scenario name, so a rename changes the fixture key. `W106`
-checks authored keys; `W103` remains deferred.
+falls back to the scenario name, so a rename changes the fixture key. `W103`
+checks explicit `data:` keys, `W106` checks `fixture`/`data` labels, and `W104`
+warns when `TD*` is read with neither selector nor a scenario-name block.
 
 ---
 

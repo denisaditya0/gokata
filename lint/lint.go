@@ -76,7 +76,10 @@ func RunPathsWithConfig(scenariosDir, stepsDir string, cfg *config.Config) (*Rep
 	}
 	report := Run(suite.BuildModel(scenarios), scan, cfg)
 	if cfg.Data.Source != "hooks" {
-		checkDataKeys(report, scenarios, filepath.Join(root, "tests", "data"))
+		dataDir := filepath.Join(root, "tests", "data")
+		keys := loadDataKeys(dataDir)
+		checkDataKeys(report, scenarios, keys, dataDir)
+		checkFixtureReads(report, scenarios, scan, keys)
 	}
 	if cfg.Authoring.Source == "go" {
 		return report, nil // no YAML/Go drift to check
@@ -197,9 +200,8 @@ func registeredScenarios(dir string) map[string]bool {
 	return out
 }
 
-// checkDataKeys keeps scenarios minimal: a data: key only has to name a fixture
-// present in some env file, not carry the fixture itself.
-func checkDataKeys(report *Report, scenarios []suite.Scenario, dataDir string) {
+// loadDataKeys collects top-level fixture blocks from every env file.
+func loadDataKeys(dataDir string) map[string]bool {
 	keys := map[string]bool{}
 	_ = filepath.WalkDir(dataDir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -222,24 +224,66 @@ func checkDataKeys(report *Report, scenarios []suite.Scenario, dataDir string) {
 		}
 		return nil
 	})
+	return keys
+}
+
+// checkDataKeys keeps scenarios minimal: a data: key or fixture/data label
+// only has to name a fixture present in some env file.
+func checkDataKeys(report *Report, scenarios []suite.Scenario, keys map[string]bool, dataDir string) {
 	for _, sc := range scenarios {
-		selected := []string{}
 		for _, namespace := range []string{"fixture", "data"} {
-			selected = append(selected, sc.Labels[namespace]...)
-		}
-		if sc.Data != "" {
-			selected = append(selected, sc.Data)
-		}
-		for _, key := range selected {
-			if keys[key] {
-				continue
+			for _, key := range sc.Labels[namespace] {
+				if keys[key] {
+					continue
+				}
+				report.add(Finding{
+					Code: "W106", Severity: Warning, Where: sc.Name,
+					Message: fmt.Sprintf("fixture key %q not found in %s", key, dataDir),
+				})
 			}
+		}
+		if sc.Data != "" && !keys[sc.Data] {
 			report.add(Finding{
-				Code: "W106", Severity: Warning, Where: sc.Name,
-				Message: fmt.Sprintf("fixture key %q not found in %s", key, dataDir),
+				Code: "W103", Severity: Warning, Where: sc.Name,
+				Message: fmt.Sprintf("data key %q not found in %s", sc.Data, dataDir),
 			})
 		}
 	}
+}
+
+// checkFixtureReads warns when TD* is read without an explicit selector and
+// without the scenario-name fallback block, so a rename cannot silently empty
+// the fixture.
+func checkFixtureReads(report *Report, scenarios []suite.Scenario, scan *astx.Scan, keys map[string]bool) {
+	keywords := indexKeywords(scan)
+	for _, sc := range scenarios {
+		if sc.Data != "" || len(sc.Labels["fixture"]) > 0 || len(sc.Labels["data"]) > 0 || keys[sc.Name] {
+			continue
+		}
+		reads := false
+		for _, st := range sc.Steps {
+			kw, ok := keywords[key(st.Service, st.Endpoint)]
+			if ok && len(fixturesFor(kw, st.Condition)) > 0 {
+				reads = true
+				break
+			}
+		}
+		if reads {
+			report.add(Finding{
+				Code: "W104", Severity: Warning, Where: sc.Name,
+				Message: "reads test data (TD*) but selects no fixture: set data:, add a fixture/data label, or name a fixture block after the scenario",
+			})
+		}
+	}
+}
+
+func fixturesFor(kw astx.Keyword, condition string) []string {
+	for _, b := range kw.Branches {
+		if b.Condition == condition {
+			return b.Fixtures
+		}
+	}
+	return kw.Fixtures
 }
 
 // Run applies the K-series to the keyword scan and the E/W-series to the
