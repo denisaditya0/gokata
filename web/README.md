@@ -68,6 +68,5 @@ stale sample fails the build. The web app does not read that file; it consumes
 | `scenarios[].steps` | `{endpoint, service, condition}` plus captured asserts and dataflow |
 | `scenarios[].labelGroups` | client label namespaces, used for dashboard filters |
 | `scenarios[].deps` | cross-step data edges `{from, to, key}` |
-| `labelGroups` | client label namespaces; the dashboard renders these as filters |
 | `services` | derived from scenario services |
 | `projects`/`envs` | legacy Go-runtime fields, empty for YAML- and Go-authored suites |

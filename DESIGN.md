@@ -1,6 +1,6 @@
 # Gokata — Design Contract
 
-> Status: **phase 6 (`v0.6.x`)** — plain `v0.6.0` is held pending release approval.
+> Status: **phase 6 complete (`v0.6.0`)** — next: modular versioned contracts.
 > Anything not settled here is tracked in [§11 Open Decisions](#11-open-decisions).
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -46,8 +46,8 @@ framework. Every value of that kind appearing in this document is an
 | Term | Definition | Current code |
 |---|---|---|
 | **Keyword** | A step *implementation* — the verb. `ExecuteLogin(condition)` | `ExecuteXxx` method |
-| **Step** | A keyword *invocation* inside a scenario: `{endpoint, service, condition}` | `support.Step` |
-| **Scenario** | Ordered steps + labels. The unit of reporting and filtering | `support.S` → renamed `Scenario` in phase 1 (D7) |
+| **Step** | A keyword *invocation* inside a scenario: `{endpoint, service, condition}` | `suite.Step` |
+| **Scenario** | Ordered steps + labels. The unit of reporting and filtering | `suite.S` → renamed `Scenario` in phase 1 (D7) |
 | **Suite** | A test repo: keywords + scenarios + data + config | `core/tests/` |
 | **Suite model** | Parsed, validated, canonical JSON form of a suite | `GraphModel` (partial) |
 | **Registry** | Map `service → endpoint → conditions[]` discovered from Go keywords | `serviceCache` |
@@ -56,9 +56,9 @@ framework. Every value of that kind appearing in this document is an
 | **Run** | One execution instance `(ref, mode, filter, data-context)` with a run ID | `run-tests.bat` invocation |
 | **Workspace** | Suite checked out at a specific commit SHA | `workspace.Workspace` (0.6.11) |
 | **Executor** | Component that spawns and supervises the suite subprocess | ginkgo CLI / `test.exe` |
-| **Label** | A namespaced filter token declared in client config (§2.4); the framework reserves only `service` | `support.LabelsFor` |
+| **Label** | A namespaced filter token declared in client config (§2.4); the framework reserves only `service` | `suite.LabelsFor` |
 | **Namespace** | A client-declared label axis (`stage`, `ticket`, `tier`, …) validated in `gokata.yml` | `labels.go` constants |
-| **Journey** | A scenario crossing >1 service boundary | `support.IsJourney` |
+| **Journey** | A scenario crossing >1 service boundary | `suite.IsJourney` |
 
 Forbidden shorthand:
 - ❌ "dry run" used for both a *mode* and a *phase* → mode is `scan`/`dry`, phases are run states.
@@ -353,7 +353,7 @@ decided now rather than discovered later.
 | 3 | **`v0.3.0`** ✅ | `serve`, runner, store-fs, reports |
 | 4 | **`v0.4.0`** ✅ | scenario editing, LSP, MCP tools |
 | 5 | **`v0.5.0`** ✅ | history/trend, reports, security & performance audits |
-| 6 | **`v0.6.0`** (held) | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events, client-owned fixtures |
+| 6 | **`v0.6.0`** ✅ | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events, client-owned fixtures |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
@@ -633,7 +633,7 @@ finished stream with astx detail offline. Events carry the step identity
 | `K003` | warning | keyword produces a context key no scenario consumes |
 | `K004` | error | keyword requires a fixture key no scenario's `data:` provides |
 | `K005` | error | service registered with no keywords |
-| `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `support.Validate*` or `support.Assert(check, fn)` *(custom validators allowed through the seam; escape hatch: `//gokata:allow-gomega`)* |
+| `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `httpx.Validate*` or `checks.Assert(check, fn)` *(custom validators allowed through the seam; escape hatch: `//gokata:allow-gomega`)* |
 | `K007` | warning | not statically analyzable: non-literal `case`, unnamed condition parameter, or nested `switch` on the condition — declare conditions with `RegisterConditions` |
 | `K008` | warning | branch condition is not referenced by any scenario (dead condition) |
 
@@ -672,17 +672,17 @@ is enforced by `secrets/` at runtime.
 > does the same over `steps/**/*.go`: method names (`Execute<Endpoint>` →
 > endpoint + `file:line` for the model's `source:`), string-literal `case` clauses →
 > conditions, `Set`/`Get` literals → produces/requires, `TD*` literals →
-> fixture keys, `support.Validate*(…, 200)` literal args → asserts. All static,
+> fixture keys, `httpx.Validate*(…, 200)` literal args → asserts. All static,
 > ms-level, no process spawned.
 >
 > **Escape hatch:** what AST can't see (non-literal `case` values) must be
-> declared explicitly — `support.RegisterConditions("login", "success",
+> declared explicitly — `registry.RegisterConditions("login", "success",
 > "invalid-credentials")` — and `K007` flags undeclared dynamic cases.
 > `mode=scan` remains the third source: it cross-checks declared vs.
 > implemented branches and captures *computed* expected values.
 >
 > **Convention (enforced by `K006`):** keyword code must emit structured
-> checks — `support.Validate*` or `support.Assert(check, fn)` for custom
+> checks — `httpx.Validate*` or `checks.Assert(check, fn)` for custom
 > validations — never raw `Expect`, which bypasses the `Checker` seam and would
 > be invisible to scan.
 
@@ -815,7 +815,7 @@ The runner writes suite_start/suite_end and merges per-process files (0.6.15).
 ```
 
 Concurrency = a semaphore around `spawn`. Isolation = separate OS process per
-run (package-level globals in `support/` become irrelevant across runs).
+run (package-level globals in `state/` are process-wide, not cross-run persistent).
 
 ---
 
@@ -931,7 +931,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **3** | `gokata serve`: state machine + subprocess executor + SSE | web console, CI trigger, KRE replacement |
 | **4** | Scenario editing API + LSP + MCP tools | agentic authoring loop |
 | **5** | History/trend + coverage matrix | reporting product |
-| **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events, client-owned fixtures | stable client-suite use; plain `v0.6.0` held for approval |
+| **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events, client-owned fixtures | stable client-suite use; released as `v0.6.0` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase 6 progress is tracked by the unit table in §10.2.

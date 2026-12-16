@@ -177,6 +177,12 @@ func (w *Workspace) SourceKey(ctx context.Context, checkout string) (string, err
 		}
 		path := filepath.Join(checkout, filepath.FromSlash(rel))
 		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			// A tracked file deleted in the working tree must change the key.
+			_, _ = hash.Write([]byte(rel))
+			_, _ = hash.Write([]byte{0, 'D', 0})
+			continue
+		}
 		if err != nil || !info.Mode().IsRegular() || info.Size() > maxSourceFile {
 			continue
 		}

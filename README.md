@@ -5,14 +5,12 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.6.0-rc.19 (phase 6, held).** Authoring CLI, LSP, MCP tools,
+**Status: v0.6.0 (phase 6 complete).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
-web console, runner-owned events and client-owned fixtures ship as pre-releases. Phase 6 adds
+web console, runner-owned events and client-owned fixtures. Phase 6 adds
 real-Ginkgo report compatibility, `gokata demo init`, `gokata gen` (YAML →
 Ginkgo registrations), `gokata run`/`report` and `gokata-web` —
-see [DESIGN.md](DESIGN.md) §10. The plain `v0.6.0` tag is held pending the final
-consolidated review and explicit approval. Once tagged, `@latest` resolves to
-`v0.6.0`; until then it resolves to `v0.5.0`.
+see [DESIGN.md](DESIGN.md) §10. `@latest` resolves to `v0.6.0`.
 
 ## Install
 
@@ -80,8 +78,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0-rc.19`
-  until the plain `v0.6.0` tag exists).
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0`).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON
@@ -134,7 +131,7 @@ go test ./tests/scenarios -args --ginkgo.label-filter="auth && sit"
 ```
 
 `GOKATA_MODE` is `validate | scan | dry | real`; `GOKATA_EMIT` selects
-artifacts (`graph,mindmap,dataflow,coverage,dashboard,events,suite,report[:format]`). The previous `DRY_RUN`/`LIST_MODE`/
+artifacts (`graph,mindmap,dataflow,coverage,dashboard,events,suite`). `report[:format]` is accepted but not written by emits — reports are rendered on demand by `gokata report`, REST and MCP. The previous `DRY_RUN`/`LIST_MODE`/
 `GRAPH_MODE` flags remain as aliases for one release.
 
 Scan capture writes the enriched suite model (keywords, dataflow, deps):

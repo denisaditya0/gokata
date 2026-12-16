@@ -41,8 +41,11 @@ func main() {
 				break
 			}
 		}
+		if configFile == "" {
+			configFile = filepath.Join(base, "gokata.yml")
+		}
 	}
-	cfg, err := config.Load(configFile)
+	cfg, err := config.LoadOrDefault(configFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gokata-mcp: %v\n", err)
 		os.Exit(1)

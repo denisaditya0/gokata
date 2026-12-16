@@ -161,7 +161,13 @@ func runServe(args []string) int {
 	if closer, ok := st.(interface{ Close() error }); ok {
 		defer closer.Close()
 	}
-	srv := serve.New(st, suite.BuildModel(parsed))
+	model := suite.BuildModel(parsed)
+	if scan, scanErr := astx.ScanDir(*steps); scanErr == nil {
+		model.Keywords = astxKeywords(scan.Keywords)
+	} else {
+		fmt.Fprintf(os.Stderr, "serve: keyword scan: %v\n", scanErr)
+	}
+	srv := serve.New(st, model)
 	srv.ScenariosDir = *scenarios
 	srv.StepsDir = *steps
 	srv.ConfigPath = cfg.Path

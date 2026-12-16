@@ -93,6 +93,19 @@ func Load(path string) (*Config, error) {
 	return c, nil
 }
 
+// LoadOrDefault reads path when present, otherwise returns defaults. Unlike
+// Load, a missing explicit path is not an error; callers with a known root can
+// use it without falling back to the process CWD.
+func LoadOrDefault(path string) (*Config, error) {
+	if path == "" {
+		return Load("")
+	}
+	if _, err := os.Stat(path); err != nil {
+		return defaults(), nil
+	}
+	return Load(path)
+}
+
 func defaults() *Config {
 	return &Config{
 		BaseURL: "http://localhost:8080",

@@ -125,6 +125,32 @@ func TestBinaryBuildsOncePerSHA(t *testing.T) {
 	}
 }
 
+func TestSourceKeyChangesWhenTrackedFileDeleted(t *testing.T) {
+	repo, sha := fixture(t)
+	w, err := New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout, _, err := w.Checkout(context.Background(), repo, sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := w.SourceKey(context.Background(), checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(checkout, "go.mod")); err != nil {
+		t.Fatal(err)
+	}
+	second, err := w.SourceKey(context.Background(), checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first == second {
+		t.Error("deleting a tracked file did not change the source key")
+	}
+}
+
 func TestDevBinaryCachesBySourceKey(t *testing.T) {
 	repo, sha := fixture(t)
 	w, err := New(t.TempDir())

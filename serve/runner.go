@@ -54,6 +54,8 @@ type LocalRunner struct {
 	DataSource  string
 	DataEnv     string
 	RunContext  string
+	// Dir is the working directory for a pre-built binary (MCP --root).
+	Dir string
 	// Dev keys the build cache by working-tree content so uncommitted edits
 	// rebuild; production stays pinned to the commit SHA.
 	Dev bool
@@ -115,7 +117,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		eventsOwner: r.EventsOwner, dataSource: r.DataSource,
 		dataEnv: r.DataEnv, runContext: r.RunContext,
 	}
-	binary, dir := r.Binary, ""
+	binary, dir := r.Binary, r.Dir
 	if r.Workspace != nil {
 		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, req.Ref)
 		if err != nil {
