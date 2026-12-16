@@ -16,6 +16,16 @@ func write(t *testing.T, body string) string {
 	return path
 }
 
+func TestLoadOrDefaultMissingFile(t *testing.T) {
+	c, err := LoadOrDefault(filepath.Join(t.TempDir(), "nope.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.BaseURL != defaults().BaseURL {
+		t.Errorf("defaults not returned: %+v", c)
+	}
+}
+
 func TestOwnershipOptions(t *testing.T) {
 	c, err := Load(write(t, "events:\n  owner: runner\ndata:\n  source: hooks\n"))
 	if err != nil {

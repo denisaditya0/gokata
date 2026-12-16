@@ -48,8 +48,12 @@ DESIGN.md §13.
 |---|---|
 | `suite/` | scenario model, YAML parser, JSON schema, versioned emit |
 | `dsl/` | `Hit().FromService().WithCondition()` keyword builder |
-| `state/` | test context, fixtures, mode flags |
+| `state/` | test context, fixture provider seam, mode flags |
 | `checks/` | assertion seam (real vs dry checker) |
+| `lint/` | static K/E/W findings over model + keyword scan |
+| `secrets/` | `${VAR}` interpolation from env / mounted files |
+| `runner/`, `executor/` | run state machine and compiled-suite subprocess port |
+| `workspace/` | git mirror/worktree and per-SHA or working-tree build cache |
 | `config/` | `gokata.yml` loader, label namespaces, run context |
 | `httpx/` | HTTP client, validators, config, redaction |
 | `events/` | NDJSON event stream |
@@ -65,6 +69,7 @@ DESIGN.md §13.
 | `mcp/` | MCP tools: list_steps, validate, dry_run, trigger_run, get_report, get_flakes |
 | `cmd/gokata/` | CLI (`version`, `suite`, `astx`, `lint`, `gen`, `run`, `report`, `serve`, `demo`) |
 | `web/`, `cmd/gokata-web/` | standalone TestOps-style console over REST |
+| `deploy/`, `scripts/`, `testdata/container-suite/` | compose stack and container smoke fixture |
 | `cmd/gokata-ls/` | LSP binary: completion + go-to-keyword |
 | `cmd/gokata-mcp/` | MCP binary: agent authoring tools |
 

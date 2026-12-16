@@ -86,7 +86,7 @@ func main() {
 	var runner serve.Runner
 	if *binary != "" {
 		runner = &serve.LocalRunner{
-			Binary: resolve(base, *binary), Store: st,
+			Binary: resolve(base, *binary), Store: st, Dir: base,
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 			DataEnv: *dataEnv, RunContext: cfg.RunContext,
 		}

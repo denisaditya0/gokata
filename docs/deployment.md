@@ -65,9 +65,11 @@ services:
       - /var/lib/gokata/reports
 ```
 
-In `--repo` mode the server starts with an empty suite model: scenario and
-journey pages stay empty until the model is loaded from a local `--scenarios`
-directory at startup. Runs still execute code from the checkout.
+The suite model is loaded once at startup from local files if present: YAML
+from `--scenarios`, or Go registrations from `tests/scenarios` for
+`authoring.source: go`. It is never loaded from a run's commit/ref, so a
+remote-only repository (no local files) shows empty scenario and journey pages
+while runs still execute checkout code.
 
 Mount a passphrase-less deploy key at `/var/lib/gokata/.ssh/id_ed25519` and a
 pre-populated `known_hosts` beside it (or forward an SSH agent socket). Never

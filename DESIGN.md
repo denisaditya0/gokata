@@ -119,7 +119,7 @@ gokata/
 ├── checks/                    # Validator + Checker strategy (Real/Dry) ← existing port precedent
 ├── events/                    # NDJSON event stream (the EventSink port's default impl)
 ├── graph/                     # pure suite-model projections: journey, mindmap, dataflow, coverage
-│   └── render/                # formats: mermaid, markmap, OPML, dot, JSON
+│   └── render/                # shipped: mermaid, mindmap/markmap, JSON, dataflow, coverage
 ├── trend/                     # pure run-history projections: pass-rate buckets, flakes
 │
 │   ══ RUNNER — lifecycle & execution (phase 3) ══
@@ -252,9 +252,10 @@ Rules:
    from `--data-env` or the first value of that namespace in `POST /runs`
    labels; fixtures then resolve against `tests/data/<env>.yaml` or
    `tests/data/service/*/<env>.yaml`. `--filter` selects on labels.
-4. **`labels.go` dies.** `Auth`/`Products`/`SIT`/`Staging`/`Sanity` constants
-   become: services → derived from the keyword registry; stages/tiers/tickets →
-   declared in `gokata.yml`.
+4. **`labels.go` should die** (still pending): `Auth`/`Products`/`SIT`/`Staging`/
+   `Sanity` constants remain in `suite/labels.go` and dogfood scenarios. Services
+   are derived from the keyword registry; stages/tiers/tickets are declared in
+   `gokata.yml`. Removing the constants is follow-up work, not shipped in v0.6.0.
 
 > **Note on vocabulary in this document:** the examples use `stage` as the
 > run-context namespace because that is this team's word. `env` is an accepted
@@ -296,7 +297,7 @@ alike, and testable without a single socket.
 | **Queue** (run dispatch) | in-process semaphore (`serve.Queue`, idempotent) | Redis / SQS / DB-backed — needed when `serve` runs multi-replica | 3 (scale deferred beyond v0.5.x) |
 | **Secrets** | `secrets.Env` + `${VAR}` interpolation | `secrets.Files` (mounted files), Vault, AWS SM, K8s secrets | 3 |
 | **EventSink** (live output) | `events.jsonl` | SSE, WebSocket, message queue | 3 |
-| **Renderer** (suite model → view) | JSON + mermaid | mindmap, markmap, OPML, dot, HTML | 2 |
+| **Renderer** (suite model → view) | JSON + mermaid | mindmap, markmap, dataflow, coverage, HTML; OPML/dot are roadmap | 2 |
 | **Report** (run result → document) | Ginkgo JSON *(raw, already produced)* | built-in HTML (0.5.3), Markdown, **JUnit XML** (CI ingest); client formats via `report.Register`, layouts via `plugins.report.templates`; PDF deferred, Slack/email body later | 3 (data) / 5 (formats) |
 | **Notifier** (run finished) | log line | webhook, Slack, email | deferred beyond v0.5.x |
 | **Tracker** (traceability) | none | Jira/other (activates B4) — deferred beyond v0.4.0 | deferred |
@@ -633,7 +634,7 @@ finished stream with astx detail offline. Events carry the step identity
 | `K003` | warning | keyword produces a context key no scenario consumes |
 | `K004` | error | keyword requires a fixture key no scenario's `data:` provides |
 | `K005` | error | service registered with no keywords |
-| `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `httpx.Validate*` or `checks.Assert(check, fn)` *(custom validators allowed through the seam; escape hatch: `//gokata:allow-gomega`)* |
+| `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `httpx.Validate*` or `checks.Assert(check, fn)` *(custom validators belong in `httpx.Validate*`; no escape hatch is implemented)* |
 | `K007` | warning | not statically analyzable: non-literal `case`, unnamed condition parameter, or nested `switch` on the condition — declare conditions with `RegisterConditions` |
 | `K008` | warning | branch condition is not referenced by any scenario (dead condition) |
 
@@ -836,7 +837,7 @@ keywords[]`, so lint results and the graph can never disagree.
 ## 8. CLI (one binary, verbs = modes)
 
 ```
-gokata lint   [path]                     # mode=validate
+gokata lint   [--json] [--scenarios DIR] [--steps DIR] [--config FILE]  # mode=validate
 gokata astx   [path]                     # static keyword extraction (tooling verb)
 gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 # Emits are environment variables (GOKATA_EMIT), not a `scan` verb:
@@ -860,7 +861,8 @@ data; tooling verbs (`gen`, `astx`, `suite`, `demo`) do not execute a mode.
 
 All views are renderers over the suite model + events — no new data sources.
 `graph/` owns the projections (`Journey`, then `Mindmap`, dataflow, coverage);
-`graph/render/` owns the formats (mermaid, markmap, OPML, dot, JSON). A
+`graph/render/` owns the shipped formats (mermaid, mindmap/markmap, JSON,
+dataflow, coverage). A
 projection takes `suite.Model` and returns types with stable ids; a renderer
 walks only those types, so adding a format never touches capture or the model.
 
