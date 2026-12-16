@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/store/sqlite"
 	"github.com/denisaditya0/gokata/suite"
 )
 
@@ -24,7 +25,7 @@ func benchFSStore(b *testing.B) store.Store {
 }
 
 func benchSQLiteStore(b *testing.B) store.Store {
-	st, err := store.NewSQLite(filepath.Join(b.TempDir(), "runs.db"))
+	st, err := sqlite.NewSQLite(filepath.Join(b.TempDir(), "runs.db"))
 	if err != nil {
 		b.Fatal(err)
 	}

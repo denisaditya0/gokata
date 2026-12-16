@@ -21,6 +21,7 @@ import (
 	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/serve"
 	"github.com/denisaditya0/gokata/store"
+	_ "github.com/denisaditya0/gokata/store/sqlite"
 	"github.com/denisaditya0/gokata/suite"
 	"github.com/denisaditya0/gokata/workspace"
 )

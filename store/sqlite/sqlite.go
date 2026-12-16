@@ -1,4 +1,7 @@
-package store
+// Package sqlite stores runs and artifacts in a SQLite database file. It is
+// imported by binaries and tests that select the sqlite backend; importing
+// store alone stays free of third-party dependencies.
+package sqlite
 
 import (
 	"context"
@@ -6,9 +9,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/denisaditya0/gokata/store"
 	_ "modernc.org/sqlite"
 )
 
@@ -18,7 +24,7 @@ type SQLite struct {
 	db *sql.DB
 }
 
-var _ Store = (*SQLite)(nil)
+var _ store.Store = (*SQLite)(nil)
 
 // NewSQLite opens dsn (a file path or ":memory:") and creates the schema.
 func NewSQLite(dsn string) (*SQLite, error) {
@@ -62,7 +68,61 @@ func NewSQLite(dsn string) (*SQLite, error) {
 // Close releases the database handle.
 func (s *SQLite) Close() error { return s.db.Close() }
 
-func (s *SQLite) Put(ctx context.Context, run Run) error {
+func init() {
+	_ = store.RegisterStore("sqlite", func(opts map[string]any) (store.Store, error) {
+		dsn, ok := opts["dsn"].(string)
+		if !ok || dsn == "" {
+			return nil, fmt.Errorf("store: sqlite: plugins.store.dsn must be a non-empty string")
+		}
+		return NewSQLite(dsn)
+	})
+}
+
+var (
+	idPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	namePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+)
+
+func validRunID(id string) bool {
+	return idPattern.MatchString(id) && !windowsReserved(id)
+}
+
+func validArtifactName(name string) bool {
+	return namePattern.MatchString(name) && name != "." && name != ".." && !windowsReserved(name)
+}
+
+// windowsReserved rejects device names that would redirect file operations on
+// Windows, matching the filesystem backend's validation.
+func windowsReserved(name string) bool {
+	base := name
+	if i := strings.IndexByte(base, '.'); i >= 0 {
+		base = base[:i]
+	}
+	switch strings.ToUpper(base) {
+	case "CON", "PRN", "AUX", "NUL":
+		return true
+	}
+	if len(base) == 4 {
+		prefix, digit := strings.ToUpper(base[:3]), base[3]
+		if (prefix == "COM" || prefix == "LPT") && digit >= '1' && digit <= '9' {
+			return true
+		}
+	}
+	return false
+}
+
+func encodeLabels(labels map[string][]string) (string, error) {
+	if labels == nil {
+		return "{}", nil
+	}
+	data, err := json.Marshal(labels)
+	if err != nil {
+		return "", fmt.Errorf("store: encode labels: %w", err)
+	}
+	return string(data), nil
+}
+
+func (s *SQLite) Put(ctx context.Context, run store.Run) error {
 	if !validRunID(run.ID) {
 		return fmt.Errorf("store: invalid run id %q", run.ID)
 	}
@@ -90,16 +150,16 @@ func (s *SQLite) Put(ctx context.Context, run Run) error {
 	return ctx.Err()
 }
 
-func (s *SQLite) Get(ctx context.Context, id string) (Run, error) {
+func (s *SQLite) Get(ctx context.Context, id string) (store.Run, error) {
 	if !validRunID(id) {
-		return Run{}, fmt.Errorf("store: invalid run id %q", id)
+		return store.Run{}, fmt.Errorf("store: invalid run id %q", id)
 	}
 	run, err := scanRun(s.db.QueryRowContext(ctx, runColumns+` WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return Run{}, fmt.Errorf("%w: run %s", ErrNotFound, id)
+		return store.Run{}, fmt.Errorf("%w: run %s", store.ErrNotFound, id)
 	}
 	if err != nil {
-		return Run{}, fmt.Errorf("store: get run %s: %w", id, err)
+		return store.Run{}, fmt.Errorf("store: get run %s: %w", id, err)
 	}
 	return run, ctx.Err()
 }
@@ -110,30 +170,30 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
-func scanRun(row scanner) (Run, error) {
-	var run Run
+func scanRun(row scanner) (store.Run, error) {
+	var run store.Run
 	var createdAt, updatedAt int64
 	var labels string
 	if err := row.Scan(&run.ID, &run.SHA, &run.Status, &createdAt, &updatedAt, &labels); err != nil {
-		return Run{}, err
+		return store.Run{}, err
 	}
 	run.CreatedAt = time.Unix(0, createdAt).UTC()
 	run.UpdatedAt = time.Unix(0, updatedAt).UTC()
 	if labels != "" && labels != "{}" {
 		if err := json.Unmarshal([]byte(labels), &run.Labels); err != nil {
-			return Run{}, err
+			return store.Run{}, err
 		}
 	}
 	return run, nil
 }
 
-func (s *SQLite) List(ctx context.Context) ([]Run, error) {
+func (s *SQLite) List(ctx context.Context) ([]store.Run, error) {
 	rows, err := s.db.QueryContext(ctx, runColumns+` ORDER BY created_at ASC, id ASC`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var runs []Run
+	var runs []store.Run
 	for rows.Next() {
 		run, err := scanRun(rows)
 		if err != nil {
@@ -196,7 +256,7 @@ func (s *SQLite) GetArtifact(ctx context.Context, id, name string) ([]byte, erro
 	var data []byte
 	err := s.db.QueryRowContext(ctx, `SELECT data FROM artifacts WHERE run_id = ? AND name = ?`, id, name).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("%w: artifact %s/%s", ErrNotFound, id, name)
+		return nil, fmt.Errorf("%w: artifact %s/%s", store.ErrNotFound, id, name)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("store: get artifact %s/%s: %w", id, name, err)
@@ -204,7 +264,7 @@ func (s *SQLite) GetArtifact(ctx context.Context, id, name string) ([]byte, erro
 	return data, ctx.Err()
 }
 
-func (s *SQLite) Retain(ctx context.Context, policy Policy) (int, error) {
+func (s *SQLite) Retain(ctx context.Context, policy store.Policy) (int, error) {
 	if policy.MaxRuns < 0 || policy.MaxAge < 0 {
 		return 0, errors.New("store: negative retention policy")
 	}
@@ -222,7 +282,7 @@ func (s *SQLite) Retain(ctx context.Context, policy Policy) (int, error) {
 		}
 	}
 	if policy.MaxRuns > 0 {
-		var kept []Run
+		var kept []store.Run
 		for _, run := range runs {
 			if !remove[run.ID] {
 				kept = append(kept, run)
@@ -248,23 +308,4 @@ func (s *SQLite) Retain(ctx context.Context, policy Policy) (int, error) {
 		deleted++
 	}
 	return deleted, nil
-}
-
-func validRunID(id string) bool {
-	return idPattern.MatchString(id) && !windowsReserved(id)
-}
-
-func validArtifactName(name string) bool {
-	return namePattern.MatchString(name) && name != "." && name != ".." && !windowsReserved(name)
-}
-
-func encodeLabels(labels map[string][]string) (string, error) {
-	if labels == nil {
-		return "{}", nil
-	}
-	data, err := json.Marshal(labels)
-	if err != nil {
-		return "", fmt.Errorf("store: encode labels: %w", err)
-	}
-	return string(data), nil
 }

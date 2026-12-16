@@ -90,11 +90,4 @@ func init() {
 		}
 		return NewFS(path)
 	})
-	_ = RegisterStore("sqlite", func(opts map[string]any) (Store, error) {
-		dsn, ok := opts["dsn"].(string)
-		if !ok || dsn == "" {
-			return nil, fmt.Errorf("store: sqlite: plugins.store.dsn must be a non-empty string")
-		}
-		return NewSQLite(dsn)
-	})
 }

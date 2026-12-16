@@ -13,6 +13,7 @@ import (
 	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/serve"
 	"github.com/denisaditya0/gokata/store"
+	_ "github.com/denisaditya0/gokata/store/sqlite"
 )
 
 var version = "dev"

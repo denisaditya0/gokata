@@ -1,0 +1,165 @@
+package sqlite
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/denisaditya0/gokata/store"
+)
+
+func runContract(t *testing.T, newStore func(*testing.T) store.Store) {
+	t.Helper()
+	ctx := context.Background()
+	s := newStore(t)
+	if closer, ok := s.(interface{ Close() error }); ok {
+		defer closer.Close()
+	}
+
+	older := store.Run{ID: "run-a", Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
+	newer := store.Run{ID: "run-b", Status: "failed", CreatedAt: time.Now()}
+	for _, run := range []store.Run{newer, older} {
+		if err := s.Put(ctx, run); err != nil {
+			t.Fatalf("Put(%s): %v", run.ID, err)
+		}
+	}
+	got, err := s.Get(ctx, "run-a")
+	if err != nil || got.Status != "passed" || got.Labels["stage"][0] != "sit" {
+		t.Fatalf("Get(run-a) = %+v, %v", got, err)
+	}
+	runs, err := s.List(ctx)
+	if err != nil || len(runs) != 2 || runs[0].ID != "run-a" || runs[1].ID != "run-b" {
+		t.Fatalf("List = %+v, %v (want oldest first)", runs, err)
+	}
+	updated := older
+	updated.Status = "cancelled"
+	if err := s.Put(ctx, updated); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.Get(ctx, "run-a")
+	if got.Status != "cancelled" || !got.CreatedAt.Equal(older.CreatedAt) {
+		t.Errorf("re-Put did not replace the record: %+v", got)
+	}
+
+	if err := s.PutArtifact(ctx, "run-a", "ginkgo.json", []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := s.GetArtifact(ctx, "run-a", "ginkgo.json")
+	if err != nil || string(data) != "{}" {
+		t.Fatalf("GetArtifact = %q, %v", data, err)
+	}
+	if _, err := s.GetArtifact(ctx, "run-a", "absent.json"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("missing artifact: %v", err)
+	}
+	if _, err := s.Get(ctx, "absent"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("missing run: %v", err)
+	}
+	if err := s.PutArtifact(ctx, "run-b", "../escape", []byte("x")); err == nil {
+		t.Error("traversal artifact name accepted")
+	}
+	if err := s.Put(ctx, store.Run{ID: "../escape"}); err == nil {
+		t.Error("traversal run id accepted")
+	}
+
+	if removed, err := s.Retain(ctx, store.Policy{MaxRuns: 1}); err != nil || removed != 1 {
+		t.Fatalf("Retain = %d, %v", removed, err)
+	}
+	runs, _ = s.List(ctx)
+	if len(runs) != 1 || runs[0].ID != "run-b" {
+		t.Errorf("after Retain: %+v", runs)
+	}
+	if err := s.Remove(ctx, "run-b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(ctx, "run-b"); err != nil {
+		t.Errorf("Remove must be idempotent: %v", err)
+	}
+	if _, err := s.Retain(ctx, store.Policy{MaxRuns: -1}); err == nil {
+		t.Error("negative policy accepted")
+	}
+}
+
+func TestSQLiteContract(t *testing.T) {
+	runContract(t, func(t *testing.T) store.Store {
+		db, err := NewSQLite(":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return db
+	})
+}
+
+func TestSQLiteReopensFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "runs.db")
+	first, err := NewSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := first.Put(ctx, store.Run{ID: "run-1", Status: "passed"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, err := NewSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	run, err := second.Get(ctx, "run-1")
+	if err != nil || run.Status != "passed" {
+		t.Fatalf("reopened run = %+v, %v", run, err)
+	}
+}
+
+func TestSQLiteRetainRemovesArtifacts(t *testing.T) {
+	db, err := NewSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if err := db.Put(ctx, store.Run{ID: "run-1", Status: "passed", CreatedAt: now.Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Put(ctx, store.Run{ID: "run-2", Status: "passed", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.PutArtifact(ctx, "run-1", "ginkgo.json", []byte("{}")); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := db.Retain(ctx, store.Policy{MaxRuns: 1})
+	if err != nil || removed != 1 {
+		t.Fatalf("Retain = %d, %v", removed, err)
+	}
+	if _, err := db.GetArtifact(ctx, "run-1", "ginkgo.json"); err == nil {
+		t.Error("artifact survived removal of its run")
+	}
+}
+
+func TestFromConfigSelectsSQLite(t *testing.T) {
+	st, err := store.FromConfig(map[string]map[string]any{
+		"store": {"type": "sqlite", "dsn": ":memory:"},
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, ok := st.(*SQLite)
+	if !ok {
+		t.Fatalf("store = %T, want *SQLite", st)
+	}
+	db.Close()
+}
+
+func TestFromConfigRejectsNonStringSQLiteDSN(t *testing.T) {
+	_, err := store.FromConfig(map[string]map[string]any{
+		"store": {"type": "sqlite", "dsn": 123},
+	}, "")
+	if err == nil || !strings.Contains(err.Error(), "dsn must be a non-empty string") {
+		t.Fatalf("error = %v", err)
+	}
+}

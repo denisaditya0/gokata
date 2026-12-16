@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -38,17 +37,8 @@ func benchNewFS(b *testing.B) Store {
 	return s
 }
 
-func benchNewSQLite(b *testing.B) Store {
-	s, err := NewSQLite(filepath.Join(b.TempDir(), "runs.db"))
-	if err != nil {
-		b.Fatal(err)
-	}
-	b.Cleanup(func() { s.Close() })
-	return s
-}
-
-func benchStoreList(b *testing.B, factory func(*testing.B) Store) {
-	s := factory(b)
+func BenchmarkFSList1000(b *testing.B) {
+	s := benchNewFS(b)
 	seedBenchRuns(b, s)
 	ctx := context.Background()
 	b.ResetTimer()
@@ -59,8 +49,8 @@ func benchStoreList(b *testing.B, factory func(*testing.B) Store) {
 	}
 }
 
-func benchStoreArtifact(b *testing.B, factory func(*testing.B) Store) {
-	s := factory(b)
+func BenchmarkFSGetArtifact1000(b *testing.B) {
+	s := benchNewFS(b)
 	id := seedBenchRuns(b, s)
 	ctx := context.Background()
 	b.ResetTimer()
@@ -69,12 +59,4 @@ func benchStoreArtifact(b *testing.B, factory func(*testing.B) Store) {
 			b.Fatal(err)
 		}
 	}
-}
-
-func BenchmarkFSList1000(b *testing.B)        { benchStoreList(b, benchNewFS) }
-func BenchmarkSQLiteList1000(b *testing.B)    { benchStoreList(b, benchNewSQLite) }
-func BenchmarkFSGetArtifact1000(b *testing.B) { benchStoreArtifact(b, benchNewFS) }
-
-func BenchmarkSQLiteGetArtifact1000(b *testing.B) {
-	benchStoreArtifact(b, benchNewSQLite)
 }
