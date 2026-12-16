@@ -178,7 +178,18 @@ func runReport(args []string) int {
 		fmt.Fprintf(os.Stderr, "report: %v\n", err)
 		return 1
 	}
-	data, err := report.Render(*format, result)
+	var templates report.Templates
+	if rawTemplates, err := st.GetArtifact(ctx, runID, report.TemplatesArtifact); err == nil {
+		templates, err = report.ParseTemplates(rawTemplates)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "report: %v\n", err)
+			return 1
+		}
+	} else if !errors.Is(err, store.ErrNotFound) {
+		fmt.Fprintf(os.Stderr, "report: %v\n", err)
+		return 1
+	}
+	data, err := report.RenderWith(*format, result, templates)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "report: %v\n", err)
 		return 1

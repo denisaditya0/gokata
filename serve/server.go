@@ -314,7 +314,18 @@ func (s *Server) getReport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "report: unsupported format "+format, http.StatusBadRequest)
 		return
 	}
-	data, err := report.Render(format, result)
+	var templates report.Templates
+	if rawTemplates, err := s.Store.GetArtifact(r.Context(), id, report.TemplatesArtifact); err == nil {
+		templates, err = report.ParseTemplates(rawTemplates)
+		if err != nil {
+			writeInternalError(w, err)
+			return
+		}
+	} else if !errors.Is(err, store.ErrNotFound) {
+		writeStoreError(w, err)
+		return
+	}
+	data, err := report.RenderWith(format, result, templates)
 	if err != nil {
 		writeInternalError(w, err)
 		return

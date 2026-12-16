@@ -2,6 +2,7 @@ package serve
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -118,7 +119,11 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		dataEnv: r.DataEnv, runContext: r.RunContext,
 	}
 	binary, dir := r.Binary, r.Dir
+	var templates report.Templates
 	if r.Workspace != nil {
+		// Workspace runs always scope report templates to the checkout, even
+		// when it declares none, so server-startup templates cannot leak in.
+		templates = report.Templates{}
 		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, req.Ref)
 		if err != nil {
 			return r.finish(storeCtx, run, "error", err)
@@ -157,14 +162,30 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 				return r.finish(storeCtx, run, "error", err)
 			}
 			opts.applyConfig(cfg)
+			loaded, err := report.LoadTemplates(cfg.Plugins, sourceDir)
+			if err != nil {
+				return r.finish(storeCtx, run, "error", err)
+			}
+			if loaded != nil {
+				templates = loaded
+			}
 			break
 		}
 	}
-	return r.startWithBinary(runCtx, run, req, binary, dir, opts)
+	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates)
 }
 
-func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions) error {
+func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates) error {
 	storeCtx := context.WithoutCancel(ctx)
+	if templates != nil {
+		data, err := json.Marshal(templates)
+		if err != nil {
+			return r.finish(storeCtx, run, "error", err)
+		}
+		if err := r.Store.PutArtifact(storeCtx, run.ID, report.TemplatesArtifact, data); err != nil {
+			return r.finish(storeCtx, run, "error", err)
+		}
+	}
 	tmp, err := os.MkdirTemp("", "gokata-run-")
 	if err != nil {
 		return r.finish(storeCtx, run, "error", err)

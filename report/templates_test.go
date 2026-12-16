@@ -47,6 +47,54 @@ func TestApplyTemplates(t *testing.T) {
 	}
 }
 
+func TestRenderWithTemplates(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report.tmpl")
+	if err := os.WriteFile(path, []byte("checkout {{.RunID}}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	templates, err := LoadTemplates(map[string]map[string]any{
+		"report": {"templates": map[string]any{"html": "report.tmpl"}},
+	}, dir)
+	if err != nil || templates["html"] != "checkout {{.RunID}}" {
+		t.Fatalf("LoadTemplates = %v, %v", templates, err)
+	}
+	defer RegisterHTMLTemplate(defaultHTML)
+	defer RegisterTemplate(defaultMarkdown)
+	if err := RegisterHTMLTemplate("server {{.RunID}}"); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := RenderWith("html", RunResult{RunID: "run-1"}, templates)
+	if err != nil || string(data) != "checkout run-1" {
+		t.Fatalf("scoped html = %q, %v", data, err)
+	}
+	data, err = RenderWith("html", RunResult{RunID: "run-2", Status: "passed"}, Templates{})
+	if err != nil || !strings.Contains(string(data), "<!DOCTYPE html>") || strings.Contains(string(data), "server") {
+		t.Errorf("empty scoped html = %q, %v", data, err)
+	}
+	data, err = RenderWith("html", RunResult{RunID: "run-3"}, nil)
+	if err != nil || string(data) != "server run-3" {
+		t.Errorf("nil templates html = %q, %v", data, err)
+	}
+	data, err = RenderWith("markdown", RunResult{RunID: "run-4"}, Templates{"markdown": "md {{.RunID}}"})
+	if err != nil || string(data) != "md run-4\n" {
+		t.Errorf("scoped markdown = %q, %v", data, err)
+	}
+	data, err = RenderWith("json", RunResult{RunID: "run-5"}, templates)
+	if err != nil || !strings.Contains(string(data), `"runId": "run-5"`) {
+		t.Errorf("json with templates = %q, %v", data, err)
+	}
+	encoded, err := EncodeTemplates(templates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseTemplates(encoded)
+	if err != nil || parsed["html"] != templates["html"] {
+		t.Errorf("ParseTemplates = %v, %v", parsed, err)
+	}
+}
+
 func TestApplyTemplatesRejectsBadConfig(t *testing.T) {
 	if err := ApplyTemplates(nil, "."); err != nil {
 		t.Fatalf("no config: %v", err)
@@ -79,5 +127,14 @@ func TestApplyTemplatesRejectsBadConfig(t *testing.T) {
 	}
 	if err := ApplyTemplates(malformed, dir); err == nil {
 		t.Error("malformed templates block accepted")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "bad.tmpl"), []byte("{{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badSyntax := map[string]map[string]any{
+		"report": {"templates": map[string]any{"html": "bad.tmpl"}},
+	}
+	if err := ApplyTemplates(badSyntax, dir); err == nil {
+		t.Error("malformed template syntax accepted")
 	}
 }

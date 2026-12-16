@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/denisaditya0/gokata/events"
+	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/suite"
 	"github.com/denisaditya0/gokata/workspace"
 )
 
@@ -106,6 +108,66 @@ func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	if len(records) < 2 || records[0].Type != events.EventSuiteStart ||
 		records[len(records)-1].Type != events.EventSuiteEnd {
 		t.Errorf("suite boundaries missing from events: %+v", records)
+	}
+	templateData, err := st.GetArtifact(context.Background(), "run-1", report.TemplatesArtifact)
+	if err != nil {
+		t.Fatalf("templates artifact missing: %v", err)
+	}
+	templates, err := report.ParseTemplates(templateData)
+	if err != nil || len(templates) != 0 {
+		t.Errorf("templates = %v, %v (want empty scoped set)", templates, err)
+	}
+}
+
+func TestWorkspaceRunnerUsesCheckoutReportTemplates(t *testing.T) {
+	repo, _ := gitSuiteFixture(t)
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, path), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("gokata.yml", "plugins:\n  report:\n    templates:\n      html: report.tmpl\n")
+	write("report.tmpl", "checkout {{.RunID}}")
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("add", ".")
+	git("commit", "-q", "-m", "templates")
+	sha := git("rev-parse", "HEAD")
+
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{Store: st, Workspace: ws, RepoURL: repo, SuitePkg: "./tests/scenarios"}
+	run := store.Run{ID: "run-tpl", Status: "queued"}
+	if err := runner.Start(context.Background(), run, RunRequest{Ref: sha, Mode: "real"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	rawTemplates, err := st.GetArtifact(context.Background(), "run-tpl", report.TemplatesArtifact)
+	if err != nil {
+		t.Fatalf("templates artifact missing: %v", err)
+	}
+	templates, err := report.ParseTemplates(rawTemplates)
+	if err != nil || templates["html"] != "checkout {{.RunID}}" {
+		t.Fatalf("templates = %v, %v", templates, err)
+	}
+	srv := New(st, suite.Model{})
+	rec := request(t, srv.Handler(), "GET", "/v1/runs/run-tpl/report?format=html", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "checkout run-tpl") {
+		t.Errorf("workspace report = %d %q", rec.Code, rec.Body.String())
 	}
 }
 

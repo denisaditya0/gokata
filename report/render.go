@@ -39,13 +39,34 @@ func Register(name string, r Renderer) error {
 }
 
 func Render(name string, result RunResult) ([]byte, error) {
+	return renderRegistered(name, redactResult(events.NewRedactor(), result))
+}
+
+// RenderWith renders with a per-run template set. A nil map keeps the process
+// templates (Render behavior); a non-nil map scopes html/markdown to those
+// templates and built-in defaults, ignoring process templates.
+func RenderWith(name string, result RunResult, templates Templates) ([]byte, error) {
+	if templates == nil {
+		return Render(name, result)
+	}
+	result = redactResult(events.NewRedactor(), result)
+	switch name {
+	case "markdown":
+		return renderMarkdownWith(result, templates["markdown"])
+	case "html":
+		return renderHTMLWith(result, templates["html"])
+	}
+	return renderRegistered(name, result)
+}
+
+func renderRegistered(name string, result RunResult) ([]byte, error) {
 	renderersMu.RLock()
 	r, ok := renderers[name]
 	renderersMu.RUnlock()
 	if !ok {
 		return nil, fmt.Errorf("report: unknown renderer %q", name)
 	}
-	return r(redactResult(events.NewRedactor(), result))
+	return r(result)
 }
 
 func init() {
@@ -130,8 +151,9 @@ Status: {{.Status}}
 {{end}}`
 
 var (
-	markdownMu   sync.RWMutex
-	markdownTmpl = template.Must(template.New("report").Parse(defaultMarkdown))
+	defaultMarkdownTmpl = template.Must(template.New("report").Parse(defaultMarkdown))
+	markdownMu          sync.RWMutex
+	markdownTmpl        = defaultMarkdownTmpl
 )
 
 // RegisterTemplate lets a client replace the markdown layout without changing
@@ -151,6 +173,22 @@ func renderMarkdown(result RunResult) ([]byte, error) {
 	markdownMu.RLock()
 	tmpl := markdownTmpl
 	markdownMu.RUnlock()
+	return executeMarkdown(tmpl, result)
+}
+
+func renderMarkdownWith(result RunResult, text string) ([]byte, error) {
+	tmpl := defaultMarkdownTmpl
+	if text != "" {
+		parsed, err := template.New("client-report").Parse(text)
+		if err != nil {
+			return nil, fmt.Errorf("report: template: %w", err)
+		}
+		tmpl = parsed
+	}
+	return executeMarkdown(tmpl, result)
+}
+
+func executeMarkdown(tmpl *template.Template, result RunResult) ([]byte, error) {
 	var b bytes.Buffer
 	if err := tmpl.Execute(&b, result); err != nil {
 		return nil, err
@@ -174,8 +212,9 @@ const defaultHTML = `<!DOCTYPE html>
 `
 
 var (
-	htmlMu   sync.RWMutex
-	htmlTmpl = htmltemplate.Must(htmltemplate.New("html-report").Parse(defaultHTML))
+	defaultHTMLTmpl = htmltemplate.Must(htmltemplate.New("html-report").Parse(defaultHTML))
+	htmlMu          sync.RWMutex
+	htmlTmpl        = defaultHTMLTmpl
 )
 
 // RegisterHTMLTemplate replaces the HTML layout. Client templates are trusted
@@ -198,6 +237,25 @@ type htmlView struct {
 }
 
 func renderHTML(result RunResult) ([]byte, error) {
+	htmlMu.RLock()
+	tmpl := htmlTmpl
+	htmlMu.RUnlock()
+	return executeHTML(tmpl, result)
+}
+
+func renderHTMLWith(result RunResult, text string) ([]byte, error) {
+	tmpl := defaultHTMLTmpl
+	if text != "" {
+		parsed, err := htmltemplate.New("client-html-report").Parse(text)
+		if err != nil {
+			return nil, fmt.Errorf("report: html template: %w", err)
+		}
+		tmpl = parsed
+	}
+	return executeHTML(tmpl, result)
+}
+
+func executeHTML(tmpl *htmltemplate.Template, result RunResult) ([]byte, error) {
 	startedAt := "unknown"
 	if !result.StartedAt.IsZero() {
 		startedAt = result.StartedAt.Format(time.RFC3339)
@@ -216,9 +274,6 @@ func renderHTML(result RunResult) ([]byte, error) {
 			view.Skipped++
 		}
 	}
-	htmlMu.RLock()
-	tmpl := htmlTmpl
-	htmlMu.RUnlock()
 	var b bytes.Buffer
 	if err := tmpl.Execute(&b, view); err != nil {
 		return nil, err

@@ -238,7 +238,16 @@ func (s *Server) getReport(arguments json.RawMessage) (string, bool) {
 	if err != nil {
 		return "get_report: " + err.Error(), true
 	}
-	data, err := report.Render(format, result)
+	var templates report.Templates
+	if rawTemplates, err := s.Store.GetArtifact(ctx, params.RunID, report.TemplatesArtifact); err == nil {
+		templates, err = report.ParseTemplates(rawTemplates)
+		if err != nil {
+			return "get_report: " + err.Error(), true
+		}
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return "get_report: " + err.Error(), true
+	}
+	data, err := report.RenderWith(format, result, templates)
 	if err != nil {
 		return err.Error(), true
 	}
