@@ -57,6 +57,7 @@ DESIGN.md §13.
 | `config/` | `gokata.yml` loader, label namespaces, run context |
 | `httpx/` | HTTP client, validators, config, redaction |
 | `events/` | NDJSON event stream |
+| `serve/` | REST/SSE adapter, queue, workspace runner wiring |
 | `store/` | run Store port, filesystem and SQLite backends, plugin registry |
 | `trend/` | pure run-history projections: pass-rate buckets, flake detection |
 | `report/` | run-result renderers (json/junit/markdown/html) + client templates |
