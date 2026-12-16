@@ -2,6 +2,7 @@
 package lint
 
 import (
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -14,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
+	"github.com/denisaditya0/gokata/codegen"
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/suite"
 	"gopkg.in/yaml.v3"
@@ -75,12 +77,46 @@ func RunPathsWithConfig(scenariosDir, stepsDir string, cfg *config.Config) (*Rep
 	if cfg.Data.Source != "hooks" {
 		checkDataKeys(report, scenarios, filepath.Join(root, "tests", "data"))
 	}
-	checkRegistrationDrift(report, scenarios, filepath.Join(root, "tests", "scenarios"))
+	genPath := filepath.Join(root, "tests", "scenarios", "generated_test.go")
+	if _, err := os.Stat(genPath); err == nil {
+		checkGeneratedDrift(report, scenarios, genPath)
+	} else {
+		checkRegistrationDrift(report, scenarios, filepath.Join(root, "tests", "scenarios"))
+	}
 	return report, nil
 }
 
-// checkRegistrationDrift keeps YAML and Go registrations in step until YAML
-// becomes the single source and generates the Go file.
+// checkGeneratedDrift compares the whole rendered file, so edits to data,
+// labels, steps, serial or service are caught, not just renamed scenarios.
+func checkGeneratedDrift(report *Report, scenarios []suite.Scenario, genPath string) {
+	actual, err := os.ReadFile(genPath)
+	if err != nil {
+		report.add(Finding{
+			Code: "W107", Severity: Warning, Where: filepath.Base(genPath),
+			Message: "generated registrations missing; run gokata gen",
+		})
+		return
+	}
+	packageName := generatedPackage(actual)
+	expected, err := codegen.ScenariosWithPackage(scenarios, packageName)
+	if err != nil || !bytes.Equal(expected, actual) {
+		report.add(Finding{
+			Code: "W107", Severity: Warning, Where: filepath.Base(genPath),
+			Message: "scenario YAML differs from generated registrations; run gokata gen",
+		})
+	}
+}
+
+func generatedPackage(source []byte) string {
+	file, err := parser.ParseFile(token.NewFileSet(), "generated_test.go", source, parser.PackageClauseOnly)
+	if err != nil || file.Name == nil || file.Name.Name == "" {
+		return "features_test"
+	}
+	return file.Name.Name
+}
+
+// checkRegistrationDrift is the name-based fallback for older suites that have
+// no generated file. New suites use checkGeneratedDrift for full parity.
 func checkRegistrationDrift(report *Report, scenarios []suite.Scenario, goDir string) {
 	if _, err := os.Stat(goDir); err != nil {
 		return // no Go registration directory in this suite

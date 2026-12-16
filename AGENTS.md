@@ -58,11 +58,12 @@ DESIGN.md §13.
 | `report/` | run-result renderers (json/junit/markdown/html) + client templates |
 | `registry/` | service → keyword map |
 | `astx/`, `graph/` | shipped in phases 1 / 2; graph owns journey/mindmap projections |
+| `codegen/` | YAML → generated Ginkgo registrations (`gokata gen`) |
 | `scenarios/` | authoring YAML (parsed by `gokata suite`) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations |
 | `lsp/` | LSP wire + static keyword index (stdio) |
 | `mcp/` | MCP tools: list_steps, validate, dry_run, trigger_run, get_report, get_flakes |
-| `cmd/gokata/` | CLI (`version`, `suite`, `astx`, `lint`, `run`, `report`, `serve`, `demo`) |
+| `cmd/gokata/` | CLI (`version`, `suite`, `astx`, `lint`, `gen`, `run`, `report`, `serve`, `demo`) |
 | `web/`, `cmd/gokata-web/` | standalone TestOps-style console over REST |
 | `cmd/gokata-ls/` | LSP binary: completion + go-to-keyword |
 | `cmd/gokata-mcp/` | MCP binary: agent authoring tools |

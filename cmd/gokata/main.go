@@ -42,6 +42,8 @@ func main() {
 		os.Exit(runAstx(args[1:]))
 	case "lint":
 		os.Exit(runLint(args[1:]))
+	case "gen":
+		os.Exit(runGen(args[1:]))
 	case "serve":
 		os.Exit(runServe(args[1:]))
 	case "run":
@@ -67,6 +69,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  suite --events F --steps DIR  enrich the model with a scan stream + astx detail")
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
+	fmt.Fprintln(w, "  gen               generate Ginkgo registrations from scenarios/*.yml (--scenarios DIR --out FILE --package NAME)")
 	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV --dev)")
 	fmt.Fprintln(w, "  run               execute a suite binary (flags: --binary PATH --mode real|dry|scan --filter F --data-env ENV --store DIR)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (flags: --format json|junit|markdown|html --out FILE --store DIR)")

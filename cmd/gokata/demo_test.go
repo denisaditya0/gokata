@@ -15,7 +15,22 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 		t.Fatalf("demo init = %d", code)
 	}
 	contents := map[string]string{}
-	for _, file := range demoFiles("example.com/x") {
+	scaffold, err := demoFiles("example.com/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, file := range scaffold {
+		names[file.name] = true
+	}
+	for _, stale := range []string{
+		"tests/scenarios/demo_test.go", "tests/scenarios/user_test.go", "tests/scenarios/product_test.go",
+	} {
+		if names[stale] {
+			t.Errorf("stale hand-written registration %s", stale)
+		}
+	}
+	for _, file := range scaffold {
 		path := filepath.Join(dir, file.name)
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -74,7 +89,7 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 		t.Error("generated store should live under reports/")
 	}
 	for _, want := range []string{
-		"scenarios/*.yml", "tests/scenarios/*.go", "data: key",
+		"scenarios/*.yml", "tests/scenarios/generated_test.go", "data: key",
 		"tests/data/<env>.yaml", "tests/data/service/<service>/<env>.yaml",
 		"reports/", "tests/steps/service/<service>/*.go",
 	} {
@@ -102,7 +117,10 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 }
 
 func TestDemoInitFixtureKeysMatchDataFields(t *testing.T) {
-	files := demoFiles("example.com/x")
+	files, err := demoFiles("example.com/x")
+	if err != nil {
+		t.Fatal(err)
+	}
 	contents := map[string]string{}
 	for _, file := range files {
 		contents[file.name] = file.body
@@ -113,7 +131,7 @@ func TestDemoInitFixtureKeysMatchDataFields(t *testing.T) {
 		"product": {"get-product"},
 	}
 	for service, keys := range services {
-		goSuite := contents["tests/scenarios/"+service+"_test.go"]
+		goSuite := contents["tests/scenarios/generated_test.go"]
 		fixture := contents["tests/data/service/"+service+"/sit.yaml"]
 		yaml := contents["scenarios/"+service+".yml"]
 		for _, key := range keys {

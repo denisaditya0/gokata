@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/denisaditya0/gokata/astx"
+	"github.com/denisaditya0/gokata/codegen"
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/suite"
 )
@@ -89,6 +90,97 @@ func TestRegistrationDriftWarning(t *testing.T) {
 	}
 	if count != 1 {
 		t.Errorf("W107 with no registrations = %d, want 1: %s", count, report.Text())
+	}
+}
+
+func TestGeneratedFileDriftWarning(t *testing.T) {
+	root := t.TempDir()
+	scenariosDir := filepath.Join(root, "scenarios")
+	goDir := filepath.Join(root, "tests", "scenarios")
+	stepsDir := filepath.Join(root, "tests", "steps")
+	for _, dir := range []string{scenariosDir, goDir, stepsDir} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yamlPath := filepath.Join(scenariosDir, "login.yml")
+	body := "scenarios:\n  - scenario: Login\n    service: auth\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n"
+	if err := os.WriteFile(yamlPath, []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	scenarios, err := suite.LoadScenarioDir(scenariosDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := codegen.Scenarios(scenarios)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genPath := filepath.Join(goDir, "generated_test.go")
+	if err := os.WriteFile(genPath, source, 0644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunPathsWithConfig(scenariosDir, stepsDir, &config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "W107" {
+			t.Fatalf("fresh generated file flagged: %s", report.Text())
+		}
+	}
+	edited := "scenarios:\n  - scenario: Login\n    service: auth\n    data: login\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n"
+	if err := os.WriteFile(yamlPath, []byte(edited), 0644); err != nil {
+		t.Fatal(err)
+	}
+	report, err = RunPathsWithConfig(scenariosDir, stepsDir, &config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, finding := range report.Findings {
+		if finding.Code == "W107" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("edited YAML did not flag generated drift: %s", report.Text())
+	}
+}
+
+func TestGeneratedCustomPackageHasNoDrift(t *testing.T) {
+	root := t.TempDir()
+	scenariosDir := filepath.Join(root, "scenarios")
+	goDir := filepath.Join(root, "tests", "scenarios")
+	stepsDir := filepath.Join(root, "tests", "steps")
+	for _, dir := range []string{scenariosDir, goDir, stepsDir} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yaml := "scenarios:\n  - scenario: Login\n    service: auth\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n"
+	if err := os.WriteFile(filepath.Join(scenariosDir, "login.yml"), []byte(yaml), 0644); err != nil {
+		t.Fatal(err)
+	}
+	scenarios, err := suite.LoadScenarioDir(scenariosDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := codegen.ScenariosWithPackage(scenarios, "custom_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(goDir, "generated_test.go"), source, 0644); err != nil {
+		t.Fatal(err)
+	}
+	report, err := RunPathsWithConfig(scenariosDir, stepsDir, &config.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, finding := range report.Findings {
+		if finding.Code == "W107" {
+			t.Errorf("custom package flagged as drift: %s", report.Text())
+		}
 	}
 }
 
