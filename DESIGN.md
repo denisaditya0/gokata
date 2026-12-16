@@ -1053,6 +1053,7 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 | **0.6.17** | dev rebuild: `--dev` keys the binary cache by working-tree content, REST source status/rebuild, web dev panel, `W107` YAML↔Go drift lint |
 | **0.6.18** | YAML-authoritative codegen: pure `codegen/` renderer and `gokata gen`; `demo init` emits generated registrations |
 | **0.6.19** | `authoring.source: yaml\|go`; AST loading of `RunScenarios` for Go-authoritative suites; `demo init` ships no scenario YAML; fixtures confined to `tests/data` |
+| **0.6.20** | editor integration: `demo init` ships `.zed/tasks.json` (`gokata: lint suite`, `gokata: suite model`); Zed tasks run via `task: spawn` with the CLI on PATH |
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 

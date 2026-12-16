@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"go/parser"
 	"go/token"
 	"os"
@@ -91,6 +92,7 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 	}
 	for _, want := range []string{
 		"authoring.source: go", "tests/scenarios/generated_test.go", "data: key",
+		".zed/tasks.json",
 		"tests/data/<env>.yaml", "tests/data/service/<service>/<env>.yaml",
 		"reports/", "tests/steps/service/<service>/*.go",
 	} {
@@ -145,6 +147,41 @@ func TestDemoInitFixtureKeysMatchDataFields(t *testing.T) {
 		if !strings.Contains(contents["tests/data/sit.yaml"], `"`+key+`":`) {
 			t.Errorf("canonical fixture missing %q", key)
 		}
+	}
+}
+
+func TestDemoZedTasks(t *testing.T) {
+	files, err := demoFiles("example.com/x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body, readme string
+	for _, file := range files {
+		if file.name == ".zed/tasks.json" {
+			body = file.body
+		}
+		if file.name == "README.md" {
+			readme = file.body
+		}
+	}
+	if body == "" {
+		t.Fatal(".zed/tasks.json not scaffolded")
+	}
+	var tasks []map[string]any
+	if err := json.Unmarshal([]byte(body), &tasks); err != nil {
+		t.Fatalf("zed tasks is not JSON: %v", err)
+	}
+	found := map[string]string{}
+	for _, task := range tasks {
+		label, _ := task["label"].(string)
+		command, _ := task["command"].(string)
+		found[label] = command
+	}
+	if found["gokata: lint suite"] != "gokata lint" || found["gokata: suite model"] != "gokata suite" {
+		t.Errorf("Zed tasks missing or wrong: %s", body)
+	}
+	if !strings.Contains(readme, "task: spawn") || !strings.Contains(readme, "PATH") {
+		t.Errorf("generated README missing Zed task guidance: %s", readme)
 	}
 }
 

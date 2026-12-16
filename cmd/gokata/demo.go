@@ -98,12 +98,31 @@ manual-report.json
 bin/
 `},
 		{"reports/.gitkeep", ""},
+		{".zed/tasks.json", `[
+  {
+    "label": "gokata: lint suite",
+    "command": "gokata lint",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "save": "all",
+    "reveal": "always"
+  },
+  {
+    "label": "gokata: suite model",
+    "command": "gokata suite",
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false,
+    "save": "none",
+    "reveal": "always"
+  }
+]
+`},
 		{"go.mod", `module ` + module + `
 
 go 1.27.5
 
 require (
-	github.com/denisaditya0/gokata v0.6.0-rc.17
+	github.com/denisaditya0/gokata v0.6.0-rc.18
 	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 )
@@ -392,6 +411,13 @@ parameter and its literal switch cases are the branches astx/lint see.
 Assertions use httpx.Validate* so they work in real and scan modes; never put
 raw Gomega in keyword code. Events and the SQLite store live under reports/
 (and are gitignored); ad-hoc outputs should go there too.
+
+Zed:
+- .zed/tasks.json provides "gokata: lint suite" and "gokata: suite model"
+  tasks; run them with task: spawn. The gokata CLI must be on PATH
+  (go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0-rc.18 until the
+  plain v0.6.0 tag exists). This suite has
+  no scenario YAML, so YAML schema completion does not apply.
 
 Commands:
   go mod tidy

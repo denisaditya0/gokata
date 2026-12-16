@@ -5,7 +5,7 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.6.0-rc.17 (phase 6, held).** Authoring CLI, LSP, MCP tools,
+**Status: v0.6.0-rc.18 (phase 6, held).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console and runner-owned events/fixtures ship as pre-releases. Phase 6 adds
 real-Ginkgo report compatibility, `gokata demo init`, `gokata gen` (YAML →
@@ -70,6 +70,14 @@ editors validate and complete them without running Go.
   }
   ```
 
+- **Zed** — `gokata demo init` ships `.zed/tasks.json` with `gokata: lint suite`
+  and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
+  the same tasks to your global `tasks.json` (`zed: open tasks`) with
+  `command: "gokata lint"` / `"gokata suite"`, and put
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0-rc.18`
+  until the plain `v0.6.0` tag exists).
+  Go-authoritative suites have no scenario YAML, so schema completion does not
+  apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON
   Schema mappings; map the same URL to `scenarios/*.yml`.
 - **Other editors** — point the YAML schema setting at that URL, or at a local
