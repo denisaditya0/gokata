@@ -64,7 +64,9 @@ func RunPaths(scenariosDir, stepsDir string) (*Report, error) {
 
 // RunPathsWithConfig is RunPaths with an explicit config.
 func RunPathsWithConfig(scenariosDir, stepsDir string, cfg *config.Config) (*Report, error) {
-	scenarios, err := suite.LoadScenarioDir(scenariosDir)
+	root := filepath.Dir(filepath.Clean(scenariosDir))
+	scenarios, err := suite.LoadAuthored(cfg.Authoring.Source, scenariosDir,
+		filepath.Join(root, "tests", "scenarios"))
 	if err != nil {
 		return nil, err
 	}
@@ -73,9 +75,11 @@ func RunPathsWithConfig(scenariosDir, stepsDir string, cfg *config.Config) (*Rep
 		return nil, err
 	}
 	report := Run(suite.BuildModel(scenarios), scan, cfg)
-	root := filepath.Dir(filepath.Clean(scenariosDir))
 	if cfg.Data.Source != "hooks" {
 		checkDataKeys(report, scenarios, filepath.Join(root, "tests", "data"))
+	}
+	if cfg.Authoring.Source == "go" {
+		return report, nil // no YAML/Go drift to check
 	}
 	genPath := filepath.Join(root, "tests", "scenarios", "generated_test.go")
 	if _, err := os.Stat(genPath); err == nil {

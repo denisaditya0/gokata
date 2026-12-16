@@ -74,7 +74,7 @@ var dataEnvPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // ensureData loads fixtures once on first use, so suites do not need hooks to
 // populate the store. GOKATA_DATA_SOURCE=hooks keeps the older behavior.
-// GOKATA_DATA_FILE is trusted operator input and may name any readable file.
+// Fixture paths are always under the project's tests/data directory.
 func ensureData() {
 	dataMu.Lock()
 	once := dataOnce
@@ -88,14 +88,8 @@ func loadData() {
 	if os.Getenv("GOKATA_DATA_SOURCE") == "hooks" {
 		return
 	}
-	if path := os.Getenv("GOKATA_DATA_FILE"); path != "" {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			panic(fmt.Sprintf("state: data file %s: %v", path, err))
-		}
-		ParseTestData(raw)
-		return
-	}
+	// Fixtures are confined to the suite's tests/data tree; no external file
+	// path is honoured here.
 	env := os.Getenv("DATA_ENV")
 	if env == "" {
 		return

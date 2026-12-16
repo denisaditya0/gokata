@@ -50,6 +50,20 @@ func writebackServer(t *testing.T) (*Server, string) {
 	return s, dir
 }
 
+func TestScenarioWriteBackRejectedInGoMode(t *testing.T) {
+	s, _ := writebackServer(t)
+	cfgPath := filepath.Join(t.TempDir(), "gokata.yml")
+	if err := os.WriteFile(cfgPath, []byte("authoring:\n  source: go\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	s.ConfigPath = cfgPath
+	body := `{"file":"smoke.yml","yaml":"scenarios: []"}`
+	rec := request(t, s.Handler(), "POST", "/v1/scenarios", body)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "YAML authoring") {
+		t.Errorf("go-mode write-back = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestScenarioWriteBack(t *testing.T) {
 	s, dir := writebackServer(t)
 	const body = `scenarios:

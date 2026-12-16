@@ -47,6 +47,16 @@ func (s *Server) writeScenario(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	cfg, err := config.Load(s.ConfigPath)
+	if err != nil {
+		http.Error(w, "scenarios: config: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if cfg.Authoring.Source == "go" {
+		http.Error(w, "scenarios: write-back requires YAML authoring (authoring.source: go)", http.StatusBadRequest)
+		return
+	}
+
 	parsed, err := suite.ParseScenarioData([]byte(req.YAML))
 	if err != nil {
 		http.Error(w, "scenarios: "+err.Error(), http.StatusBadRequest)
@@ -60,11 +70,6 @@ func (s *Server) writeScenario(w http.ResponseWriter, r *http.Request) {
 	scan, err := astx.ScanDir(steps)
 	if err != nil {
 		http.Error(w, "scenarios: keyword scan: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	cfg, err := config.Load(s.ConfigPath)
-	if err != nil {
-		http.Error(w, "scenarios: config: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	report := lint.Run(suite.BuildModel(parsed), scan, cfg)

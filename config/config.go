@@ -33,6 +33,12 @@ type DataConfig struct {
 	Source string `yaml:"source"` // auto | hooks
 }
 
+// AuthoringConfig selects where scenarios are authored. Go mode derives the
+// suite model from RunScenarios registrations; no scenarios/*.yml is needed.
+type AuthoringConfig struct {
+	Source string `yaml:"source"` // yaml | go
+}
+
 type Config struct {
 	Suite      string               `yaml:"suite"`
 	BaseURL    string               `yaml:"base_url"`
@@ -42,6 +48,7 @@ type Config struct {
 	Labels     map[string]LabelRule `yaml:"labels"`
 	Events     EventsConfig         `yaml:"events"`
 	Data       DataConfig           `yaml:"data"`
+	Authoring  AuthoringConfig      `yaml:"authoring"`
 
 	// Extension points: typo'd keys fail loudly, but a client can still carry
 	// its own data here instead of asking for a framework field.
@@ -124,6 +131,11 @@ func (c *Config) Validate() error {
 	case "", "auto", "hooks":
 	default:
 		return fmt.Errorf("data.source must be auto or hooks")
+	}
+	switch c.Authoring.Source {
+	case "", "yaml", "go":
+	default:
+		return fmt.Errorf("authoring.source must be yaml or go")
 	}
 	for _, ns := range c.Namespaces() {
 		rule := c.Labels[ns]

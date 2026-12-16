@@ -53,6 +53,26 @@ func TestLazyDataMergesServiceFiles(t *testing.T) {
 	}
 }
 
+func TestExternalDataFileIsIgnored(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	t.Setenv("DATA_ENV", "sit")
+	t.Setenv("GOKATA_DATA_SOURCE", "auto")
+	external := filepath.Join(root, "external.yaml")
+	if err := os.WriteFile(external, []byte("Login:\n  user: emily\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOKATA_DATA_FILE", external)
+	ResetData()
+	defer ResetData()
+
+	ctx := &TestContext{}
+	ctx.LoadTestData("Login")
+	if got := ctx.TDString("user"); got != "" {
+		t.Errorf("external fixture file was loaded: %q", got)
+	}
+}
+
 func TestInvalidDataEnvIsIgnored(t *testing.T) {
 	root := t.TempDir()
 	t.Chdir(root)

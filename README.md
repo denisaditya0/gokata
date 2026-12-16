@@ -5,7 +5,7 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.6.0-rc.16 (phase 6, held).** Authoring CLI, LSP, MCP tools,
+**Status: v0.6.0-rc.17 (phase 6, held).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console and runner-owned events/fixtures ship as pre-releases. Phase 6 adds
 real-Ginkgo report compatibility, `gokata demo init`, `gokata gen` (YAML →
@@ -23,11 +23,11 @@ go install github.com/denisaditya0/gokata/cmd/gokata@latest
 ## CLI
 
 ```bash
-gokata suite            # scenarios/*.yml  -> versioned suite model (JSON)
+gokata suite            # scenarios/*.yml or RunScenarios Go AST -> suite model (JSON)
 gokata suite --schema   # JSON Schema for scenario files (editor completion)
 gokata astx             # tests/steps/**/*.go -> keywords, conditions, asserts
 gokata lint             # K/E/W findings; exit 1 on errors
-gokata gen              # generate tests/scenarios/generated_test.go from scenarios/*.yml
+gokata gen              # YAML-authoritative suites only: render Go registrations
 gokata run --binary ./suite.test [--mode real] [--data-env sit] [--store reports]
 gokata report <runId> --format html --out report.html
 gokata demo init        # scaffold a client suite that imports this module
@@ -43,7 +43,8 @@ into client hooks:
 | `gokata.yml` | Values | Meaning |
 |---|---|---|
 | `events.owner` | `runner` (default) / `hooks` | runner writes `suite_start`/`suite_end` and merges worker files; `hooks` keeps client-owned boundaries |
-| `data.source` | `auto` (default) / `hooks` | fixtures load lazily from `GOKATA_DATA_FILE`, `tests/data/<DATA_ENV>.yaml` or `tests/data/service/*/<DATA_ENV>.yaml`; `hooks` keeps client-loaded fixtures |
+| `data.source` | `auto` (default) / `hooks` | fixtures load lazily from `tests/data/<DATA_ENV>.yaml` or `tests/data/service/*/<DATA_ENV>.yaml` only; `hooks` keeps client-loaded fixtures |
+| `authoring.source` | `yaml` (default) / `go` | `yaml` reads `scenarios/*.yml` (with `gokata gen`); `go` derives the model from `RunScenarios` registrations and ships no scenario YAML |
 
 `gokata serve --repo ./suite --dev` keeps a second build cache keyed by the
 working tree, so uncommitted edits rebuild on the next trigger. `GET
@@ -90,7 +91,8 @@ errors: 1 · warnings: 1
 ## How it works
 
 ```
-scenarios/*.yml ──parse──▶ suite model ──┐
+scenarios/*.yml ──parse──▶ suite model ──┐   (authoring.source: yaml)
+RunScenarios    ──astx──▶ suite model ───┤   (authoring.source: go)
 steps/**/*.go   ──astx──▶ keywords ──────┼──▶ gokata lint
 gokata.yml      ──config─▶ labels/runtime ┘
 ```

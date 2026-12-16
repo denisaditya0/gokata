@@ -21,7 +21,8 @@ curl http://127.0.0.1:8080/v1/suite
 ```
 
 The suite checkout is mounted writable: client `gokata.yml` files commonly point
-sqlite at `reports/demo.db`, and scenario authoring writes back to `scenarios/`.
+sqlite at `reports/demo.db`, and YAML-authoritative suites write back to
+`scenarios/` (Go-authoritative suites have no `scenarios/` and reject write-back).
 The mirror, worktrees and binary cache live in the named volume under
 `/var/lib/gokata`. If you need a read-only checkout, configure the client store
 with an absolute `/var/lib/gokata/reports` path first. Scenario write-back from

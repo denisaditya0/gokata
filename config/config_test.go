@@ -24,7 +24,13 @@ func TestOwnershipOptions(t *testing.T) {
 	if c.Events.Owner != "runner" || c.Data.Source != "hooks" {
 		t.Errorf("options = %+v %+v", c.Events, c.Data)
 	}
-	for _, body := range []string{"events:\n  owner: other\n", "data:\n  source: other\n"} {
+	c, err = Load(write(t, "authoring:\n  source: go\n"))
+	if err != nil || c.Authoring.Source != "go" {
+		t.Errorf("authoring.source = %q, %v", c.Authoring.Source, err)
+	}
+	for _, body := range []string{
+		"events:\n  owner: other\n", "data:\n  source: other\n", "authoring:\n  source: other\n",
+	} {
 		if _, err := Load(write(t, body)); err == nil {
 			t.Errorf("invalid option accepted: %q", body)
 		}

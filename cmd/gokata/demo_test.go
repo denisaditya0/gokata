@@ -25,9 +25,10 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 	}
 	for _, stale := range []string{
 		"tests/scenarios/demo_test.go", "tests/scenarios/user_test.go", "tests/scenarios/product_test.go",
+		"scenarios/demo.yml", "scenarios/user.yml", "scenarios/product.yml",
 	} {
 		if names[stale] {
-			t.Errorf("stale hand-written registration %s", stale)
+			t.Errorf("Go-authoritative scaffold should not contain %s", stale)
 		}
 	}
 	for _, file := range scaffold {
@@ -89,7 +90,7 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 		t.Error("generated store should live under reports/")
 	}
 	for _, want := range []string{
-		"scenarios/*.yml", "tests/scenarios/generated_test.go", "data: key",
+		"authoring.source: go", "tests/scenarios/generated_test.go", "data: key",
 		"tests/data/<env>.yaml", "tests/data/service/<service>/<env>.yaml",
 		"reports/", "tests/steps/service/<service>/*.go",
 	} {
@@ -133,12 +134,10 @@ func TestDemoInitFixtureKeysMatchDataFields(t *testing.T) {
 	for service, keys := range services {
 		goSuite := contents["tests/scenarios/generated_test.go"]
 		fixture := contents["tests/data/service/"+service+"/sit.yaml"]
-		yaml := contents["scenarios/"+service+".yml"]
 		for _, key := range keys {
 			if !strings.Contains(goSuite, `Data: "`+key+`"`) ||
-				!strings.Contains(fixture, `"`+key+`":`) ||
-				!strings.Contains(yaml, `data: `+key) {
-				t.Errorf("%s: fixture key %q is inconsistent across authoring surfaces", service, key)
+				!strings.Contains(fixture, `"`+key+`":`) {
+				t.Errorf("%s: fixture key %q absent from registrations or fixtures", service, key)
 			}
 		}
 	}

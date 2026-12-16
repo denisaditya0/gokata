@@ -64,15 +64,15 @@ func main() {
 func usage(w *os.File) {
 	fmt.Fprintln(w, "usage: gokata <command> [args]")
 	fmt.Fprintln(w, "  version           print CLI version and suite-model version")
-	fmt.Fprintln(w, "  suite [path]      parse scenarios (dir or file, default ./scenarios) -> suite model JSON")
+	fmt.Fprintln(w, "  suite [path]      parse YAML scenarios, or RunScenarios Go AST in go-authoritative mode")
 	fmt.Fprintln(w, "  suite --schema    print scenario.schema.json (linter layer 1)")
 	fmt.Fprintln(w, "  suite --events F --steps DIR  enrich the model with a scan stream + astx detail")
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
-	fmt.Fprintln(w, "  lint              lint scenarios + keywords (flags: --json --scenarios DIR --steps DIR)")
-	fmt.Fprintln(w, "  gen               generate Ginkgo registrations from scenarios/*.yml (--scenarios DIR --out FILE --package NAME)")
+	fmt.Fprintln(w, "  lint              lint scenarios + keywords (--json --scenarios DIR --steps DIR --config FILE)")
+	fmt.Fprintln(w, "  gen               YAML-authoritative suites only: render Go registrations (--scenarios DIR --out FILE --package NAME)")
 	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV --dev)")
-	fmt.Fprintln(w, "  run               execute a suite binary (flags: --binary PATH --mode real|dry|scan --filter F --data-env ENV --store DIR)")
-	fmt.Fprintln(w, "  report [runId]    render a stored run (flags: --format json|junit|markdown|html --out FILE --store DIR)")
+	fmt.Fprintln(w, "  run               execute a suite binary (--binary PATH --mode real|dry|scan --filter F --data-env ENV --store DIR --config FILE)")
+	fmt.Fprintln(w, "  report [runId]    render a stored run (--format json|junit|markdown|html --out FILE --store DIR --id ID --config FILE)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "emits use GOKATA_MODE/GOKATA_EMIT; see DESIGN.md §10.2 for the phase log")
@@ -114,30 +114,36 @@ func runServe(args []string) int {
 		}
 	}
 
-	var parsed []suite.Scenario
-	info, err := os.Stat(*scenarios)
-	if err == nil {
-		if info.IsDir() {
-			parsed, err = suite.LoadScenarioDir(*scenarios)
-		} else {
-			parsed, err = suite.LoadScenarioFile(*scenarios)
-		}
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "✗ %v\n", err)
-			return 1
-		}
-	} else if *repo == "" {
-		// Without a repo there is no source for the suite model.
-		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
-		return 1
-	}
-	// In repo mode the model is empty until a run checks out a suite; lint and
-	// write-back still use --scenarios when present.
-
 	cfg, err := config.Load("")
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
 		return 1
+	}
+
+	var parsed []suite.Scenario
+	if cfg.Authoring.Source == "go" {
+		goDir := filepath.Join(filepath.Dir(filepath.Clean(*scenarios)), "tests", "scenarios")
+		parsed, err = suite.LoadScenarioGoDir(goDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+			return 1
+		}
+	} else {
+		info, statErr := os.Stat(*scenarios)
+		if statErr == nil {
+			if info.IsDir() {
+				parsed, err = suite.LoadScenarioDir(*scenarios)
+			} else {
+				parsed, err = suite.LoadScenarioFile(*scenarios)
+			}
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "✗ %v\n", err)
+				return 1
+			}
+		} else if *repo == "" {
+			fmt.Fprintf(os.Stderr, "serve: %v\n", statErr)
+			return 1
+		}
 	}
 	templateRoot := "."
 	if cfg.Path != "" {
@@ -350,17 +356,26 @@ func runSuite(args []string) int {
 		return 0
 	}
 
-	info, err := os.Stat(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "suite: %v\n", err)
+	cfg, cfgErr := config.Load("")
+	if cfgErr != nil {
+		fmt.Fprintf(os.Stderr, "suite: %v\n", cfgErr)
 		return 1
 	}
-
+	var err error
 	var scenarios []suite.Scenario
-	if info.IsDir() {
-		scenarios, err = suite.LoadScenarioDir(path)
+	if cfg.Authoring.Source == "go" {
+		goDir := filepath.Join(filepath.Dir(filepath.Clean(path)), "tests", "scenarios")
+		scenarios, err = suite.LoadScenarioGoDir(goDir)
 	} else {
-		scenarios, err = suite.LoadScenarioFile(path)
+		var info os.FileInfo
+		info, err = os.Stat(path)
+		if err == nil {
+			if info.IsDir() {
+				scenarios, err = suite.LoadScenarioDir(path)
+			} else {
+				scenarios, err = suite.LoadScenarioFile(path)
+			}
+		}
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "✗ %v\n", err)

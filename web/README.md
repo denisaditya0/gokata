@@ -5,6 +5,7 @@
 
 ```bash
 go run ./cmd/gokata serve --addr 127.0.0.1:8080 --scenarios scenarios --steps tests/steps
+# Go-authoritative suites need no --scenarios directory: authoring.source: go
 go run ./cmd/gokata-web --addr 127.0.0.1:8081 --api http://127.0.0.1:8080
 # open http://localhost:8081/
 ```
@@ -27,8 +28,9 @@ or stored in the web process. A reverse proxy may provide auth instead.
 | `/scenarios/author` | `POST /v1/scenarios` (scenario write-back) |
 | `POST /source/rebuild` | `POST /v1/source/rebuild` (dev mode only; prebuild, no tests) |
 
-The two UI mutations are scenario write-back and the dev rebuild; the latter
-prebuilds a binary and does not run tests. There is no run trigger, cancel or
+The two UI mutations are scenario write-back (YAML-authoritative suites only;
+Go-authoritative suites reject it) and the dev rebuild; the latter prebuilds a
+binary and does not run tests. There is no run trigger, cancel or
 delete in the web console. Cancel and delete
 are REST routes only; triggering is available through `gokata run`, REST and MCP
 `trigger_run`. The report is proxied unchanged, so client report templates still
@@ -68,4 +70,4 @@ stale sample fails the build. The web app does not read that file; it consumes
 | `scenarios[].deps` | cross-step data edges `{from, to, key}` |
 | `labelGroups` | client label namespaces; the dashboard renders these as filters |
 | `services` | derived from scenario services |
-| `projects`/`envs` | legacy Go-runtime fields, empty for YAML-authored suites |
+| `projects`/`envs` | legacy Go-runtime fields, empty for YAML- and Go-authored suites |
