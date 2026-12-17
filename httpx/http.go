@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -56,22 +57,19 @@ type HTTPResponse struct {
 	Error      error
 }
 
-// --- Request Builder ---
+// --- URL resolution ---
 
-func BuildRequest(method, endpoint string, body interface{}) *http.Request {
-	url := GetConfig().BaseURL + endpoint
-
-	var reqBody *bytes.Buffer
-	if body != nil {
-		data, _ := json.Marshal(body)
-		reqBody = bytes.NewBuffer(data)
-	} else {
-		reqBody = bytes.NewBuffer(nil)
+// resolveURL joins a relative target to base by concatenation, keeping any
+// path prefix in the base; absolute targets pass through unchanged.
+func resolveURL(base, target string) (string, error) {
+	ref, err := url.Parse(target)
+	if err != nil {
+		return "", fmt.Errorf("parse url %q: %w", target, err)
 	}
-
-	req, _ := http.NewRequest(method, url, reqBody)
-	req.Header.Set("Content-Type", "application/json")
-	return req
+	if ref.IsAbs() {
+		return target, nil
+	}
+	return base + target, nil
 }
 
 // --- Redaction (§5.3) ---
@@ -96,6 +94,20 @@ func redactJSON(v interface{}, raw []byte) []byte {
 var HTTPLog = true
 
 func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
+	if req == nil || req.URL == nil {
+		return &HTTPResponse{Error: fmt.Errorf("httpx: request has no URL")}
+	}
+	if !req.URL.IsAbs() {
+		target, err := resolveURL(GetConfig().BaseURL, req.URL.String())
+		if err != nil {
+			return &HTTPResponse{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
+		}
+		resolved, err := url.Parse(target)
+		if err != nil {
+			return &HTTPResponse{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
+		}
+		req.URL = resolved
+	}
 	if state.Recording() {
 		// Non-real run: no network. Return an empty stub for the request and
 		// proceed so validators still run and *record* their assertions.

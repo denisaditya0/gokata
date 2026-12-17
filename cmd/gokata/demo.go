@@ -242,6 +242,7 @@ func init() {
 
 import (
 	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -250,7 +251,11 @@ import (
 func (s Steps) ExecuteGetPost(condition string) {
 	ctx := state.Ctx()
 	path := "/posts/" + ctx.TDString("post_id")
-	resp := httpx.ExecuteHTTPRequest(httpx.BuildRequest("GET", path, nil))
+	req, err := request.New("GET", path).Build()
+	if err != nil {
+		panic(err)
+	}
+	resp := httpx.ExecuteHTTPRequest(req)
 
 	switch condition {
 	case "success":
@@ -276,12 +281,17 @@ func init() {
 
 import (
 	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/state"
 )
 
 func (s Steps) ExecuteGetUser(condition string) {
 	ctx := state.Ctx()
-	resp := httpx.ExecuteHTTPRequest(httpx.BuildRequest("GET", "/users/"+ctx.TDString("user_id"), nil))
+	req, err := request.New("GET", "/users/"+ctx.TDString("user_id")).Build()
+	if err != nil {
+		panic(err)
+	}
+	resp := httpx.ExecuteHTTPRequest(req)
 	switch condition {
 	case "success":
 		httpx.ValidateStatusCode(resp, 200)
@@ -306,12 +316,17 @@ func init() {
 
 import (
 	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/state"
 )
 
 func (s Steps) ExecuteGetProduct(condition string) {
 	ctx := state.Ctx()
-	resp := httpx.ExecuteHTTPRequest(httpx.BuildRequest("GET", "/products/"+ctx.TDString("product_id"), nil))
+	req, err := request.New("GET", "/products/"+ctx.TDString("product_id")).Build()
+	if err != nil {
+		panic(err)
+	}
+	resp := httpx.ExecuteHTTPRequest(req)
 	switch condition {
 	case "success":
 		httpx.ValidateStatusCode(resp, 200)

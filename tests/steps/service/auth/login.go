@@ -2,6 +2,7 @@ package auth
 
 import (
 	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -12,7 +13,10 @@ type LoginRequest struct {
 
 func RequestLogin(username, password string) *httpx.HTTPResponse {
 	payload := LoginRequest{Username: username, Password: password}
-	req := httpx.BuildRequest("POST", "/auth/login", payload)
+	req, err := request.New("POST", "/auth/login").JSON(payload).Build()
+	if err != nil {
+		return &httpx.HTTPResponse{Error: err}
+	}
 	return httpx.ExecuteHTTPRequest(req)
 }
 

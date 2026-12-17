@@ -116,6 +116,7 @@ gokata/
 ├── state/                     # TestContext (state.Ctx), fixtures
 ├── secrets/                   # ${VAR} interpolation: env / mounted-file providers
 ├── httpx/                     # client, retry, logging, redaction
+│   └── request/              # pure request builder (0.8.1)
 ├── checks/                    # Validator + Checker strategy (Real/Dry) ← existing port precedent
 ├── events/                    # NDJSON event stream (the EventSink port's default impl)
 ├── graph/                     # pure suite-model projections: journey, mindmap, dataflow, coverage

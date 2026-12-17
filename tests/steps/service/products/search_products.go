@@ -2,11 +2,15 @@ package products
 
 import (
 	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/state"
 )
 
 func RequestSearchProducts(query string) *httpx.HTTPResponse {
-	req := httpx.BuildRequest("GET", "/products/search?q="+query, nil)
+	req, err := request.New("GET", "/products/search").Query("q", query).Build()
+	if err != nil {
+		return &httpx.HTTPResponse{Error: err}
+	}
 	return httpx.ExecuteHTTPRequest(req)
 }
 

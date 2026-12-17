@@ -60,11 +60,11 @@ func TestRawGomegaIsK006(t *testing.T) {
 
 import (
 	. "github.com/onsi/gomega"
-	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/httpx/request"
 )
 
 func (s Steps) ExecuteLogin(condition string) {
-	resp := httpx.BuildRequest("GET", "/x", nil)
+	resp, _ := request.New("GET", "/x").Build()
 	Expect(resp.StatusCode).To(Equal(200))
 }
 `)
@@ -146,10 +146,13 @@ func (s Steps) ExecuteThing(condition string) {
 func TestSharedAssertIsDedupedInRollup(t *testing.T) {
 	dir := tempSteps(t, "x", `package x
 
-import "github.com/denisaditya0/gokata/httpx"
+import (
+	"github.com/denisaditya0/gokata/httpx"
+	"github.com/denisaditya0/gokata/httpx/request"
+)
 
 func (s Steps) ExecuteThing(condition string) {
-	resp := httpx.BuildRequest("GET", "/x", nil)
+	resp, _ := request.New("GET", "/x").Build()
 	switch condition {
 	case "a", "b":
 		httpx.ValidateStatusCode(resp, 200)
