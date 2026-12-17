@@ -128,7 +128,7 @@ gokata/
 ├── workspace/                 # git fetch/worktree + per-SHA build cache; --dev adds a working-tree key
 │
 │   ══ STORE — persistence  [port: Store] ══
-├── store/                     # fs default; sqlite plugin (0.5.1); s3/postgres later (D4)
+├── store/                     # fs default; sqlite backend in store/sqlite (0.7.2); s3/postgres later (D4)
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
@@ -355,7 +355,8 @@ decided now rather than discovered later.
 | 4 | **`v0.4.0`** ✅ | scenario editing, LSP, MCP tools |
 | 5 | **`v0.5.0`** ✅ | history/trend, reports, security & performance audits |
 | 6 | **`v0.6.0`** ✅ | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events, client-owned fixtures |
-| schema freeze | **`v1.0.0`** | suite schema + REST stable — *from here, breaking = major* |
+| 7 | **`v0.7.0`** | version stamp fix, `store/sqlite` split, workspace report templates, runner lifecycle states, W103/W104, live SSE, coverage-gap journey console |
+| schema freeze | **`v1.0.0`** | suite schema + REST stable - *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
 (`v0.2.0-rc.1`, `-rc.2`, …); the phase closer is a plain tag (`v0.2.0`) whose
@@ -384,7 +385,13 @@ require github.com/<org>/gokata v2.4.0   // ← "runner v1.1 needs core v2.4"
 Go's MVS resolves it, the compiler enforces it — **no compatibility matrix
 spreadsheet, no docs to keep in sync.**
 
-**Stage B mechanics — one branch, tag-per-module (there is no "multiple main"):**
+**Phase 7 decision (2026-12-16): stay single-module.** Stage B is deferred until
+a real trigger appears (an external adapter author or a core-only consumer).
+Dependency hygiene is solved at package level: `store/sqlite` is a subpackage
+so `store` stays stdlib-only. The dashboard stays `web/` + `cmd/gokata-web` in
+the same module and is deployed as a separate image target.
+
+**Stage B mechanics - one branch, tag-per-module (there is no "multiple main"):**
 
 `main` stays singular forever. Version lines are *tags*, and Go interprets a
 tag's prefix as the module's directory path — so per-component versioning
@@ -945,6 +952,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **4** | Scenario editing API + LSP + MCP tools | agentic authoring loop |
 | **5** | History/trend + coverage matrix | reporting product |
 | **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events, client-owned fixtures | stable client-suite use; released as `v0.6.0` |
+| **7** | Compatibility fixes, `store/sqlite` hygiene, workspace templates, runner states, W103/W104, live SSE, coverage-gap journey console | single-module decision recorded; released as `v0.7.0` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase 6 progress is tracked by the unit table in §10.2.
@@ -1075,7 +1083,24 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 
 *Gate: a client suite built from the published module produces a rendered report and spec-level history from its own Ginkgo JSON.*
 
-#### `v1.0.0` — schema freeze
+#### Phase 7 - `v0.7.0`: compatibility fixes, dependency hygiene, console
+
+| Patch | Delivers |
+|---|---|
+| **0.7.1** | `gokata version` resolves the module build-info tag for `go install ...@tag` when not ldflags-stamped |
+| **0.7.2** | `store/sqlite` subpackage; `store` stays stdlib-only; binaries blank-import the sqlite backend; dependency guard test |
+| **0.7.3** | workspace runs persist the checkout's `plugins.report.templates` per run; serve/MCP/CLI apply them |
+| **0.7.4** | `serve.LocalRunner` drives the §5.1 state machine and persists intermediate statuses |
+| **0.7.5** | lint `W103` (explicit `data:` key) and `W104` (TD* read with no fixture selector) |
+| **0.7.6** | live SSE in the web console: same-origin `/runs/{id}/events` proxy + self-hosted `live.js`; terminal pages stay script-free |
+| **0.7.7** | coverage-gap journey console: `GET /v1/suite/coverage`, dropdown toolbar, pan/zoom Sankey bars, service columns (SCC-aware), clickable dialog, highlight/dim, subtle backward hops, complex fixture |
+| **0.7.8** | closer docs reconciliation, smoke, `v0.7.0` |
+
+*Gate: existing suites and deployments keep working; version reports its tag;
+`store` has no third-party deps; journey console renders the complex fixture
+and live run events update through the SSE proxy.*
+
+#### `v1.0.0` - schema freeze
 
 Suite schema + REST `/v1` frozen; deprecated aliases dropped (`type S`,
 `ctx`); migration guide published; strict SemVer from here (D13).
@@ -1092,7 +1117,7 @@ its phase*, not undecided — see the table at the end of this section.
 | D1 | **`scan` and `dry` are separate aliases** of the same non-real execution path; artifacts are selected by `GOKATA_EMIT` | both words are searched by humans and agents; intent differs (explore vs rehearse) |
 | D2 | **One scenario file per feature/service** (`scenarios/products.yml`) | feature-level review, low file churn, future home for `Background:` |
 | D8 | **Client-owned data provider** selects fixtures by `fixture`/`data` labels, explicit `data:` key, or scenario name (0.6.21 revised the original `data:`-only decision) | renaming a scenario need not break fixtures when a label or explicit key is used; W106 checks keys |
-| D3 | **Monorepo now → split at phase 3** (when the runner lands) | fast atomic schema churn during prototyping; the runner needs a clone boundary anyway. Split-proofing rules in §2.3 |
+| D3 | **Monorepo now → split when Stage B earns it** (deferred at phase 7; see §2.6) | fast atomic schema churn during prototyping; the runner needs a clone boundary anyway. Split-proofing rules in §2.3 |
 | D4 | **Store is a port with an adoption ladder**: filesystem → SQLite (local) → database → S3/object, each added as a plugin *when needed* | `fs` covers phase 3; SQLite ships at 0.5.1; DB/S3 beyond v0.5.x when scale demands — no premature infrastructure |
 | D5 | **Auth is an adapter-level plugin, default = none** (basic/token/mTLS added later, config-selected) | runs are internal by default; auth is deployment-specific middleware, never core logic |
 | D6 | **Parallel by default; scenarios opt out with `serial: true`** (costly shared resources, stateful sandboxes, order-dependent side effects). A run-level `procs` knob is deferred; REST/MCP reject `procs > 1` (0.6.5) | Ginkgo already models this (`Serial` decorator); authoring rule: if scenarios depend on each other's *output*, merge them into one scenario with two steps — lint pushes that way instead of growing cross-scenario ordering |
@@ -1109,7 +1134,7 @@ its phase*, not undecided — see the table at the end of this section.
 |---|---|---|
 | Store impl after SQLite (Postgres/S3/object) | beyond v0.5.x, driven by real scale pain | SQLite (0.5.1) |
 | Multi-replica Queue (Redis/SQS) + Notifier (webhook) | beyond v0.5.x, driven by deployment pain | in-process semaphore, log line |
-| Auth plugin flavor (basic / token / mTLS) | phase 3, driven by deployment exposure | none |
+| Auth plugin flavor (token / mTLS; basic shipped 0.3.6) | beyond phase 7, driven by deployment exposure | basic optional, default none |
 | `--procs` default & per-suite caps | phase 3 executor tuning | Ginkgo default |
 | **Runner engine: hand-rolled lifecycle vs embed `go-workflows`** (own fork: durable execution, scheduler, retries, PG store) | phase 3 spike | hand-rolled state machine (§5.1) |
 | User-facing CHANGELOG + `docs/release-notes/` files | v1.0.0 (external consumers) | `--generate-notes` from commits |

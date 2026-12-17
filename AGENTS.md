@@ -58,7 +58,7 @@ DESIGN.md §13.
 | `httpx/` | HTTP client, validators, config, redaction |
 | `events/` | NDJSON event stream |
 | `serve/` | REST/SSE adapter, queue, workspace runner wiring |
-| `store/` | run Store port, filesystem and SQLite backends, plugin registry |
+| `store/` | run Store port, filesystem backend, plugin registry; SQLite lives in `store/sqlite` |
 | `trend/` | pure run-history projections: pass-rate buckets, flake detection |
 | `report/` | run-result renderers (json/junit/markdown/html) + client templates |
 | `registry/` | service → keyword map |
@@ -69,8 +69,8 @@ DESIGN.md §13.
 | `lsp/` | LSP wire + static keyword index (stdio) |
 | `mcp/` | MCP tools: list_steps, validate, dry_run, trigger_run, get_report, get_flakes |
 | `cmd/gokata/` | CLI (`version`, `suite`, `astx`, `lint`, `gen`, `run`, `report`, `serve`, `demo`) |
-| `web/`, `cmd/gokata-web/` | standalone TestOps-style console over REST |
-| `deploy/`, `scripts/`, `testdata/container-suite/` | compose stack and container smoke fixture |
+| `web/`, `cmd/gokata-web/` | standalone TestOps-style console over REST: coverage-gap journey canvas, live SSE timeline |
+| `deploy/`, `scripts/`, `testdata/container-suite/`, `testdata/complex-suite/` | compose stack, container smoke fixture and complex journey demo suite |
 | `cmd/gokata-ls/` | LSP binary: completion + go-to-keyword |
 | `cmd/gokata-mcp/` | MCP binary: agent authoring tools |
 
