@@ -46,6 +46,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/suite", s.getModel)
 	mux.HandleFunc("GET /v1/suite/journey", s.getJourney)
+	mux.HandleFunc("GET /v1/suite/coverage", s.getCoverage)
 	mux.HandleFunc("GET /v1/source/status", s.getSourceStatus)
 	mux.HandleFunc("POST /v1/source/rebuild", s.postSourceRebuild)
 	mux.HandleFunc("GET /v1/suite/mindmap", s.getMindmap)
@@ -72,6 +73,18 @@ func (s *Server) Handler() http.Handler {
 // getJourney exposes the redacted journey projection for the web app.
 func (s *Server) getJourney(w http.ResponseWriter, _ *http.Request) {
 	data, err := render.JourneyJSON(graph.BuildJourney(s.Model))
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
+}
+
+// getCoverage exposes the suite-only coverage matrix (K002/K008/K003) for
+// the console's coverage-gap view. It is a projection, not live traffic.
+func (s *Server) getCoverage(w http.ResponseWriter, _ *http.Request) {
+	data, err := redactJSON(graph.BuildCoverage(s.Model))
 	if err != nil {
 		writeInternalError(w, err)
 		return

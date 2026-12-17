@@ -14,13 +14,14 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/a-h/templ"
 	"github.com/denisaditya0/gokata/lint"
 	views "github.com/denisaditya0/gokata/web/templ"
 )
 
-//go:embed static/app.css static/live.js
+//go:embed static/app.css static/live.js static/flow.js
 var staticFiles embed.FS
 
 // script-src/connect-src cover the run page's external live.js and same-origin
@@ -49,6 +50,7 @@ func New(apiBase string) http.Handler {
 	mux.HandleFunc("POST /scenarios/author", a.authorSubmit)
 	mux.Handle("GET /static/app.css", http.FileServer(http.FS(staticFiles)))
 	mux.Handle("GET /static/live.js", http.FileServer(http.FS(staticFiles)))
+	mux.Handle("GET /static/flow.js", http.FileServer(http.FS(staticFiles)))
 	mux.HandleFunc("/", a.notFound)
 	a.mux = mux
 	return a
@@ -120,10 +122,14 @@ func (a *App) journey(w http.ResponseWriter, r *http.Request) {
 	if a.apiFailure(w, r, err) {
 		return
 	}
+	coverage, err := a.client.Coverage(authCtx(r))
+	if a.apiFailure(w, r, err) {
+		return
+	}
 	q := r.URL.Query()
 	filters := map[string]string{}
 	for key, values := range q {
-		if key == "service" || len(values) == 0 || values[0] == "" {
+		if key == "service" || key == "q" || key == "node" || len(values) == 0 || values[0] == "" {
 			continue
 		}
 		if len(filters) < 16 {
@@ -137,7 +143,7 @@ func (a *App) journey(w http.ResponseWriter, r *http.Request) {
 		head, dirty = source.Head, source.Dirty
 	}
 	a.renderPage(w, r, http.StatusOK, "Journey",
-		views.JourneyPage(journey, q.Get("service"), filters, head, dirty))
+		views.JourneyPage(journey, coverage, q.Get("service"), filters, strings.TrimSpace(q.Get("q")), q.Get("node"), head, dirty))
 }
 
 func (a *App) rebuildSource(w http.ResponseWriter, r *http.Request) {

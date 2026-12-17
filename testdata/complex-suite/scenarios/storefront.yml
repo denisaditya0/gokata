@@ -1,0 +1,143 @@
+scenarios:
+  - scenario: Login then browse catalog
+    service: catalog
+    labels:
+      stage: [sit]
+      tier: [smoke]
+      journey: [browse]
+    steps:
+      - {endpoint: login, service: auth, condition: success}
+      - {endpoint: list-categories, service: catalog, condition: success}
+      - {endpoint: list-products, service: catalog, condition: success}
+      - {endpoint: get-product, service: catalog, condition: success}
+
+  - scenario: Login with invalid credentials
+    service: auth
+    labels:
+      stage: [sit]
+      tier: [smoke]
+      journey: [account]
+    steps:
+      - {endpoint: login, service: auth, condition: invalid-credentials}
+
+  - scenario: Search and open product
+    service: catalog
+    labels:
+      stage: [sit]
+      tier: [smoke]
+      journey: [browse]
+    steps:
+      - {endpoint: search-products, service: catalog, condition: success}
+      - {endpoint: get-product, service: catalog, condition: success}
+      - {endpoint: add-item, service: cart, condition: success}
+      - {endpoint: view-cart, service: cart, condition: success}
+
+  - scenario: Search products with no results
+    service: catalog
+    labels:
+      stage: [staging]
+      tier: [regression]
+      journey: [browse]
+    steps:
+      - {endpoint: search-products, service: catalog, condition: no-results}
+
+  - scenario: Guest checkout from product
+    service: checkout
+    labels:
+      stage: [staging]
+      tier: [regression]
+      journey: [checkout]
+    steps:
+      - {endpoint: get-product, service: catalog, condition: success}
+      - {endpoint: add-item, service: cart, condition: success}
+      - {endpoint: view-cart, service: cart, condition: success}
+      - {endpoint: set-shipping, service: checkout, condition: success}
+      - {endpoint: set-payment, service: checkout, condition: success}
+      - {endpoint: authorize, service: payment, condition: success}
+      - {endpoint: place-order, service: checkout, condition: success}
+
+  - scenario: Login and checkout
+    service: checkout
+    labels:
+      stage: [sit]
+      tier: [smoke]
+      journey: [checkout]
+    steps:
+      - {endpoint: login, service: auth, condition: success}
+      - {endpoint: add-item, service: cart, condition: success}
+      - {endpoint: view-cart, service: cart, condition: success}
+      - {endpoint: set-shipping, service: checkout, condition: success}
+      - {endpoint: authorize, service: payment, condition: success}
+      - {endpoint: place-order, service: checkout, condition: success}
+
+  - scenario: Payment declined flow
+    service: checkout
+    labels:
+      stage: [staging]
+      tier: [regression]
+      journey: [checkout]
+    steps:
+      - {endpoint: login, service: auth, condition: success}
+      - {endpoint: view-cart, service: cart, condition: success}
+      - {endpoint: set-payment, service: checkout, condition: success}
+      - {endpoint: authorize, service: payment, condition: declined}
+
+  - scenario: Out of stock product
+    service: cart
+    labels:
+      stage: [sit]
+      tier: [regression]
+      journey: [browse]
+    steps:
+      - {endpoint: search-products, service: catalog, condition: success}
+      - {endpoint: get-product, service: catalog, condition: success}
+      - {endpoint: add-item, service: cart, condition: out-of-stock}
+
+  - scenario: Track shipment
+    service: shipping
+    labels:
+      stage: [sit]
+      tier: [smoke]
+      journey: [account]
+    steps:
+      - {endpoint: track-parcel, service: shipping, condition: success}
+
+  - scenario: Update shipping address
+    service: shipping
+    labels:
+      stage: [staging]
+      tier: [smoke]
+      journey: [checkout]
+    steps:
+      - {endpoint: login, service: auth, condition: success}
+      - {endpoint: set-shipping, service: checkout, condition: success}
+      - {endpoint: set-address, service: shipping, condition: success}
+      - {endpoint: set-payment, service: checkout, condition: success}
+      - {endpoint: authorize, service: payment, condition: success}
+      - {endpoint: place-order, service: checkout, condition: success}
+
+  - scenario: Browse category not found
+    service: catalog
+    labels:
+      stage: [sit]
+      tier: [regression]
+      journey: [browse]
+    steps:
+      - {endpoint: list-categories, service: catalog, condition: success}
+      - {endpoint: list-products, service: catalog, condition: success}
+      - {endpoint: get-product, service: catalog, condition: not-found}
+
+  - scenario: Cart quantity update
+    service: checkout
+    labels:
+      stage: [staging]
+      tier: [regression]
+      journey: [checkout]
+    steps:
+      - {endpoint: get-product, service: catalog, condition: success}
+      - {endpoint: add-item, service: cart, condition: success}
+      - {endpoint: update-quantity, service: cart, condition: success}
+      - {endpoint: view-cart, service: cart, condition: success}
+      - {endpoint: set-shipping, service: checkout, condition: success}
+      - {endpoint: authorize, service: payment, condition: success}
+      - {endpoint: place-order, service: checkout, condition: success}

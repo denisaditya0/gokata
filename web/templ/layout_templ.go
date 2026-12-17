@@ -39,7 +39,7 @@ func Layout(title string, content templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Gokata</title><link rel=\"stylesheet\" href=\"/static/app.css\"></head><body><header><a class=\"brand\" href=\"/\">gokata</a><nav><a href=\"/\">Journey</a> <a href=\"/runs\">Runs</a> <a href=\"/trend\">Trend</a> <a href=\"/flakes\">Flakes</a> <a href=\"/scenarios\">Scenarios</a></nav></header><main>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Gokata</title><link rel=\"stylesheet\" href=\"/static/app.css\"></head><body><div class=\"app-shell\"><aside class=\"rail\" aria-label=\"Primary\"><a class=\"brand\" href=\"/\" aria-label=\"Gokata home\">g</a><nav><a href=\"/\" title=\"Journey\"><span class=\"icon\">◎</span><span class=\"label\">Journey</span></a> <a href=\"/runs\" title=\"Runs\"><span class=\"icon\">▤</span><span class=\"label\">Runs</span></a> <a href=\"/trend\" title=\"Trend\"><span class=\"icon\">↗</span><span class=\"label\">Trend</span></a> <a href=\"/flakes\" title=\"Flakes\"><span class=\"icon\">✳</span><span class=\"label\">Flakes</span></a> <a href=\"/scenarios\" title=\"Scenarios\"><span class=\"icon\">❐</span><span class=\"label\">Scenarios</span></a></nav></aside><div class=\"content\"><main>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -47,7 +47,7 @@ func Layout(title string, content templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</main><footer>Server-rendered from the gokata REST API. Live event updates use one self-hosted script.</footer></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</main><footer>Server-rendered from the gokata REST API. Live event updates use one self-hosted script.</footer></div></div></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

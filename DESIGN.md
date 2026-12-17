@@ -792,6 +792,7 @@ GET  /runs/trend?window=&buckets=&label=
                                  pass-rate buckets over recent runs (0.5.2)
 GET  /runs/flakes?window=&minRuns=&label=
                                  scenarios that both passed and failed (0.5.2)
+GET  /suite/coverage             suite-only coverage matrix (0.7.7)
 GET  /runs/{id}/events           SSE live stream (NDJSON → text/event-stream)
 GET  /runs/{id}/report?format=… rendered report (default json; html/markdown/junit
                                 pdf deferred). Raw artifacts are read from Store by the renderer, not downloaded.
@@ -884,7 +885,12 @@ walks only those types, so adding a format never touches capture or the model.
    and report links from REST; it holds no store. Non-terminal run pages load
    one external `/static/live.js` that follows `/runs/{id}/events` (same-origin
    SSE proxy) and stops when the stream closes; terminal pages stay script-free
-   and there is no auto-run loop or inline script (0.7.6).
+   and there is no auto-run loop or inline script (0.7.6). The journey page is
+   a dark coverage-gap map over `GET /v1/suite/journey` + `GET
+   /v1/suite/coverage` (0.7.7): flows are scenarios, shared step nodes are
+   laid out in layers, the side panel lists suite-only gaps (unreferenced
+   conditions/keywords/keys, steps without assertions), and labels/service
+   filters group flows; no production-traffic claim is made.
 5. **History / trend** (0.5.1–0.5.2): runs over time from stored reports; pass
    rate per label, flake detection (same scenario passing and failing across a
    bounded window of runs). Pure `trend/` projections; no stored aggregates.

@@ -19,7 +19,7 @@ templ SourcePanel(head string, dirty bool) {
 	}
 }
 
-templ JourneyPage(j graph.Journey, service string, filters map[string]string, head string, dirty bool) {
-	@Dashboard(j, service, filters)
+templ JourneyPage(j graph.Journey, cov graph.Coverage, service string, filters map[string]string, search, selectedNode string, head string, dirty bool) {
+	@Dashboard(j, cov, service, filters, search, selectedNode)
 	@SourcePanel(head, dirty)
 }

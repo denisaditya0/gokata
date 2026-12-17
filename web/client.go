@@ -149,6 +149,12 @@ func (c *Client) Journey(ctx context.Context) (graph.Journey, error) {
 	return journey, err
 }
 
+func (c *Client) Coverage(ctx context.Context) (graph.Coverage, error) {
+	var coverage graph.Coverage
+	_, err := c.getJSON(ctx, "/v1/suite/coverage", &coverage)
+	return coverage, err
+}
+
 // Runs returns a page of runs and the total count from X-Total-Count.
 func (c *Client) Runs(ctx context.Context, query string) ([]store.Run, int, error) {
 	path := "/v1/runs"

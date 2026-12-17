@@ -256,6 +256,14 @@ func TestParseEventsRejectsMalformedLine(t *testing.T) {
 	}
 }
 
+func TestSuiteCoverageEndpoint(t *testing.T) {
+	s, _ := testServer(t)
+	rec := request(t, s.Handler(), "GET", "/v1/suite/coverage", "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "unusedKeywords") {
+		t.Fatalf("coverage = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestRunReportEndpoint(t *testing.T) {
 	s, _ := testServer(t)
 	ctx := context.Background()

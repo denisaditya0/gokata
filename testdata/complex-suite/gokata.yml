@@ -1,0 +1,9 @@
+suite: storefront-demo
+base_url: https://storefront.example.test
+timeout: 30s
+run_context: stage
+
+labels:
+  stage: {enum: [sit, staging]}
+  tier: {enum: [smoke, regression]}
+  journey: {enum: [browse, checkout, account]}

@@ -2,56 +2,161 @@ package views
 
 import "github.com/denisaditya0/gokata/graph"
 
-templ Dashboard(j graph.Journey, service string, filters map[string]string) {
-	<h2>Journey</h2>
-	<nav class="filters">
-		<a href="/">all</a>
-		for _, v := range j.Services {
-			<a href={ query("service", v) }>{ v }</a>
-		}
-		{{ buckets := labelBuckets(j) }}
-		for _, name := range labelNamespaces(buckets) {
-			for _, v := range buckets[name] {
-				<a href={ query(name, v) }>{ name }: { v }</a>
-			}
-		}
-	</nav>
-	<p class="count">{ len(j.Scenarios) } scenarios, { len(j.Nodes) } steps</p>
-	<div class="cards">
-		for _, sc := range j.Scenarios {
-			if matches(sc, service, filters) {
-				<article>
-					<h3>{ sc.Name }</h3>
-					<p class="meta">{ formatList(sc.Services) }</p>
-					if sc.Journey {
-						<p class="badge">journey</p>
+templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map[string]string, search, selectedNode string) {
+	{{ v := buildJourneyView(j, cov, service, filters, search, selectedNode) }}
+	<section class="journey">
+		<nav class="crumbs" aria-label="Breadcrumb">
+			<span>Tests</span><span class="sep">›</span><span>Journey maps</span><span class="sep">›</span><strong>Coverage gap</strong>
+		</nav>
+		<div class="context-bar">
+			<span class="chip">{ contextLabel(v.Service) }</span>
+			<span class="swap">⇄</span>
+			<span class="chip">TEST SUITE</span>
+			<span class="spacer"></span>
+			<span class="context-note">Suite model only · no live traffic</span>
+		</div>
+		<div class="summary-bar">
+			<div class="summary-title">Coverage gap</div>
+			<div class="stats">
+				<span>Flows <b>{ intStr(v.FlowCount) }</b></span>
+				<span>Pages <b>{ intStr(v.PageCount) }</b></span>
+				<span>Actions <b>{ intStr(v.ActionCount) }</b></span>
+			</div>
+		</div>
+		<form class="toolbar" method="get" action="/">
+			<label>
+				Service
+				<select name="service">
+					<option value="">all</option>
+					for _, s := range j.Services {
+						if s == v.Service {
+							<option value={ s } selected>{ s }</option>
+						} else {
+							<option value={ s }>{ s }</option>
+						}
 					}
-					<ol>
-						for _, step := range sc.Steps {
-							<li>
-								<strong>{ step.Service }/{ step.Endpoint }</strong>
-								<span>{ step.Condition }</span>
-								for _, a := range step.Asserts {
-									<span>assert: { assertLabel(a) }</span>
-								}
-								if len(step.Requires) > 0 {
-									<span>uses: { formatList(step.Requires) }</span>
-								}
-								if len(step.Produces) > 0 {
-									<span>sets: { formatList(step.Produces) }</span>
-								}
+				</select>
+			</label>
+			for _, name := range v.Namespaces {
+				<label>
+					{ name }
+					<select name={ name }>
+						<option value="">all</option>
+						for _, value := range v.Buckets[name] {
+							if v.Filters[name] == value {
+								<option value={ value } selected>{ value }</option>
+							} else {
+								<option value={ value }>{ value }</option>
+							}
+						}
+					</select>
+				</label>
+			}
+			<label>
+				Search
+				<input type="search" name="q" value={ v.Query } placeholder="flows, endpoints"/>
+			</label>
+			<button type="submit">Apply</button>
+			<a class="reset" href="/">Reset</a>
+		</form>
+		<div class="journey-layout">
+			<aside class="gap-panel">
+				<div class="gap-head">
+					<strong>Uncovered</strong>
+					<span class="counter">{ intStr(v.GapCount) }</span>
+				</div>
+				<form class="search" method="get" action="/">
+					if v.Service != "" {
+						<input type="hidden" name="service" value={ v.Service }/>
+					}
+					for key, value := range v.Filters {
+						<input type="hidden" name={ key } value={ value }/>
+					}
+					if v.SelectedID != "" {
+						<input type="hidden" name="node" value={ v.SelectedID }/>
+					}
+					<input type="search" name="q" value={ v.Query } placeholder="Search flows and gaps" aria-label="Search flows and gaps"/>
+				</form>
+				if len(v.Gaps) == 0 {
+					<p class="note">No uncovered declarations for this view.</p>
+				} else {
+					<ol class="gap-list">
+						for i, gap := range v.Gaps {
+							<li class={ "gap-item " + gapKindClass(gap) }>
+								<a class="gap-index" href={ searchLink(v, gap.Where) }>{ intStr(i + 1) }</a>
+								<div>
+									<strong>{ gap.Where }</strong>
+									<span>{ gap.Detail }</span>
+								</div>
 							</li>
 						}
 					</ol>
-					if len(sc.Deps) > 0 {
-						<ul class="deps">
-							for _, dep := range sc.Deps {
-								<li>{ dep.From } -- { dep.Key } -- { dep.To }</li>
+				}
+			</aside>
+			<div class="flow-canvas">
+				if len(v.Nodes) == 0 {
+					<p class="empty">No flows match this filter.</p>
+				} else {
+					<div class="flow-viewport" id="flow-viewport">
+						<div class="flow-controls" aria-label="Canvas controls">
+							<button type="button" data-flow-zoom="in" aria-label="Zoom in">+</button>
+							<button type="button" data-flow-zoom="out" aria-label="Zoom out">−</button>
+							<button type="button" data-flow-zoom="fit" aria-label="Fit to view">Fit</button>
+						</div>
+						<div class="flow-stage" id="flow-stage">
+							<svg class="flow-map" width={ intStr(v.Width) } height={ intStr(v.Height) } viewBox={ svgViewBox(v) } role="img" aria-label="Scenario flow map">
+								<g class="edges">
+									for _, edge := range v.Edges {
+										<path d={ edge.Path } class={ edgeClass(v, edge) } stroke-width={ intStr(edge.Width) }></path>
+									}
+								</g>
+								<g class="flow-root">
+									<rect x="24" y={ intStr(v.RootY - v.RootH/2) } width="8" height={ intStr(v.RootH) }></rect>
+									<text x="40" y={ intStr(v.RootY + 4) } text-anchor="start">flows</text>
+								</g>
+								<g class="nodes">
+									for _, node := range v.Nodes {
+										<a href={ nodeHref(v, node) }>
+											<g class={ nodeClass(v, node) }>
+												<title>{ node.Service }/{ node.Endpoint } · { node.Condition } · used by { intStr(node.Uses) } flow(s)</title>
+												<rect class="node-bar" x={ intStr(node.X) } y={ intStr(node.BarY) } width={ intStr(node.W) } height={ intStr(node.BarH) }></rect>
+												<text class={ "node-service " + node.ServiceClass } x={ intStr(node.X + 18) } y={ intStr(node.Y + 21) } text-anchor="start">{ node.Service }</text>
+												<text class="node-label" x={ intStr(node.X + 18) } y={ intStr(node.Y + 40) } text-anchor="start">{ "/" + node.Endpoint }</text>
+											</g>
+										</a>
+									}
+								</g>
+							</svg>
+						</div>
+					</div>
+					<script src="/static/flow.js" defer></script>
+				}
+				<div class="legend">
+					<span><i class="dot covered"></i>Covered by a scenario</span>
+					<span><i class="dot gap"></i>Declared / no assertions</span>
+					if v.BackwardCount > 0 {
+						<span><i class="dot backward"></i>Backward hop (drawn forward)</span>
+					}
+					<span class="hint">Drag to pan · wheel or buttons to zoom · click a step for details.</span>
+				</div>
+				if v.SelectedID != "" {
+					<aside class="node-detail" role="dialog" aria-label="Step details">
+						<div class="node-detail-head">
+							<h3>{ v.SelectedSvc }/{ v.SelectedEP }</h3>
+							<a href={ nodeLink(v, "") }>close</a>
+						</div>
+						<p class="note">condition <strong>{ v.SelectedCond }</strong> · used by { intStr(len(v.SelectedFlows)) } flow(s)</p>
+						<ul class="dialog-flows">
+							for _, sc := range v.SelectedFlows {
+								<li>
+									<a href={ searchLink(v, sc.Name) }>{ sc.Name }</a>
+									<span class="dialog-route">{ flowRoute(sc) }</span>
+								</li>
 							}
 						</ul>
-					}
-				</article>
-			}
-		}
-	</div>
+					</aside>
+				}
+			</div>
+		</div>
+	</section>
 }

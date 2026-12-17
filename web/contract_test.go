@@ -47,8 +47,8 @@ func TestWebAgainstRealServe(t *testing.T) {
 	defer web.Close()
 
 	cases := []struct{ path, want string }{
-		{"/", "Login"},
-		{"/?tier=smoke", "tier=smoke"},
+		{"/", "/login"},
+		{"/?tier=smoke", `<option value="smoke" selected>`},
 		{"/runs", "run-1"},
 		{"/runs/run-1", "Event timeline"},
 		{"/runs/run-1/report?format=html", "S"},
@@ -71,8 +71,10 @@ func TestWebAgainstRealServe(t *testing.T) {
 		if !strings.Contains(string(body), tc.want) {
 			t.Errorf("GET %s missing %q: %s", tc.path, tc.want, body)
 		}
-		if strings.Contains(string(body), "<script") {
-			t.Errorf("GET %s contains client-side code", tc.path)
+		withoutAllowed := strings.ReplaceAll(string(body), `<script src="/static/flow.js" defer></script>`, "")
+		withoutAllowed = strings.ReplaceAll(withoutAllowed, `<script src="/static/live.js" defer></script>`, "")
+		if strings.Contains(withoutAllowed, "<script") {
+			t.Errorf("GET %s contains unexpected client-side code", tc.path)
 		}
 	}
 }

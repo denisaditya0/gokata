@@ -18,7 +18,7 @@ or stored in the web process. A reverse proxy may provide auth instead.
 
 | Route | REST source |
 |---|---|
-| `/` | `GET /v1/suite/journey`, `GET /v1/source/status` (dev mode only) |
+| `/` | `GET /v1/suite/journey`, `GET /v1/suite/coverage`, `GET /v1/source/status` (dev mode only) |
 | `/runs` | `GET /v1/runs` with status/label/limit/offset filters |
 | `/runs/{id}` | `GET /v1/runs/{id}` and `GET /v1/runs/{id}/history` |
 | `/runs/{id}/events` | `GET /v1/runs/{id}/events` SSE proxy (live event timeline) |
@@ -46,6 +46,17 @@ replay and follow the API's SSE stream through the same-origin proxy
 `/runs/{id}/events`; it stops when the stream closes and never triggers a run.
 Templ pages set a strict CSP allowing only self-hosted styles, script and
 connect for that stream.
+
+The journey page is a dark coverage-gap map: flows are scenarios, service
+columns are ordered from the suite's cross-service transitions (SCC-aware),
+and weighted bars/bands show how many flows share each step or hop. The left
+panel lists suite-only gaps from `GET /v1/suite/coverage` (unreferenced
+conditions, unused keywords, unconsumed context keys, steps without static
+assertions). Dropdowns filter by service and client label namespaces; the SVG
+canvas supports pan/zoom (`/static/flow.js`) and clicking a step opens an
+overlay dialog with its flows and full routes. Backward hops keep their real
+direction in slot stacking, are drawn with a subtle violet style, and long
+ones route through the top margin. No production-traffic claims.
 
 The generated Go files (`*_templ.go`) are committed. After editing a `.templ`
 source, regenerate them:

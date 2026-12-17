@@ -50,9 +50,19 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.writeJSON(w, graph.Journey{
 			Scenarios: []graph.Scenario{{
 				Name: "Login", Service: "auth", Services: []string{"auth"},
-				Labels: []string{"tier:smoke"},
+				Labels: []string{"tier:smoke"}, LabelGroups: map[string][]string{"tier": {"smoke"}},
+				Steps: []graph.Step{{Node: "n1", Service: "auth", Endpoint: "login", Condition: "success",
+					Asserts: []suite.Assert{{Kind: "status", Expected: 200}}}},
 			}},
-			Services: []string{"auth"}, Nodes: []graph.Node{{ID: "n1"}},
+			Services: []string{"auth"},
+			Nodes:    []graph.Node{{ID: "n1", Label: "login/success", Service: "auth", Endpoint: "login", Condition: "success"}},
+		})
+	case path == "/v1/suite/coverage":
+		f.writeJSON(w, graph.Coverage{
+			Conditions: []graph.ConditionCoverage{{
+				Service: "auth", Endpoint: "login", Condition: "unused-condition",
+			}},
+			UnreferencedConditions: 1,
 		})
 	case path == "/v1/runs/trend":
 		f.writeJSON(w, map[string]any{"buckets": []map[string]any{{
@@ -176,8 +186,10 @@ func TestPagesAreServerRenderedWithoutJS(t *testing.T) {
 		if !strings.Contains(body, tc.want) {
 			t.Errorf("GET %s missing %q", tc.path, tc.want)
 		}
-		if strings.Contains(body, "<script") || strings.Contains(body, "onclick=") {
-			t.Errorf("GET %s contains client-side code", tc.path)
+		withoutAllowed := strings.ReplaceAll(body, `<script src="/static/flow.js" defer></script>`, "")
+		withoutAllowed = strings.ReplaceAll(withoutAllowed, `<script src="/static/live.js" defer></script>`, "")
+		if strings.Contains(withoutAllowed, "<script") || strings.Contains(body, "onclick=") {
+			t.Errorf("GET %s contains unexpected client-side code", tc.path)
 		}
 		if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "default-src 'none'") {
 			t.Errorf("GET %s missing CSP", tc.path)
@@ -271,20 +283,56 @@ func TestUnknownRouteIs404(t *testing.T) {
 	}
 }
 
+func TestJourneyCoverageGapView(t *testing.T) {
+	_, api := newTestApp(t)
+	rec := getPage(t, New(api.URL), "/", "")
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Coverage gap", "Uncovered", "Suite model only", "flow-map",
+		"/login", "success", "unused-condition", "flow-viewport", "data-flow-zoom",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("journey view missing %q", want)
+		}
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("journey = %d %s", rec.Code, body)
+	}
+}
+
 func TestDashboardLabelFilter(t *testing.T) {
 	_, api := newTestApp(t)
 	app := New(api.URL)
 	rec := getPage(t, app, "/", "")
-	if !strings.Contains(rec.Body.String(), "tier=smoke") {
-		t.Errorf("label filter link missing: %s", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), `<select name="tier">`) ||
+		!strings.Contains(rec.Body.String(), `<option value="smoke">`) {
+		t.Errorf("label dropdown missing: %s", rec.Body.String())
 	}
 	rec = getPage(t, app, "/?tier=smoke", "")
-	if !strings.Contains(rec.Body.String(), "<article") {
+	if !strings.Contains(rec.Body.String(), `>/login</text>`) ||
+		!strings.Contains(rec.Body.String(), `<option value="smoke" selected>`) {
 		t.Errorf("matching label should keep the scenario: %s", rec.Body.String())
 	}
 	rec = getPage(t, app, "/?tier=other", "")
-	if strings.Contains(rec.Body.String(), "<article") {
+	if strings.Contains(rec.Body.String(), `>/login</text>`) ||
+		!strings.Contains(rec.Body.String(), "No flows match this filter") {
 		t.Errorf("non-matching label should hide the scenario: %s", rec.Body.String())
+	}
+}
+
+func TestJourneyNodeIsClickable(t *testing.T) {
+	_, api := newTestApp(t)
+	app := New(api.URL)
+	rec := getPage(t, app, "/", "")
+	if !strings.Contains(rec.Body.String(), `href="/?node=n1"`) {
+		t.Errorf("node pill is not clickable: %s", rec.Body.String())
+	}
+	rec = getPage(t, app, "/?node=n1", "")
+	body := rec.Body.String()
+	for _, want := range []string{"node-detail", "auth/login", "used by 1 flow"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("node detail missing %q", want)
+		}
 	}
 }
 
@@ -423,6 +471,17 @@ func TestEventsStreamErrors(t *testing.T) {
 	rec = getPage(t, New(api.URL), "/runs/run-1/events", "")
 	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Header().Get("WWW-Authenticate"), "Basic") {
 		t.Errorf("401 events = %d %v", rec.Code, rec.Header())
+	}
+}
+
+func TestFlowScriptIsServed(t *testing.T) {
+	_, api := newTestApp(t)
+	rec := getPage(t, New(api.URL), "/static/flow.js", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), "javascript") {
+		t.Errorf("flow.js = %d %s", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(rec.Body.String(), "addEventListener") {
+		t.Error("flow.js must wire canvas controls")
 	}
 }
 
