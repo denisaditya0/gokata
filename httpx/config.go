@@ -8,6 +8,11 @@ import (
 	"github.com/denisaditya0/gokata/config"
 )
 
+const (
+	defaultBaseURL = "http://localhost:8080"
+	defaultTimeout = 30 * time.Second
+)
+
 var (
 	cfg     *config.Config
 	cfgOnce sync.Once
@@ -19,7 +24,7 @@ func GetConfig() *config.Config {
 	cfgOnce.Do(func() {
 		loaded, err := config.Load("")
 		if err != nil || loaded == nil {
-			loaded = &config.Config{BaseURL: "http://localhost:8080", Timeout: "30s"}
+			loaded = &config.Config{BaseURL: defaultBaseURL, Timeout: "30s"}
 		}
 		if url := os.Getenv("BASE_URL"); url != "" {
 			loaded.BaseURL = url
@@ -30,9 +35,13 @@ func GetConfig() *config.Config {
 }
 
 func GetTimeout() time.Duration {
-	d, err := time.ParseDuration(GetConfig().Timeout)
-	if err != nil {
-		return 30 * time.Second
+	return parseTimeout(GetConfig().Timeout)
+}
+
+func parseTimeout(value string) time.Duration {
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		return defaultTimeout
 	}
 	return d
 }

@@ -1,51 +1,48 @@
-// Package httpx wraps net/http with the framework's policy: request building,
-// retry, structured logging (redacted per §5.3), and the mode-agnostic
-// validators that route through the checks seam.
+// Package httpx wraps net/http with the framework's policy: client, retry,
+// structured logging (redacted per §5.3), and the mode-agnostic validators
+// that route through the checks seam.
 package httpx
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"sync"
-	"time"
 
 	"github.com/denisaditya0/gokata/checks"
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/httpx/response"
-	"github.com/denisaditya0/gokata/state"
 	"github.com/jmespath/go-jmespath"
 	. "github.com/onsi/gomega"
 )
 
-// --- HTTP Client ---
+// --- Default client ---
 
 var (
-	httpClient     *http.Client
-	httpClientOnce sync.Once
+	defaultClient     *Client
+	defaultClientOnce sync.Once
 )
 
-func getHTTPClient() *http.Client {
-	httpClientOnce.Do(func() {
-		httpClient = &http.Client{
-			Timeout: GetTimeout(),
-			Transport: &http.Transport{
-				MaxIdleConns:        100,
-				MaxIdleConnsPerHost: 10,
-				IdleConnTimeout:     90 * time.Second,
-			},
-		}
+// DefaultClient returns the client built from GetConfig. It logs requests to
+// the console.
+func DefaultClient() *Client {
+	defaultClientOnce.Do(func() {
+		defaultClient = NewClient(GetConfig())
 	})
-	return httpClient
+	return defaultClient
 }
 
-// CloseHTTPConnections closes all idle HTTP connections
+// ExecuteHTTPRequest sends req through DefaultClient.
+func ExecuteHTTPRequest(req *http.Request) *response.Response {
+	return DefaultClient().Do(req)
+}
+
+// CloseHTTPConnections closes idle connections on the default client.
 func CloseHTTPConnections() {
-	if httpClient != nil {
-		httpClient.CloseIdleConnections()
+	if defaultClient != nil {
+		defaultClient.CloseIdleConnections()
 	}
 }
 
@@ -81,118 +78,7 @@ func redactJSON(v interface{}, raw []byte) []byte {
 	return []byte(events.RedactText(string(raw)))
 }
 
-// --- HTTP Executor (with retry + logging) ---
-
-var HTTPLog = true
-
-func ExecuteHTTPRequest(req *http.Request) *response.Response {
-	if req == nil || req.URL == nil {
-		return &response.Response{Error: fmt.Errorf("httpx: request has no URL")}
-	}
-	if !req.URL.IsAbs() {
-		target, err := resolveURL(GetConfig().BaseURL, req.URL.String())
-		if err != nil {
-			return &response.Response{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
-		}
-		resolved, err := url.Parse(target)
-		if err != nil {
-			return &response.Response{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
-		}
-		req.URL = resolved
-	}
-	if state.Recording() {
-		// Non-real run: no network. Return an empty stub for the request and
-		// proceed so validators still run and *record* their assertions.
-		fmt.Printf("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
-		return &response.Response{StatusCode: 0, Header: http.Header{}, Body: map[string]any{}}
-	}
-
-	client := getHTTPClient()
-	maxRetry := GetConfig().Retry
-
-	// Read request body for logging/retry
-	var reqBodyBytes []byte
-	var reqBody interface{}
-	if req.Body != nil {
-		reqBodyBytes, _ = io.ReadAll(req.Body)
-		req.Body = io.NopCloser(bytes.NewBuffer(reqBodyBytes))
-		if len(reqBodyBytes) > 0 {
-			json.Unmarshal(reqBodyBytes, &reqBody)
-		}
-	}
-
-	if HTTPLog {
-		fmt.Printf("    ▶ %s %s\n", req.Method, events.RedactURL(req.URL.String()))
-		if len(reqBodyBytes) > 0 {
-			fmt.Printf("      Request: %s\n", redactJSON(reqBody, reqBodyBytes))
-		}
-	}
-
-	var resp *http.Response
-	var err error
-	start := time.Now()
-
-	// Retry loop
-	for attempt := 0; attempt <= maxRetry; attempt++ {
-		if attempt > 0 {
-			// Reset body for retry
-			req.Body = io.NopCloser(bytes.NewBuffer(reqBodyBytes))
-			if HTTPLog {
-				fmt.Printf("      ↻ Retry %d/%d\n", attempt, maxRetry)
-			}
-			time.Sleep(time.Duration(attempt) * time.Second)
-		}
-
-		resp, err = client.Do(req)
-		if err == nil {
-			break
-		}
-	}
-
-	if err != nil {
-		if HTTPLog {
-			fmt.Printf("      ✗ Error: %s\n", events.RedactText(err.Error()))
-		}
-		return &response.Response{Error: err}
-	}
-	defer resp.Body.Close()
-
-	rawBody, truncated, readErr := readBody(resp.Body, response.MaxBodyBytes)
-	duration := time.Since(start)
-	result := response.New(resp.StatusCode, resp.Header, rawBody, duration, truncated)
-	if readErr != nil {
-		result.Error = readErr
-		if HTTPLog {
-			fmt.Printf("      ✗ Error: %s\n", events.RedactText(readErr.Error()))
-		}
-		return result
-	}
-
-	if HTTPLog {
-		fmt.Printf("    ◀ %d (%s)\n", resp.StatusCode, duration.Round(time.Millisecond))
-		display := redactJSON(result.Body, rawBody)
-		if len(display) > 0 && len(display) < 500 {
-			fmt.Printf("      Response: %s\n", display)
-		} else if len(display) >= 500 {
-			fmt.Printf("      Response: %s...\n", display[:200])
-		}
-	}
-
-	// Structured log for report — redacted at the boundary (§5.3).
-	logEntry := StepLog{
-		Step:     state.CurrentStep(),
-		Method:   req.Method,
-		URL:      events.RedactURL(req.URL.String()),
-		Request:  events.Redact(reqBody),
-		Status:   resp.StatusCode,
-		Response: events.Redact(result.Body),
-		Duration: duration.Round(time.Millisecond).String(),
-	}
-	scenarioLogs = appendScenarioLog(logEntry)
-	events.EmitEvent(events.EventHTTP, logEntry)
-
-	return result
-}
+// --- HTTP Executor ---
 
 // readBody reads up to max bytes from r and reports whether the body was
 // longer than the cap.

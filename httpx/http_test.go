@@ -77,16 +77,14 @@ func TestExecuteHTTPRequestReturnsResponse(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldLog := HTTPLog
-	HTTPLog = false
-	defer func() { HTTPLog = oldLog }()
+	client := quietClient()
 	ResetScenarioLogs()
 
 	req, err := request.New("GET", srv.URL+"/items").Build()
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := ExecuteHTTPRequest(req)
+	resp := client.do(req, false)
 	if resp.Error != nil {
 		t.Fatalf("Error = %v", resp.Error)
 	}
@@ -113,16 +111,14 @@ func TestExecuteHTTPRequestCapsLargeBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	oldLog := HTTPLog
-	HTTPLog = false
-	defer func() { HTTPLog = oldLog }()
+	client := quietClient()
 	ResetScenarioLogs()
 
 	req, err := http.NewRequest("GET", srv.URL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := ExecuteHTTPRequest(req)
+	resp := client.do(req, false)
 	if resp.Error != nil {
 		t.Fatalf("Error = %v", resp.Error)
 	}

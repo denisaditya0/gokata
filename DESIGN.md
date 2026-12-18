@@ -269,6 +269,15 @@ then `config.yaml`), `LabelRule` with `enum`/`pattern`, `run_context`, and
 `base_url`/`timeout`/`retry`; `config.yaml` is deleted (still accepted as a
 fallback filename).
 
+**Client policy (0.8.3):** `httpx.Client` maps `base_url`, `timeout`, `retry`
+onto one client. `timeout` is the default per-request deadline, applied only
+when the request context has no deadline. `retry` is the number of extra
+attempts for idempotent methods (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`,
+`TRACE`) on `429`/`5xx` responses or transport errors; `Retry-After` wins over
+exponential backoff with jitter. TLS and proxy come from the client transport
+(environment proxy by default), cookies from its jar, and a signing hook can
+set headers before the first attempt.
+
 **Config extensibility (decided):** parsing is **strict** — an unknown
 top-level key is an error, so a typo fails at load instead of being ignored.
 Clients extend the file through two sanctioned doors:
