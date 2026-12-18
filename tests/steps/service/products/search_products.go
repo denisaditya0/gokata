@@ -3,13 +3,14 @@ package products
 import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
+	"github.com/denisaditya0/gokata/httpx/response"
 	"github.com/denisaditya0/gokata/state"
 )
 
-func RequestSearchProducts(query string) *httpx.HTTPResponse {
+func RequestSearchProducts(query string) *response.Response {
 	req, err := request.New("GET", "/products/search").Query("q", query).Build()
 	if err != nil {
-		return &httpx.HTTPResponse{Error: err}
+		return &response.Response{Error: err}
 	}
 	return httpx.ExecuteHTTPRequest(req)
 }
@@ -24,7 +25,7 @@ func (s Steps) ExecuteSearchProducts(condition string) {
 
 		httpx.ValidateJMESPathExists(resp.Body, "products")
 		httpx.ValidateJMESPathGreaterThan(resp.Body, "total", 0)
-		total, _ := httpx.JMESPathQueryInt(resp.Body, "total")
+		total, _ := resp.QueryInt("total")
 		ctx.Set("search_total", total)
 
 	case "no-results":

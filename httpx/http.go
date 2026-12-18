@@ -15,6 +15,7 @@ import (
 
 	"github.com/denisaditya0/gokata/checks"
 	"github.com/denisaditya0/gokata/events"
+	"github.com/denisaditya0/gokata/httpx/response"
 	"github.com/denisaditya0/gokata/state"
 	"github.com/jmespath/go-jmespath"
 	. "github.com/onsi/gomega"
@@ -46,15 +47,6 @@ func CloseHTTPConnections() {
 	if httpClient != nil {
 		httpClient.CloseIdleConnections()
 	}
-}
-
-// --- HTTP Response ---
-
-type HTTPResponse struct {
-	StatusCode int
-	Body       map[string]interface{}
-	RawBody    []byte
-	Error      error
 }
 
 // --- URL resolution ---
@@ -93,18 +85,18 @@ func redactJSON(v interface{}, raw []byte) []byte {
 
 var HTTPLog = true
 
-func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
+func ExecuteHTTPRequest(req *http.Request) *response.Response {
 	if req == nil || req.URL == nil {
-		return &HTTPResponse{Error: fmt.Errorf("httpx: request has no URL")}
+		return &response.Response{Error: fmt.Errorf("httpx: request has no URL")}
 	}
 	if !req.URL.IsAbs() {
 		target, err := resolveURL(GetConfig().BaseURL, req.URL.String())
 		if err != nil {
-			return &HTTPResponse{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
+			return &response.Response{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
 		}
 		resolved, err := url.Parse(target)
 		if err != nil {
-			return &HTTPResponse{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
+			return &response.Response{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
 		}
 		req.URL = resolved
 	}
@@ -112,7 +104,7 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 		// Non-real run: no network. Return an empty stub for the request and
 		// proceed so validators still run and *record* their assertions.
 		fmt.Printf("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
-		return &HTTPResponse{StatusCode: 0, Body: map[string]interface{}{}}
+		return &response.Response{StatusCode: 0, Header: http.Header{}, Body: map[string]any{}}
 	}
 
 	client := getHTTPClient()
@@ -161,19 +153,24 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 		if HTTPLog {
 			fmt.Printf("      ✗ Error: %s\n", events.RedactText(err.Error()))
 		}
-		return &HTTPResponse{Error: err}
+		return &response.Response{Error: err}
 	}
 	defer resp.Body.Close()
 
-	rawBody, _ := io.ReadAll(resp.Body)
+	rawBody, truncated, readErr := readBody(resp.Body, response.MaxBodyBytes)
 	duration := time.Since(start)
-
-	var body map[string]interface{}
-	json.Unmarshal(rawBody, &body)
+	result := response.New(resp.StatusCode, resp.Header, rawBody, duration, truncated)
+	if readErr != nil {
+		result.Error = readErr
+		if HTTPLog {
+			fmt.Printf("      ✗ Error: %s\n", events.RedactText(readErr.Error()))
+		}
+		return result
+	}
 
 	if HTTPLog {
 		fmt.Printf("    ◀ %d (%s)\n", resp.StatusCode, duration.Round(time.Millisecond))
-		display := redactJSON(body, rawBody)
+		display := redactJSON(result.Body, rawBody)
 		if len(display) > 0 && len(display) < 500 {
 			fmt.Printf("      Response: %s\n", display)
 		} else if len(display) >= 500 {
@@ -188,17 +185,26 @@ func ExecuteHTTPRequest(req *http.Request) *HTTPResponse {
 		URL:      events.RedactURL(req.URL.String()),
 		Request:  events.Redact(reqBody),
 		Status:   resp.StatusCode,
-		Response: events.Redact(body),
+		Response: events.Redact(result.Body),
 		Duration: duration.Round(time.Millisecond).String(),
 	}
 	scenarioLogs = appendScenarioLog(logEntry)
 	events.EmitEvent(events.EventHTTP, logEntry)
 
-	return &HTTPResponse{
-		StatusCode: resp.StatusCode,
-		Body:       body,
-		RawBody:    rawBody,
+	return result
+}
+
+// readBody reads up to max bytes from r and reports whether the body was
+// longer than the cap.
+func readBody(r io.Reader, max int64) ([]byte, bool, error) {
+	data, err := io.ReadAll(io.LimitReader(r, max+1))
+	if err != nil {
+		return nil, false, err
 	}
+	if int64(len(data)) > max {
+		return data[:max], true, nil
+	}
+	return data, false, nil
 }
 
 // --- Structured Logs ---
@@ -245,84 +251,55 @@ func ResetScenarioLogs() {
 // check into a closure. The active Checker decides whether to run the check
 // (real run) or just record it (dry run). No `if DryRun` appears here.
 
-func ValidateStatusCode(response *HTTPResponse, expectedStatus int) {
+func ValidateStatusCode(resp *response.Response, expectedStatus int) {
 	checks.Assert(
-		checks.Assertion("status", "", expectedStatus, response.StatusCode,
+		checks.Assertion("status", "", expectedStatus, resp.StatusCode,
 			fmt.Sprintf("status is %d", expectedStatus)),
 		func() {
-			Expect(response.StatusCode).To(Equal(expectedStatus),
-				fmt.Sprintf("Expected status %d, got %d", expectedStatus, response.StatusCode))
+			Expect(resp.StatusCode).To(Equal(expectedStatus),
+				fmt.Sprintf("Expected status %d, got %d", expectedStatus, resp.StatusCode))
 		},
 	)
 }
 
-func ValidateResponseBody(response *HTTPResponse, field string) {
+func ValidateResponseBody(resp *response.Response, field string) {
 	checks.Assert(
-		checks.Assertion("field", field, nil, response.Body,
+		checks.Assertion("field", field, nil, resp.Body,
 			fmt.Sprintf("has field '%s'", field)),
 		func() {
-			Expect(response.Body).To(HaveKey(field),
+			Expect(bodyFields(resp)).To(HaveKey(field),
 				fmt.Sprintf("Response missing field: %s", field))
 		},
 	)
 }
 
-func ValidateErrorMessage(response *HTTPResponse, expectedMessage string) {
+func ValidateErrorMessage(resp *response.Response, expectedMessage string) {
 	checks.Assert(
-		checks.Assertion("error", "", expectedMessage, errString(response.Error),
+		checks.Assertion("error", "", expectedMessage, errString(resp.Error),
 			fmt.Sprintf("error is '%s'", expectedMessage)),
 		func() {
-			Expect(response.Error).NotTo(BeNil(), "Expected error but got none")
-			Expect(response.Error.Error()).To(Equal(expectedMessage))
+			Expect(resp.Error).NotTo(BeNil(), "Expected error but got none")
+			Expect(resp.Error.Error()).To(Equal(expectedMessage))
 		},
 	)
 }
 
-func ValidateBodyField(response *HTTPResponse, field string, expectedValue interface{}) {
+func ValidateBodyField(resp *response.Response, field string, expectedValue interface{}) {
+	fields := bodyFields(resp)
 	checks.Assert(
-		checks.Assertion("field", field, expectedValue, response.Body[field],
+		checks.Assertion("field", field, expectedValue, fields[field],
 			fmt.Sprintf("field '%s' is %v", field, expectedValue)),
 		func() {
-			Expect(response.Body).To(HaveKey(field))
-			Expect(response.Body[field]).To(Equal(expectedValue))
+			Expect(fields).To(HaveKey(field))
+			Expect(fields[field]).To(Equal(expectedValue))
 		},
 	)
 }
 
-// --- JMESPath ---
-
-func JMESPathQuery(data interface{}, query string) (interface{}, error) {
-	return jmespath.Search(query, data)
-}
-
-func JMESPathQueryString(data interface{}, query string) (string, error) {
-	result, err := jmespath.Search(query, data)
-	if err != nil {
-		return "", err
-	}
-	switch v := result.(type) {
-	case string:
-		return v, nil
-	case nil:
-		return "", fmt.Errorf("query returned nil")
-	default:
-		return fmt.Sprintf("%v", v), nil
-	}
-}
-
-func JMESPathQueryInt(data interface{}, query string) (int, error) {
-	result, err := jmespath.Search(query, data)
-	if err != nil {
-		return 0, err
-	}
-	switch v := result.(type) {
-	case int:
-		return v, nil
-	case float64:
-		return int(v), nil
-	default:
-		return 0, fmt.Errorf("cannot convert %T to int", result)
-	}
+// bodyFields returns a JSON-object Body as a map; other bodies yield nil.
+func bodyFields(resp *response.Response) map[string]interface{} {
+	fields, _ := resp.Body.(map[string]interface{})
+	return fields
 }
 
 // --- JMESPath Validators (mode-agnostic) ---
