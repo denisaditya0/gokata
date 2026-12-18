@@ -147,15 +147,15 @@ func TestSharedAssertIsDedupedInRollup(t *testing.T) {
 	dir := tempSteps(t, "x", `package x
 
 import (
-	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
+	"github.com/denisaditya0/gokata/httpx/validate"
 )
 
 func (s Steps) ExecuteThing(condition string) {
 	resp, _ := request.New("GET", "/x").Build()
 	switch condition {
 	case "a", "b":
-		httpx.ValidateStatusCode(resp, 200)
+		validate.StatusCode(resp, 200)
 	}
 }
 `)
@@ -187,6 +187,46 @@ func (s Steps) ExecuteThing(string) {}
 	f := scan.Findings[0]
 	if f.Code != "K007" || !strings.Contains(f.Message, "unnamed") {
 		t.Errorf("finding = %+v, want K007 about an unnamed parameter", f)
+	}
+}
+
+func TestScanValidatePackageCalls(t *testing.T) {
+	dir := tempSteps(t, "x", `package x
+
+import "github.com/denisaditya0/gokata/httpx/validate"
+
+func (s Steps) ExecuteThing(condition string) {
+	resp := fetch()
+	switch condition {
+	case "ok":
+		validate.StatusCode(resp, 200)
+		validate.Header(resp, "X-Trace", "t-1")
+		validate.Contains(resp, "item")
+		validate.Regex(resp, "id")
+		validate.Length(resp.Body, "items", 3)
+		validate.Latency(resp, 250)
+		validate.Schema(resp, map[string]any{"type": "object"})
+		validate.Eventually(fetch, timeout, interval, check)
+	}
+}
+`)
+	scan, err := ScanDir(dir)
+	if err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	kw := scan.Keywords[0]
+	assertKinds(t, kw.Branches[0].Asserts,
+		"status", "header", "contains", "regex", "length", "latency", "schema", "eventually")
+	if got := kw.Branches[0].Asserts[1].Path; got != "X-Trace" {
+		t.Errorf("header path = %q, want X-Trace", got)
+	}
+	if got := kw.Branches[0].Asserts[5].Expected; got != int64(250) {
+		t.Errorf("latency expected = %v, want 250", got)
+	}
+	for _, f := range scan.Findings {
+		if f.Code == "K006" {
+			t.Errorf("validate.* call flagged as raw Gomega: %+v", f)
+		}
 	}
 }
 

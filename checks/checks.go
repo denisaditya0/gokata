@@ -18,7 +18,7 @@ type Check struct {
 	Service   string      `json:"service,omitempty"`
 	Endpoint  string      `json:"endpoint,omitempty"`
 	Condition string      `json:"condition,omitempty"`
-	Kind      string      `json:"kind"`               // status | jmespath | not-empty | gt | field | error
+	Kind      string      `json:"kind"`               // status | field | error | jmespath | not-empty | gt | header | contains | regex | length | latency | schema | eventually
 	Path      string      `json:"path,omitempty"`     // jmespath / field path
 	Expected  interface{} `json:"expected,omitempty"` // expected value
 	Actual    interface{} `json:"actual,omitempty"`   // observed value (real run only)
@@ -82,13 +82,25 @@ func applyMode() {
 }
 
 // RealChecker performs the real Gomega assertion; a failure fails the spec.
+// The Check is emitted either way: Ginkgo's failure is a panic, so a failed
+// check is emitted on the way out and the panic is re-raised unchanged.
 type RealChecker struct{}
 
 func (RealChecker) Check(c Check, assert AssertFn) {
 	c.fillStep()
-	if assert != nil {
-		assert()
+	if assert == nil {
+		return
 	}
+	c.Passed = true
+	defer func() {
+		if r := recover(); r != nil {
+			c.Passed = false
+			events.EmitEvent(events.EventAssertion, c)
+			panic(r)
+		}
+		events.EmitEvent(events.EventAssertion, c)
+	}()
+	assert()
 }
 
 // DryChecker records assertions without asserting, and emits an event so the

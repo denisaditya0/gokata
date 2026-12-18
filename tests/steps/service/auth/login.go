@@ -4,6 +4,7 @@ import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/httpx/response"
+	"github.com/denisaditya0/gokata/httpx/validate"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -27,15 +28,15 @@ func (s Steps) ExecuteLogin(condition string) {
 	switch condition {
 	case "success":
 		resp := RequestLogin(ctx.TDString("username"), ctx.TDString("password"))
-		httpx.ValidateStatusCode(resp, 200)
+		validate.StatusCode(resp, 200)
 
 		// Record/assert the token without leaking Gomega into the step.
-		httpx.ValidateJMESPathNotEmpty(resp.Body, "accessToken")
+		validate.JMESPathNotEmpty(resp.Body, "accessToken")
 		token, _ := resp.QueryString("accessToken")
 		ctx.Set("token", token)
 
 	case "invalid-credentials":
 		resp := RequestLogin(ctx.TDString("username"), ctx.TDString("password"))
-		httpx.ValidateStatusCode(resp, 400)
+		validate.StatusCode(resp, 400)
 	}
 }

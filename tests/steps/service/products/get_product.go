@@ -4,6 +4,7 @@ import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/httpx/response"
+	"github.com/denisaditya0/gokata/httpx/validate"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -21,14 +22,14 @@ func (s Steps) ExecuteGetProduct(condition string) {
 	switch condition {
 	case "success":
 		resp := RequestGetProduct(ctx.TDString("product_id"), ctx.GetString("token"))
-		httpx.ValidateStatusCode(resp, 200)
+		validate.StatusCode(resp, 200)
 
-		httpx.ValidateJMESPathNotEmpty(resp.Body, "title")
+		validate.JMESPathNotEmpty(resp.Body, "title")
 		title, _ := resp.QueryString("title")
 		ctx.Set("product_title", title)
 
 	case "not-found":
 		resp := RequestGetProduct(ctx.TDString("product_id"), ctx.GetString("token"))
-		httpx.ValidateStatusCode(resp, 404)
+		validate.StatusCode(resp, 404)
 	}
 }

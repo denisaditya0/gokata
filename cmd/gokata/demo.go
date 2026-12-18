@@ -243,6 +243,7 @@ func init() {
 import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
+	"github.com/denisaditya0/gokata/httpx/validate"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -259,10 +260,10 @@ func (s Steps) ExecuteGetPost(condition string) {
 
 	switch condition {
 	case "success":
-		httpx.ValidateStatusCode(resp, 200)
-		httpx.ValidateJMESPathNotEmpty(resp.Body, "title")
+		validate.StatusCode(resp, 200)
+		validate.JMESPathNotEmpty(resp.Body, "title")
 	case "not-found":
-		httpx.ValidateStatusCode(resp, 404)
+		validate.StatusCode(resp, 404)
 	}
 }
 `},
@@ -282,6 +283,7 @@ func init() {
 import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
+	"github.com/denisaditya0/gokata/httpx/validate"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -294,10 +296,10 @@ func (s Steps) ExecuteGetUser(condition string) {
 	resp := httpx.ExecuteHTTPRequest(req)
 	switch condition {
 	case "success":
-		httpx.ValidateStatusCode(resp, 200)
-		httpx.ValidateJMESPathNotEmpty(resp.Body, "firstName")
+		validate.StatusCode(resp, 200)
+		validate.JMESPathNotEmpty(resp.Body, "firstName")
 	case "not-found":
-		httpx.ValidateStatusCode(resp, 404)
+		validate.StatusCode(resp, 404)
 	}
 }
 `},
@@ -317,6 +319,7 @@ func init() {
 import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
+	"github.com/denisaditya0/gokata/httpx/validate"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -329,8 +332,8 @@ func (s Steps) ExecuteGetProduct(condition string) {
 	resp := httpx.ExecuteHTTPRequest(req)
 	switch condition {
 	case "success":
-		httpx.ValidateStatusCode(resp, 200)
-		httpx.ValidateJMESPathNotEmpty(resp.Body, "title")
+		validate.StatusCode(resp, 200)
+		validate.JMESPathNotEmpty(resp.Body, "title")
 	}
 }
 `},
@@ -426,7 +429,7 @@ Test data:
 
 Keywords live in tests/steps/service/<service>/*.go. The named condition
 parameter and its literal switch cases are the branches astx/lint see.
-Assertions use httpx.Validate* so they work in real and scan modes; never put
+Assertions use validate.* so they work in real and scan modes; never put
 raw Gomega in keyword code. Events and the SQLite store live under reports/
 (and are gitignored); ad-hoc outputs should go there too.
 

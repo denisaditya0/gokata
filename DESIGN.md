@@ -117,7 +117,8 @@ gokata/
 ├── secrets/                   # ${VAR} interpolation: env / mounted-file providers
 ├── httpx/                     # client, retry, logging, redaction
 │   ├── request/              # pure request builder (0.8.1)
-│   └── response/             # pure response value: Decode, JMESPath Query (0.8.2)
+│   ├── response/             # pure response value: Decode, JMESPath Query (0.8.2)
+│   └── validate/             # response assertions over the checks seam (0.8.4)
 ├── checks/                    # Validator + Checker strategy (Real/Dry) ← existing port precedent
 ├── events/                    # NDJSON event stream (the EventSink port's default impl)
 ├── graph/                     # pure suite-model projections: journey, mindmap, dataflow, coverage
@@ -652,7 +653,7 @@ finished stream with astx detail offline. Events carry the step identity
 | `K003` | warning | keyword produces a context key no scenario consumes |
 | `K004` | error | keyword requires a fixture key no scenario's `data:` provides |
 | `K005` | error | service registered with no keywords |
-| `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `httpx.Validate*` or `checks.Assert(check, fn)` *(custom validators belong in `httpx.Validate*`; no escape hatch is implemented)* |
+| `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `validate.*` or `checks.Assert(check, fn)` *(custom validators belong in `httpx/validate`; no escape hatch is implemented)* |
 | `K007` | warning | not statically analyzable: non-literal `case`, unnamed condition parameter, or nested `switch` on the condition — declare conditions with `RegisterConditions` |
 | `K008` | warning | branch condition is not referenced by any scenario (dead condition) |
 
@@ -692,7 +693,7 @@ registry). `E007` is enforced by `secrets/` at runtime.
 > does the same over `steps/**/*.go`: method names (`Execute<Endpoint>` →
 > endpoint + `file:line` for the model's `source:`), string-literal `case` clauses →
 > conditions, `Set`/`Get` literals → produces/requires, `TD*` literals →
-> fixture keys, `httpx.Validate*(…, 200)` literal args → asserts. All static,
+> fixture keys, `validate.StatusCode(…, 200)` literal args → asserts. All static,
 > ms-level, no process spawned.
 >
 > **Escape hatch:** what AST can't see (non-literal `case` values) must be
@@ -702,9 +703,18 @@ registry). `E007` is enforced by `secrets/` at runtime.
 > implemented branches and captures *computed* expected values.
 >
 > **Convention (enforced by `K006`):** keyword code must emit structured
-> checks — `httpx.Validate*` or `checks.Assert(check, fn)` for custom
+> checks — `validate.*` or `checks.Assert(check, fn)` for custom
 > validations — never raw `Expect`, which bypasses the `Checker` seam and would
 > be invisible to scan.
+>
+> **Response assertions (0.8.4):** `httpx/validate` holds `StatusCode`,
+> `Header`, `Contains`, `Regex`, `HasField`, `BodyField`, `ErrorMessage`,
+> `JMESPathValue`/`Exists`/`NotEmpty`/`GreaterThan`, `Length`, `Latency`,
+> `Schema` (JSON Schema) and `Eventually` (polls a fetch func until a check
+> returns nil; a scan/dry run fetches once and records without waiting).
+> `checks.RealChecker` emits each structured `Check` as an `assertion` event
+> (pass or fail; a failed check re-raises the panic so the spec still fails),
+> and `DryChecker` records it with `Actual` dropped.
 
 ---
 

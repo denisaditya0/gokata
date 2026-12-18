@@ -200,18 +200,18 @@ func handleCall(scan *Scan, fset *token.FileSet, path string, call *ast.CallExpr
 		if s, ok := firstArg(); ok {
 			d.Fixtures = appendUnique(d.Fixtures, s)
 		}
+	case isValidator(sel, name):
+		if a, ok := assertFor(name, call, fset); ok {
+			d.Asserts = append(d.Asserts, a)
+		}
 	case name == "Expect", name == "Eventually", name == "Consistently":
 		if isGomega(sel) {
 			scan.Findings = append(scan.Findings, Finding{
 				Code:    "K006",
 				File:    path,
 				Line:    fset.Position(call.Pos()).Line,
-				Message: "raw Gomega in keyword code; use support.Validate* or support.Assert",
+				Message: "raw Gomega in keyword code; use validate.* or checks.Assert",
 			})
-		}
-	case strings.HasPrefix(name, "Validate"):
-		if a, ok := assertFor(name, call, fset); ok {
-			d.Asserts = append(d.Asserts, a)
 		}
 	}
 }
@@ -224,6 +224,19 @@ func callee(call *ast.CallExpr) (*ast.SelectorExpr, string) {
 		return nil, f.Name
 	}
 	return nil, ""
+}
+
+// isValidator matches validate.<Name> calls and the legacy Validate* names
+// kept for older fixtures.
+func isValidator(sel *ast.SelectorExpr, name string) bool {
+	if strings.HasPrefix(name, "Validate") {
+		return true
+	}
+	if sel == nil {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == "validate"
 }
 
 // isGomega is true for `Expect(...)` (dot import) and `gomega.Expect(...)`.
@@ -249,22 +262,36 @@ func assertFor(name string, call *ast.CallExpr, fset *token.FileSet) (Assert, bo
 	}
 
 	switch name {
-	case "ValidateStatusCode":
+	case "ValidateStatusCode", "StatusCode":
 		a.Kind, a.Expected = "status", valueOf(arg(1))
-	case "ValidateResponseBody":
+	case "ValidateResponseBody", "HasField":
 		a.Kind, a.Path = "field", pathArg(1)
-	case "ValidateBodyField":
+	case "ValidateBodyField", "BodyField":
 		a.Kind, a.Path, a.Expected = "field", pathArg(1), valueOf(arg(2))
-	case "ValidateErrorMessage":
+	case "ValidateErrorMessage", "ErrorMessage":
 		a.Kind, a.Expected = "error", valueOf(arg(1))
-	case "ValidateJMESPathValue":
+	case "ValidateJMESPathValue", "JMESPathValue":
 		a.Kind, a.Path, a.Expected = "jmespath", pathArg(1), valueOf(arg(2))
-	case "ValidateJMESPathExists":
+	case "ValidateJMESPathExists", "JMESPathExists":
 		a.Kind, a.Path = "jmespath", pathArg(1)
-	case "ValidateJMESPathNotEmpty":
+	case "ValidateJMESPathNotEmpty", "JMESPathNotEmpty":
 		a.Kind, a.Path = "not-empty", pathArg(1)
-	case "ValidateJMESPathGreaterThan":
+	case "ValidateJMESPathGreaterThan", "JMESPathGreaterThan":
 		a.Kind, a.Path, a.Expected = "gt", pathArg(1), valueOf(arg(2))
+	case "Header":
+		a.Kind, a.Path, a.Expected = "header", pathArg(1), valueOf(arg(2))
+	case "Contains":
+		a.Kind, a.Expected = "contains", valueOf(arg(1))
+	case "Regex":
+		a.Kind, a.Expected = "regex", valueOf(arg(1))
+	case "Length":
+		a.Kind, a.Path, a.Expected = "length", pathArg(1), valueOf(arg(2))
+	case "Latency":
+		a.Kind, a.Expected = "latency", valueOf(arg(1))
+	case "Schema":
+		a.Kind = "schema"
+	case "Eventually":
+		a.Kind = "eventually"
 	default:
 		return a, false
 	}

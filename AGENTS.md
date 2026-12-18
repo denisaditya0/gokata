@@ -55,7 +55,7 @@ DESIGN.md §13.
 | `runner/`, `executor/` | run state machine and compiled-suite subprocess port |
 | `workspace/` | git mirror/worktree and per-SHA or working-tree build cache |
 | `config/` | `gokata.yml` loader, label namespaces, run context |
-| `httpx/` | HTTP client, config, redaction; `httpx/request` pure request builder; `httpx/response` pure response value |
+| `httpx/` | HTTP client, config, redaction; `httpx/request` pure request builder; `httpx/response` pure response value; `httpx/validate` response assertions |
 | `events/` | NDJSON event stream |
 | `serve/` | REST/SSE adapter, queue, workspace runner wiring |
 | `store/` | run Store port, filesystem backend, plugin registry; SQLite lives in `store/sqlite` |
