@@ -1,7 +1,12 @@
 package views
 
 templ ErrorPage(status int, message string) {
-	<h2>Error { status }</h2>
-	<p class="error">{ message }</p>
-	<p><a href="/">Back to journey</a></p>
+	<div class="error-page">
+		<div class="card error-card">
+			<span class="error-status">Error { status }</span>
+			<h2>{ message }</h2>
+			<p class="page-description">The console could not complete this request.</p>
+			<a class="btn btn-primary btn-sm" href="/">Back to journey</a>
+		</div>
+	</div>
 }

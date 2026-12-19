@@ -7,28 +7,46 @@ import (
 )
 
 templ FlakesPage(flakes []trend.Flake, window, minRuns int, label string) {
-	<h2>Flakes</h2>
-	<form method="get" action="/flakes" class="filters">
-		<label>Window <input name="window" type="number" min="1" max="1000" value={ fmt.Sprint(window) }/></label>
-		<label>Min runs <input name="minRuns" type="number" min="2" max="1000" value={ fmt.Sprint(minRuns) }/></label>
-		<label>Label <input name="label" value={ label } placeholder="namespace:value"/></label>
-		<button type="submit">Filter</button>
+	@PageHeader("Flakes", "Scenarios that both passed and failed in the same window.")
+	<form method="get" action="/flakes" class="toolbar filters">
+		<label>
+			Window
+			<input name="window" type="number" min="1" max="1000" value={ fmt.Sprint(window) }/>
+		</label>
+		<label>
+			Min runs
+			<input name="minRuns" type="number" min="2" max="1000" value={ fmt.Sprint(minRuns) }/>
+		</label>
+		<label>
+			Label
+			<input name="label" value={ label } placeholder="namespace:value"/>
+		</label>
+		<div class="toolbar-actions">
+			<button type="submit">Filter</button>
+			<a class="btn btn-ghost" href="/flakes">Reset</a>
+		</div>
 	</form>
-	<table>
-		<thead>
-			<tr><th>Scenario</th><th>Runs</th><th>Passed</th><th>Failed</th><th>States</th></tr>
-		</thead>
-		<tbody>
-			for _, f := range flakes {
-				<tr>
-					<td>{ f.Name }</td>
-					<td>{ f.Runs }</td>
-					<td>{ f.Passed }</td>
-					<td>{ f.Failed }</td>
-					<td>{ formatList(f.States) }</td>
-				</tr>
-			}
-		</tbody>
-	</table>
+	if len(flakes) == 0 {
+		@EmptyState("No flaky scenarios", "No scenario mixed pass and fail states in this window.")
+	} else {
+		<div class="card table-card">
+			<table>
+				<thead>
+					<tr><th>Scenario</th><th>Runs</th><th>Passed</th><th>Failed</th><th>States</th></tr>
+				</thead>
+				<tbody>
+					for _, f := range flakes {
+						<tr>
+							<td><strong>{ f.Name }</strong></td>
+							<td>{ f.Runs }</td>
+							<td class="text-success">{ f.Passed }</td>
+							<td class="text-danger">{ f.Failed }</td>
+							<td>{ formatList(f.States) }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
 	<p class="count">{ len(flakes) } flaky scenarios.</p>
 }

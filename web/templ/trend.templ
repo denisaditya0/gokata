@@ -7,33 +7,53 @@ import (
 )
 
 templ TrendPage(buckets []trend.Bucket, window, count int, label string) {
-	<h2>Trend</h2>
-	<form method="get" action="/trend" class="filters">
-		<label>Window <input name="window" type="number" min="1" max="1000" value={ fmt.Sprint(window) }/></label>
-		<label>Buckets <input name="buckets" type="number" min="1" max="50" value={ fmt.Sprint(count) }/></label>
-		<label>Label <input name="label" value={ label } placeholder="namespace:value"/></label>
-		<button type="submit">Filter</button>
+	@PageHeader("Trend", "Pass-rate buckets over recent terminal runs.")
+	<form method="get" action="/trend" class="toolbar filters">
+		<label>
+			Window
+			<input name="window" type="number" min="1" max="1000" value={ fmt.Sprint(window) }/>
+		</label>
+		<label>
+			Buckets
+			<input name="buckets" type="number" min="1" max="50" value={ fmt.Sprint(count) }/>
+		</label>
+		<label>
+			Label
+			<input name="label" value={ label } placeholder="namespace:value"/>
+		</label>
+		<div class="toolbar-actions">
+			<button type="submit">Filter</button>
+			<a class="btn btn-ghost" href="/trend">Reset</a>
+		</div>
 	</form>
-	<table>
-		<thead>
-			<tr><th>From</th><th>To</th><th>Runs</th><th>Passed</th><th>Failed</th><th>Run pass rate</th><th>Spec pass rate</th></tr>
-		</thead>
-		<tbody>
-			for _, b := range buckets {
-				<tr>
-					<td>{ b.From.Format("01-02 15:04") }</td>
-					<td>{ b.To.Format("01-02 15:04") }</td>
-					<td>{ b.Runs }</td>
-					<td>{ b.RunPassed }</td>
-					<td>{ b.RunFailed }</td>
-					<td>
-						<progress max="1" value={ fmt.Sprintf("%.3f", b.RunPassRate) }></progress>
-						{ pct(b.RunPassRate) }
-					</td>
-					<td>{ pct(b.SpecPassRate) }</td>
-				</tr>
-			}
-		</tbody>
-	</table>
+	if len(buckets) == 0 {
+		@EmptyState("No trend buckets", "Run the suite to populate pass-rate history.")
+	} else {
+		<div class="card table-card">
+			<table>
+				<thead>
+					<tr><th>From</th><th>To</th><th>Runs</th><th>Passed</th><th>Failed</th><th>Run pass rate</th><th>Spec pass rate</th></tr>
+				</thead>
+				<tbody>
+					for _, b := range buckets {
+						<tr>
+							<td class="muted">{ b.From.Format("01-02 15:04") }</td>
+							<td class="muted">{ b.To.Format("01-02 15:04") }</td>
+							<td>{ b.Runs }</td>
+							<td class="text-success">{ b.RunPassed }</td>
+							<td class="text-danger">{ b.RunFailed }</td>
+							<td>
+								<div class="rate">
+									<progress max="1" value={ fmt.Sprintf("%.3f", b.RunPassRate) }></progress>
+									<span>{ pct(b.RunPassRate) }</span>
+								</div>
+							</td>
+							<td>{ pct(b.SpecPassRate) }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
 	<p class="count">{ len(buckets) } buckets from the latest { window } terminal runs.</p>
 }

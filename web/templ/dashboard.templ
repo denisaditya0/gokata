@@ -5,22 +5,35 @@ import "github.com/denisaditya0/gokata/graph"
 templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map[string]string, search, selectedNode string) {
 	{{ v := buildJourneyView(j, cov, service, filters, search, selectedNode) }}
 	<section class="journey">
-		<nav class="crumbs" aria-label="Breadcrumb">
-			<span>Tests</span><span class="sep">›</span><span>Journey maps</span><span class="sep">›</span><strong>Coverage gap</strong>
-		</nav>
-		<div class="context-bar">
-			<span class="chip">{ contextLabel(v.Service) }</span>
-			<span class="swap">⇄</span>
-			<span class="chip">TEST SUITE</span>
-			<span class="spacer"></span>
-			<span class="context-note">Suite model only · no live traffic</span>
-		</div>
-		<div class="summary-bar">
-			<div class="summary-title">Coverage gap</div>
-			<div class="stats">
-				<span>Flows <b>{ intStr(v.FlowCount) }</b></span>
-				<span>Pages <b>{ intStr(v.PageCount) }</b></span>
-				<span>Actions <b>{ intStr(v.ActionCount) }</b></span>
+		<header class="page-header">
+			<div>
+				<nav class="crumbs" aria-label="Breadcrumb">
+					<span>Tests</span><span class="sep">/</span><span>Journey maps</span><span class="sep">/</span><strong>Coverage gap</strong>
+				</nav>
+				<h2>Coverage gap</h2>
+				<p class="page-description">Suite model only - no live traffic. Map flows, services and uncovered declarations.</p>
+			</div>
+			<div class="header-meta">
+				<span class="badge badge-outline">{ contextLabel(v.Service) }</span>
+				<span class="badge badge-outline">TEST SUITE</span>
+			</div>
+		</header>
+		<div class="stat-grid">
+			<div class="card stat-card">
+				<span class="stat-label">Flows</span>
+				<strong>{ intStr(v.FlowCount) }</strong>
+			</div>
+			<div class="card stat-card">
+				<span class="stat-label">Pages</span>
+				<strong>{ intStr(v.PageCount) }</strong>
+			</div>
+			<div class="card stat-card">
+				<span class="stat-label">Actions</span>
+				<strong>{ intStr(v.ActionCount) }</strong>
+			</div>
+			<div class="card stat-card stat-warning">
+				<span class="stat-label">Uncovered</span>
+				<strong>{ intStr(v.GapCount) }</strong>
 			</div>
 		</div>
 		<form class="toolbar" method="get" action="/">
@@ -56,13 +69,18 @@ templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map
 				Search
 				<input type="search" name="q" value={ v.Query } placeholder="flows, endpoints"/>
 			</label>
-			<button type="submit">Apply</button>
-			<a class="reset" href="/">Reset</a>
+			<div class="toolbar-actions">
+				<button type="submit">Apply</button>
+				<a class="btn btn-ghost" href="/">Reset</a>
+			</div>
 		</form>
 		<div class="journey-layout">
-			<aside class="gap-panel">
+			<aside class="card gap-panel">
 				<div class="gap-head">
-					<strong>Uncovered</strong>
+					<div>
+						<span class="eyebrow">Suite coverage</span>
+						<strong>Uncovered</strong>
+					</div>
 					<span class="counter">{ intStr(v.GapCount) }</span>
 				</div>
 				<form class="search" method="get" action="/">
@@ -95,12 +113,12 @@ templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map
 			</aside>
 			<div class="flow-canvas">
 				if len(v.Nodes) == 0 {
-					<p class="empty">No flows match this filter.</p>
+					@EmptyState("No flows match this filter", "Clear a service, label or search filter to see the journey map.")
 				} else {
 					<div class="flow-viewport" id="flow-viewport">
 						<div class="flow-controls" aria-label="Canvas controls">
 							<button type="button" data-flow-zoom="in" aria-label="Zoom in">+</button>
-							<button type="button" data-flow-zoom="out" aria-label="Zoom out">−</button>
+							<button type="button" data-flow-zoom="out" aria-label="Zoom out">-</button>
 							<button type="button" data-flow-zoom="fit" aria-label="Fit to view">Fit</button>
 						</div>
 						<div class="flow-stage" id="flow-stage">
@@ -118,7 +136,7 @@ templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map
 									for _, node := range v.Nodes {
 										<a href={ nodeHref(v, node) }>
 											<g class={ nodeClass(v, node) }>
-												<title>{ node.Service }/{ node.Endpoint } · { node.Condition } · used by { intStr(node.Uses) } flow(s)</title>
+												<title>{ node.Service }/{ node.Endpoint } - { node.Condition } - used by { intStr(node.Uses) } flow(s)</title>
 												<rect class="node-bar" x={ intStr(node.X) } y={ intStr(node.BarY) } width={ intStr(node.W) } height={ intStr(node.BarH) }></rect>
 												<text class={ "node-service " + node.ServiceClass } x={ intStr(node.X + 18) } y={ intStr(node.Y + 21) } text-anchor="start">{ node.Service }</text>
 												<text class="node-label" x={ intStr(node.X + 18) } y={ intStr(node.Y + 40) } text-anchor="start">{ "/" + node.Endpoint }</text>
@@ -137,15 +155,15 @@ templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map
 					if v.BackwardCount > 0 {
 						<span><i class="dot backward"></i>Backward hop (drawn forward)</span>
 					}
-					<span class="hint">Drag to pan · wheel or buttons to zoom · click a step for details.</span>
+					<span class="hint">Drag to pan - wheel or buttons to zoom - click a step for details.</span>
 				</div>
 				if v.SelectedID != "" {
 					<aside class="node-detail" role="dialog" aria-label="Step details">
 						<div class="node-detail-head">
 							<h3>{ v.SelectedSvc }/{ v.SelectedEP }</h3>
-							<a href={ nodeLink(v, "") }>close</a>
+							<a class="btn btn-ghost btn-sm" href={ nodeLink(v, "") }>Close</a>
 						</div>
-						<p class="note">condition <strong>{ v.SelectedCond }</strong> · used by { intStr(len(v.SelectedFlows)) } flow(s)</p>
+						<p class="note">condition <strong>{ v.SelectedCond }</strong> - used by { intStr(len(v.SelectedFlows)) } flow(s)</p>
 						<ul class="dialog-flows">
 							for _, sc := range v.SelectedFlows {
 								<li>

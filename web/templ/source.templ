@@ -1,16 +1,21 @@
 package views
 
-import (
-	"fmt"
-
-	"github.com/denisaditya0/gokata/graph"
-)
+import "github.com/denisaditya0/gokata/graph"
 
 templ SourcePanel(head string, dirty bool, csrf string) {
 	if head != "" {
-		<section class="source">
-		<h3>Dev source</h3>
-			<p>HEAD <code>{ head }</code> — uncommitted changes: { fmt.Sprint(dirty) }</p>
+		<section class="card source">
+			<div class="section-head">
+				<div>
+					<h3>Dev source</h3>
+					<p class="note">HEAD <code>{ head }</code></p>
+				</div>
+				if dirty {
+					<span class="badge status-warning">dirty</span>
+				} else {
+					<span class="badge status-success">clean</span>
+				}
+			</div>
 			<form method="post" action="/source/rebuild">
 				<input type="hidden" name="csrf_token" value={ csrf }/>
 				<button type="submit">Rebuild suite binary</button>

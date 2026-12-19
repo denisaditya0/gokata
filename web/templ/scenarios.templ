@@ -3,24 +3,38 @@ package views
 import "github.com/denisaditya0/gokata/suite"
 
 templ ScenariosPage(scenarios []suite.Scenario, written string) {
-	<h2>Scenarios</h2>
-	<p><a href="/scenarios/author">Author a scenario</a></p>
+	<header class="page-header">
+		<div>
+			<h2>Scenarios</h2>
+			<p class="page-description">Scenarios from the served suite model.</p>
+		</div>
+		<a class="btn btn-primary btn-sm" href="/scenarios/author">Author scenario</a>
+	</header>
 	if written != "" {
-		<p class="count">Saved { written }. Restart gokata serve to refresh the served suite model.</p>
+		<div class="alert alert-success" role="status">
+			<strong>Saved { written }.</strong>
+			<span>Restart gokata serve to refresh the served suite model.</span>
+		</div>
 	}
-	<table>
-		<thead>
-			<tr><th>Name</th><th>Service</th><th>Steps</th></tr>
-		</thead>
-		<tbody>
-			for _, sc := range scenarios {
-				<tr>
-					<td>{ sc.Name }</td>
-					<td>{ sc.Service }</td>
-					<td>{ len(sc.Steps) }</td>
-				</tr>
-			}
-		</tbody>
-	</table>
+	if len(scenarios) == 0 {
+		@EmptyState("No scenarios", "The served suite model has no scenarios yet.")
+	} else {
+		<div class="card table-card">
+			<table>
+				<thead>
+					<tr><th>Name</th><th>Service</th><th>Steps</th></tr>
+				</thead>
+				<tbody>
+					for _, sc := range scenarios {
+						<tr>
+							<td><strong>{ sc.Name }</strong></td>
+							<td><span class="badge badge-secondary">{ sc.Service }</span></td>
+							<td>{ len(sc.Steps) }</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
 	<p class="count">{ len(scenarios) } scenarios from the served suite model.</p>
 }

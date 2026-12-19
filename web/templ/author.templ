@@ -3,20 +3,20 @@ package views
 import "github.com/denisaditya0/gokata/lint"
 
 templ AuthorPage(file, yamlText, message string, findings []lint.Finding, csrf string) {
-	<h2>Author scenario</h2>
+	@PageHeader("Author scenario", "Write a scenario YAML file back to the suite directory.")
 	if message != "" {
-		<div class="error">
-			<p>{ message }</p>
+		<div class="alert alert-destructive" role="alert">
+			<strong>{ message }</strong>
 			if len(findings) > 0 {
 				<ul>
 					for _, f := range findings {
-						<li>{ f.Code }: { f.Message }</li>
+						<li><code>{ f.Code }</code> { f.Message }</li>
 					}
 				</ul>
 			}
 		</div>
 	}
-	<form method="post" action="/scenarios/author" class="author">
+	<form method="post" action="/scenarios/author" class="card author">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<label>
 			File name
@@ -26,7 +26,10 @@ templ AuthorPage(file, yamlText, message string, findings []lint.Finding, csrf s
 			YAML
 			<textarea name="yaml" rows="20" required>{ yamlText }</textarea>
 		</label>
-		<button type="submit">Save scenario</button>
+		<div class="form-actions">
+			<button type="submit">Save scenario</button>
+			<a class="btn btn-ghost" href="/scenarios">Cancel</a>
+		</div>
 	</form>
 	<p class="note">Saving writes the YAML back to the suite's scenario directory through the REST API.</p>
 }
