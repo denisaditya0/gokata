@@ -3,6 +3,7 @@ package httpx
 import (
 	"bytes"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -50,6 +51,25 @@ func TestRedactJSONFallbackMasksText(t *testing.T) {
 	}
 }
 
+func TestClientDryRunHonorsLogFlag(t *testing.T) {
+	previous := state.Console()
+	var buf bytes.Buffer
+	state.SetConsole(&buf)
+	defer state.SetConsole(previous)
+
+	req, err := request.New("GET", "/items?token=supersecretvalue").Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := (&Client{Log: false}).do(req, true)
+	if resp.Error != nil {
+		t.Fatalf("dry run response = %+v", resp)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("Log=false printed console output: %q", buf.String())
+	}
+}
+
 func TestResolveURL(t *testing.T) {
 	cases := []struct {
 		base, target, want string
@@ -87,6 +107,10 @@ func TestReadBodyCapsAtLimit(t *testing.T) {
 	}
 	if _, _, err := readBody(errReader{}, 5); err == nil {
 		t.Error("reader error should propagate")
+	}
+	data, truncated, err = readBody(strings.NewReader("hello"), math.MaxInt64)
+	if err != nil || string(data) != "hello" || truncated {
+		t.Errorf("MaxInt64 cap = %q, truncated=%v, err=%v", data, truncated, err)
 	}
 }
 

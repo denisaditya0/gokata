@@ -40,8 +40,7 @@ func Schema(resp *response.Response, schema interface{}) {
 	checks.Assert(
 		checks.Assertion("schema", "", nil, nil, "body matches JSON schema"),
 		func() {
-			gomega.Expect(nilResp).To(gomega.BeFalse(), "schema requires a response")
-			gomega.Expect(resp.Error == nil).To(gomega.BeTrue(), "schema requires a successful response")
+			requireResponse(resp, nilResp, "schema")
 			gomega.Expect(resp.Truncated).To(gomega.BeFalse(), "response body was truncated before schema validation")
 			gomega.Expect(jsonContentType(resp.Header)).To(gomega.BeTrue(),
 				fmt.Sprintf("schema requires a JSON Content-Type, got %q", resp.Header.Get("Content-Type")))

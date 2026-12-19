@@ -121,7 +121,8 @@ func validRunID(id string) bool {
 }
 
 func validArtifactName(name string) bool {
-	return namePattern.MatchString(name) && name != "." && name != ".." && !windowsReserved(name)
+	return namePattern.MatchString(name) && name != "." && name != ".." &&
+		!strings.HasSuffix(name, ".") && !windowsReserved(name)
 }
 
 // windowsReserved rejects device names that would redirect file operations on
@@ -290,15 +291,23 @@ func (s *SQLite) GetArtifact(ctx context.Context, id, name string) ([]byte, erro
 		return nil, fmt.Errorf("store: invalid artifact name %q", name)
 	}
 	var data []byte
-	err := s.db.QueryRowContext(ctx, `SELECT data FROM artifacts WHERE run_id = ? AND name = ?`, id, name).Scan(&data)
+	err := s.db.QueryRowContext(ctx,
+		`SELECT data FROM artifacts WHERE run_id = ? AND name = ? AND length(data) <= ?`,
+		id, name, store.MaxArtifactBytes).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("%w: artifact %s/%s", store.ErrNotFound, id, name)
+		var size int64
+		sizeErr := s.db.QueryRowContext(ctx,
+			`SELECT length(data) FROM artifacts WHERE run_id = ? AND name = ?`, id, name).Scan(&size)
+		if errors.Is(sizeErr, sql.ErrNoRows) {
+			return nil, fmt.Errorf("%w: artifact %s/%s", store.ErrNotFound, id, name)
+		}
+		if sizeErr != nil {
+			return nil, fmt.Errorf("store: get artifact %s/%s: %w", id, name, sizeErr)
+		}
+		return nil, store.CheckArtifactSize(id, name, size)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("store: get artifact %s/%s: %w", id, name, err)
-	}
-	if err := store.CheckArtifactSize(id, name, int64(len(data))); err != nil {
-		return nil, err
 	}
 	return data, ctx.Err()
 }

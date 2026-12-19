@@ -1,7 +1,7 @@
 # Gokata — Design Contract
 
-> Status: **phase 6 complete (`v0.6.0`)** — next: modular versioned contracts.
-> Anything not settled here is tracked in [§11 Open Decisions](#11-open-decisions).
+> Status: **phase 8 complete (`v0.8.0`)** — next: phase 9 (console pass and deployment tweaks).
+> Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
 authoring model (scenario = data), a static analysis layer (suite model + validation),
@@ -115,7 +115,8 @@ gokata/
 ├── dsl/                       # Hit().FromService().WithCondition(), Step/S
 ├── state/                     # TestContext (state.Ctx), fixtures
 ├── secrets/                   # ${VAR} interpolation: env / mounted-file providers
-├── httpx/                     # client, retry, logging, redaction
+├── config/                    # gokata.yml client policy: labels, runtime, base URLs, retry, TLS/proxy
+├── httpx/                     # client, base URL resolution, retry, logging, redaction (0.8.3, 0.8.9)
 │   ├── request/              # pure request builder (0.8.1)
 │   └── response/             # pure response value: Decode, JMESPath Query (0.8.2)
 ├── validate/                  # response assertions: Gomega via checks + strict JSON Schema (0.8.7)
@@ -135,7 +136,7 @@ gokata/
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
-├── web/                       # standalone web console: REST client + templ pages + CSS + SSE proxy
+├── web/                       # standalone console: coverage-gap journey map, live SSE, templ pages
 ├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
 ├── mcp/                       # MCP tools for agentic authoring (stdio)
 ├── cmd/gokata/                # CLI: lint | gen | astx | suite | run | report | serve | demo | version
@@ -144,6 +145,7 @@ gokata/
 ├── cmd/gokata-mcp/            # MCP binary: authoring tools over stdio
 ├── deploy/                    # compose stack: runner + web (0.6.13)
 ├── testdata/container-suite/  # dependency-free SHA-build fixture for smoke
+├── testdata/complex-suite/    # multi-service fixture for the coverage-gap journey map (0.7.7)
 └── scripts/                   # container smoke script
 ```
 
@@ -411,7 +413,9 @@ decided now rather than discovered later.
 | 4 | **`v0.4.0`** ✅ | scenario editing, LSP, MCP tools |
 | 5 | **`v0.5.0`** ✅ | history/trend, reports, security & performance audits |
 | 6 | **`v0.6.0`** ✅ | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events, client-owned fixtures |
-| 7 | **`v0.7.0`** | version stamp fix, `store/sqlite` split, workspace report templates, runner lifecycle states, W103/W104, live SSE, coverage-gap journey console |
+| 7 | **`v0.7.0`** ✅ | version stamp fix, `store/sqlite` split, workspace report templates, runner lifecycle states, W103/W104, live SSE, coverage-gap journey console |
+| 8 | **`v0.8.0`** ✅ | client layer (`httpx/request`, `httpx/response`, configured `httpx`), strict `validate`, Ginkgo parity, security/performance hardening, config completeness |
+| 9 | **`v0.9.0`** | shadcn-templ console pass and small deployment tweaks |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable - *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
@@ -446,6 +450,16 @@ a real trigger appears (an external adapter author or a core-only consumer).
 Dependency hygiene is solved at package level: `store/sqlite` is a subpackage
 so `store` stays stdlib-only. The dashboard stays `web/` + `cmd/gokata-web` in
 the same module and is deployed as a separate image target.
+
+**Phase 8 decision (2026-12-17): prebuilt client + validation packages.**
+`httpx` splits by responsibility into pure `httpx/request` and `httpx/response`
+plus the transport/config client; assertions live in top-level `validate`
+through `checks`. `gokata.yml` (plus `BASE_URL` and hooks) drives client policy,
+service base URLs and resolver lookup so suites do not copy client code.
+Validation Phase A is strict JSON Schema plus direct Gomega assertions; Phase B
+(OpenAPI adapters, schema registries, JSON Pointer extraction, typed decode
+ergonomics, GJSON) is deferred until suite demand. Phase 9 carries the console
+design pass and small deployment tweaks.
 
 **Stage B mechanics - one branch, tag-per-module (there is no "multiple main"):**
 
@@ -769,9 +783,10 @@ registry). `E007` is enforced by `secrets/` at runtime.
 > func until a check returns nil; a scan/dry run fetches once and records
 > without waiting). `Schema` validates `RawBody` as strict JSON when
 > `Content-Type` is JSON (`application/json`, `text/json` or `*/*+json`),
-> rejects transport errors and truncated bodies, preserves number precision via
-> `json.Number`, asserts schema `format` keywords, and caches compiled schemas
-> by canonical content hash.
+> rejects truncated bodies, preserves number precision via `json.Number`,
+> asserts schema `format` keywords, and caches compiled schemas by canonical
+> content hash. Response-based assertions reject nil responses and transport
+> errors before inspecting status, headers or body.
 > `checks.RealChecker` emits each structured `Check` as an `assertion` event
 > (pass or fail; a failed check re-raises the panic so the spec still fails),
 > and `DryChecker` records it with `Actual` dropped. Direct assertions keep
@@ -947,9 +962,10 @@ rendering and cached `serve` journey/coverage endpoints. `serve` caches
 journey and coverage bytes by SHA-256 of the JSON-encoded model and
 invalidates both entries when the model changes. `store.MaxArtifactBytes` and
 `events.MaxLogBytes` cap each stored artifact and NDJSON log at 16 MiB:
-oversized artifact writes fail before transferring data, `EmitEvent` drops
-further events after one diagnostic, `Append` refuses an over-cap append, and
-`Merge` truncates sorted output at the cap. `gokata serve --pprof` opts into
+oversized artifact writes fail before transferring data, oversized existing
+artifacts fail before loading the body, `EmitEvent` drops further events after
+one diagnostic, `Append` refuses an over-cap append, and `Merge` truncates
+sorted output at the cap. `gokata serve --pprof` opts into
 `/debug/pprof/` on the API mux (off by default, behind the normal auth and
 security headers).
 
@@ -1077,9 +1093,11 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **5** | History/trend + coverage matrix | reporting product |
 | **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events, client-owned fixtures | stable client-suite use; released as `v0.6.0` |
 | **7** | Compatibility fixes, `store/sqlite` hygiene, workspace templates, runner states, W103/W104, live SSE, coverage-gap journey console | single-module decision recorded; released as `v0.7.0` |
+| **8** | Client layer (`httpx/request`, `httpx/response`, configured `httpx`), strict top-level `validate`, Ginkgo parity, security/performance hardening, config completeness | released as `v0.8.0` |
+| **9** | shadcn-templ console pass and small deployment tweaks | next milestone (`v0.9.0`) |
 
 Each phase ships independently usable; nothing before phase 3 requires the
-runner. Phase 6 progress is tracked by the unit table in §10.2.
+runner. Phase progress is tracked by the unit tables in §10.2.
 
 ### 10.1 CI layout (two workflows)
 
@@ -1224,6 +1242,30 @@ its tools call `serve.LocalRunner` in-process and read reports from the Store.
 `store` has no third-party deps; journey console renders the complex fixture
 and live run events update through the SSE proxy.*
 
+#### Phase 8 - `v0.8.0`: client layer, parity, hardening
+
+| Patch | Delivers |
+|---|---|
+| **0.8.1** | `httpx/request`: pure chainable request builder with headers/query/cookies/auth/JSON/form/multipart/raw and error-returning `Build`; removes `httpx.BuildRequest` |
+| **0.8.2** | `httpx/response`: pure `Response` value, typed `Decode`, JMESPath `Query` helpers and 10 MiB default read cap |
+| **0.8.3** | `httpx.Client`: config/env mapping, retry policy (429/5xx, `Retry-After`, jitter, idempotent-only), per-request timeout, TLS/proxy/jar, signing hook, redacted logs, body-read and transport fallback robustness |
+| **0.8.4** | Response validators add header/contains/regex/length/latency/schema/`Eventually`; real-run assertion events; dry-run stub fidelity |
+| **0.8.5** | Ginkgo parity: `By` per step, `Ordered`, YAML before/after/defer hooks, stored seed, flake attempts, `GinkgoWriter` console capture |
+| **0.8.6** | Security hardening: open-bind warning, console CSRF tokens, run/rebuild rate limits, SSE cap/idle timeout, shared ref validation, frame/referrer headers |
+| **0.8.7** | Top-level `validate` package (no shim); strict cached JSON Schema Phase A over raw JSON; direct Gomega assertions through `checks`; strictness/deadline fixes |
+| **0.8.8** | Performance guards: benchmarks, journey/coverage cache by model hash, 16 MiB artifact/log caps, opt-in `serve --pprof` |
+| **0.8.9** | Config completeness: `gokata.yml` client policy (retry timing, log, body cap, cookies, proxy, TLS), optional `base_url`, `service_base_urls`, resolver hook and strict validation |
+| **0.8.10** | Closer: DESIGN/repo-map/decisions reconciliation, demo scaffold pin `v0.8.0`, smoke, `v0.8.0` |
+
+*Gate: a client suite built from the published module uses the configurable
+client policy and strict assertions, runs with full Ginkgo parity, and passes
+the security/performance gates.*
+
+#### Phase 9 - `v0.9.0`: console pass and deployment tweaks (next)
+
+Scope reserved: shadcn-templ console design pass and small deployment tweaks.
+Unit breakdown is added when the phase starts.
+
 #### `v1.0.0` - schema freeze
 
 Suite schema + REST `/v1` frozen; deprecated aliases dropped (`type S`,
@@ -1241,7 +1283,7 @@ its phase*, not undecided — see the table at the end of this section.
 | D1 | **`scan` and `dry` are separate aliases** of the same non-real execution path; artifacts are selected by `GOKATA_EMIT` | both words are searched by humans and agents; intent differs (explore vs rehearse) |
 | D2 | **One scenario file per feature/service** (`scenarios/products.yml`) | feature-level review, low file churn, future home for `Background:` |
 | D8 | **Client-owned data provider** selects fixtures by `fixture`/`data` labels, explicit `data:` key, or scenario name (0.6.21 revised the original `data:`-only decision) | renaming a scenario need not break fixtures when a label or explicit key is used; W106 checks keys |
-| D3 | **Monorepo now → split when Stage B earns it** (deferred at phase 7; see §2.6) | fast atomic schema churn during prototyping; the runner needs a clone boundary anyway. Split-proofing rules in §2.3 |
+| D3 | **Monorepo now → split when Stage B earns it** (deferred at phase 7, still after phase 8; see §2.6) | fast atomic schema churn during prototyping; the runner needs a clone boundary anyway. Split-proofing rules in §2.3 |
 | D4 | **Store is a port with an adoption ladder**: filesystem → SQLite (local) → database → S3/object, each added as a plugin *when needed* | `fs` covers phase 3; SQLite ships at 0.5.1; DB/S3 beyond v0.5.x when scale demands — no premature infrastructure |
 | D5 | **Auth is an adapter-level plugin, default = none** (basic/token/mTLS added later, config-selected) | runs are internal by default; auth is deployment-specific middleware, never core logic |
 | D6 | **Parallel by default; scenarios opt out with `serial: true`** (costly shared resources, stateful sandboxes, order-dependent side effects). A run-level `procs` knob is deferred; REST/MCP reject `procs > 1` (0.6.5) | Ginkgo already models this (`Serial` decorator); authoring rule: if scenarios depend on each other's *output*, merge them into one scenario with two steps — lint pushes that way instead of growing cross-scenario ordering |
@@ -1251,6 +1293,7 @@ its phase*, not undecided — see the table at the end of this section.
 | D11 | **Detail extraction via basic AST** (`go/parser` + `go/ast` over `steps/**/*.go`), `RegisterConditions(...)` as explicit override for non-literal cases; lint runs two passes — `K` (detail) + `E`/`W` (scenario reference) | precedent: Ginkgo's own `ginkgo/outline` is pure AST. Static extraction = conditions, dataflow keys, fixture keys, source positions, convention lints with zero execution; declarations cover the un-analyzable; scan still captures computed values |
 | D12 | **Reports are derived views** (§9.1): Store persists *raw* run data (Ginkgo JSON + events); renderers are plugins (`json` default → html/pdf/markdown/JUnit); **templates are client-overridable files** | change format or template without re-running tests; CI gets JUnit XML for free; branding stays client-side per §2.4 neutrality |
 | D13 | **Three version axes** (§2.6): module semver (single `go.mod` until Stage B), `suiteVersion` (wire format, store history must stay readable), REST `/v1` | "runner v1.1 needs core v2.4" = a `require` line when split earns its keep; data-version outlives code-version |
+| D14 | **Prebuilt client and validation packages are config- and hook-driven.** `httpx/request` and `httpx/response` are pure; `httpx` owns transport/retry/base-URL policy from `gokata.yml` plus Go hooks (`Sign`, `BaseURLResolver`); top-level `validate` owns assertions over `checks` with strict JSON Schema Phase A | client suites do not copy-paste HTTP or assertion policy; one binary supports any service-to-origin mapping; Phase B adapters stay deferred |
 
 ### Deferred — arrives with its phase (not undecided)
 
@@ -1258,7 +1301,9 @@ its phase*, not undecided — see the table at the end of this section.
 |---|---|---|
 | Store impl after SQLite (Postgres/S3/object) | beyond v0.5.x, driven by real scale pain | SQLite (0.5.1) |
 | Multi-replica Queue (Redis/SQS) + Notifier (webhook) | beyond v0.5.x, driven by deployment pain | in-process semaphore, log line |
-| Auth plugin flavor (token / mTLS; basic shipped 0.3.6) | beyond phase 7, driven by deployment exposure | basic optional, default none |
+| Auth plugin flavor (token / mTLS; basic shipped 0.3.6) | beyond phase 8, driven by deployment exposure | basic optional, default none |
+| Validation Phase B: OpenAPI adapters, schema registries, JSON Pointer extraction, typed decode ergonomics, GJSON | beyond v0.8.x, driven by suite demand | strict JSON Schema Phase A + direct Gomega assertions (0.8.7) |
+| Console design pass (shadcn-templ) + small deployment tweaks | phase 9 (`v0.9.0`) | current templ console + two-target compose stack |
 | `--procs` default & per-suite caps | phase 3 executor tuning | Ginkgo default |
 | **Runner engine: hand-rolled lifecycle vs embed `go-workflows`** (own fork: durable execution, scheduler, retries, PG store) | phase 3 spike | hand-rolled state machine (§5.1) |
 | User-facing CHANGELOG + `docs/release-notes/` files | v1.0.0 (external consumers) | `--generate-notes` from commits |

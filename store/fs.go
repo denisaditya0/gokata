@@ -47,7 +47,8 @@ func (f *FS) artifactPath(id, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !namePattern.MatchString(name) || name == "." || name == ".." || windowsReserved(name) {
+	if !namePattern.MatchString(name) || name == "." || name == ".." ||
+		strings.HasSuffix(name, ".") || windowsReserved(name) {
 		return "", fmt.Errorf("store: invalid artifact name %q", name)
 	}
 	return filepath.Join(dir, "artifacts", name), nil

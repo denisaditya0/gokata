@@ -279,7 +279,9 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	if dryRun {
 		// Non-real run: no network. Return an empty stub for the request and
 		// proceed so validators still run and *record* their assertions.
-		consolef("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
+		if c.Log {
+			consolef("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
+		}
 		return &response.Response{StatusCode: 0, Header: http.Header{}, Body: map[string]any{}}
 	}
 	ctx := req.Context()

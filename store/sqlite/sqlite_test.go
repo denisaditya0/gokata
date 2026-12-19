@@ -60,6 +60,9 @@ func runContract(t *testing.T, newStore func(*testing.T) store.Store) {
 	if err := s.PutArtifact(ctx, "run-b", "../escape", []byte("x")); err == nil {
 		t.Error("traversal artifact name accepted")
 	}
+	if err := s.PutArtifact(ctx, "run-b", "trailing.", []byte("x")); err == nil {
+		t.Error("trailing-dot artifact name accepted")
+	}
 	if err := s.Put(ctx, store.Run{ID: "../escape"}); err == nil {
 		t.Error("traversal run id accepted")
 	}
@@ -183,6 +186,29 @@ func TestSQLiteRetainRemovesArtifacts(t *testing.T) {
 	}
 	if _, err := db.GetArtifact(ctx, "run-1", "ginkgo.json"); err == nil {
 		t.Error("artifact survived removal of its run")
+	}
+}
+
+func TestSQLiteGetArtifactRejectsOversizedStoredBlob(t *testing.T) {
+	db, err := NewSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	if err := db.Put(ctx, store.Run{ID: "run-1", Status: "passed"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.db.ExecContext(ctx,
+		`INSERT INTO artifacts (run_id, name, data) VALUES (?, ?, zeroblob(?))`,
+		"run-1", "oversized", store.MaxArtifactBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.GetArtifact(ctx, "run-1", "oversized"); err == nil || !strings.Contains(err.Error(), "max") {
+		t.Fatalf("GetArtifact oversized = %v, want cap error", err)
+	}
+	if _, err := db.GetArtifact(ctx, "run-1", "missing"); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("GetArtifact missing = %v, want not found", err)
 	}
 }
 

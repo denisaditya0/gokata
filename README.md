@@ -5,12 +5,13 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.6.0 (phase 6 complete).** Authoring CLI, LSP, MCP tools,
+**Status: v0.8.0 (phase 8 complete).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
-web console, runner-owned events and client-owned fixtures. Phase 6 adds
-real-Ginkgo report compatibility, `gokata demo init`, `gokata gen` (YAML →
-Ginkgo registrations), `gokata run`/`report` and `gokata-web` —
-see [DESIGN.md](DESIGN.md) §10. `@latest` resolves to `v0.6.0`.
+web console, runner-owned events and client-owned fixtures, plus the phase 8
+client layer: pure `httpx/request` and `httpx/response`, configurable `httpx`
+policy (base URLs, resolver hook, retry, TLS, proxy, cookies, body cap), strict
+top-level `validate` assertions, Ginkgo parity and security/performance
+hardening. See [DESIGN.md](DESIGN.md) §10. `@latest` resolves to `v0.8.0`.
 
 ## Install
 
@@ -96,7 +97,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.6.0`).
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.8.0`).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON
@@ -174,11 +175,12 @@ gokata suite --events events.jsonl --steps tests/steps > suite.json
 | `astx/` | static keyword extraction (`go/ast`) |
 | `lint/` | K/E/W rules over the model + keywords |
 | `graph/`, `graph/render/` | pure projections (journey) and their formats (mermaid, JSON) |
-| `config/` | `gokata.yml`: label namespaces, runtime settings |
-| `dsl/`, `state/`, `checks/`, `httpx/`, `events/`, `registry/` | runtime: keyword execution, context, assertions, HTTP, events |
+| `config/` | `gokata.yml` client policy: labels, runtime, base/service URLs, retry, TLS/proxy |
+| `httpx/`, `validate/` | HTTP client + pure `request`/`response`; assertions via `checks` + strict JSON |
+| `dsl/`, `state/`, `checks/`, `events/`, `registry/` | runtime: keyword execution, context, assertion seam, events |
 | `scenarios/` | authoring YAML (this repo's reference suite) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations, fixtures |
-| `web/` | standalone `gokata-web` TestOps console: templ pages + CSS over REST |
+| `web/` | standalone `gokata-web` TestOps console: journey map, live SSE, templ pages over REST |
 
 ## Docs
 

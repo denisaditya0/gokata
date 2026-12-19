@@ -64,6 +64,9 @@ func runStoreContract(t *testing.T, newStore func(*testing.T) Store) {
 	if err := s.PutArtifact(ctx, "run-b", "../escape", []byte("x")); err == nil {
 		t.Error("traversal artifact name accepted")
 	}
+	if err := s.PutArtifact(ctx, "run-b", "trailing.", []byte("x")); err == nil {
+		t.Error("trailing-dot artifact name accepted")
+	}
 	if err := s.Put(ctx, Run{ID: "../escape"}); err == nil {
 		t.Error("traversal run id accepted")
 	}

@@ -24,13 +24,22 @@ func emptyIfNil(resp *response.Response) *response.Response {
 	return resp
 }
 
+// requireResponse rejects nil responses and transport errors before a
+// response-based assertion inspects status, headers or body.
+func requireResponse(resp *response.Response, nilResp bool, what string) {
+	gomega.Expect(nilResp).To(gomega.BeFalse(), what+" requires a response")
+	gomega.Expect(resp.Error == nil).To(gomega.BeTrue(), what+" requires a successful response")
+}
+
 // StatusCode asserts resp.StatusCode equals want.
 func StatusCode(resp *response.Response, want int) {
+	nilResp := resp == nil
 	resp = emptyIfNil(resp)
 	checks.Assert(
 		checks.Assertion("status", "", want, resp.StatusCode,
 			fmt.Sprintf("status is %d", want)),
 		func() {
+			requireResponse(resp, nilResp, "status")
 			gomega.Expect(resp.StatusCode).To(gomega.Equal(want),
 				fmt.Sprintf("Expected status %d, got %d", want, resp.StatusCode))
 		},
@@ -39,12 +48,14 @@ func StatusCode(resp *response.Response, want int) {
 
 // Header asserts the named response header equals want.
 func Header(resp *response.Response, name, want string) {
+	nilResp := resp == nil
 	resp = emptyIfNil(resp)
 	got := resp.Header.Get(name)
 	checks.Assert(
 		checks.Assertion("header", name, want, got,
 			fmt.Sprintf("header %s is %q", name, want)),
 		func() {
+			requireResponse(resp, nilResp, "header")
 			gomega.Expect(got).To(gomega.Equal(want), fmt.Sprintf("header %s", name))
 		},
 	)
@@ -52,12 +63,14 @@ func Header(resp *response.Response, name, want string) {
 
 // Contains asserts the raw body contains want.
 func Contains(resp *response.Response, want string) {
+	nilResp := resp == nil
 	resp = emptyIfNil(resp)
 	body := string(resp.RawBody)
 	checks.Assert(
 		checks.Assertion("contains", "", want, snippet(body),
 			fmt.Sprintf("body contains %q", want)),
 		func() {
+			requireResponse(resp, nilResp, "contains")
 			gomega.Expect(body).To(gomega.ContainSubstring(want),
 				fmt.Sprintf("body should contain %q", want))
 		},
@@ -66,6 +79,7 @@ func Contains(resp *response.Response, want string) {
 
 // Regex asserts the raw body matches pattern.
 func Regex(resp *response.Response, pattern string) {
+	nilResp := resp == nil
 	resp = emptyIfNil(resp)
 	body := string(resp.RawBody)
 	re, err := regexp.Compile(pattern)
@@ -73,6 +87,7 @@ func Regex(resp *response.Response, pattern string) {
 		checks.Assertion("regex", "", pattern, snippet(body),
 			fmt.Sprintf("body matches %q", pattern)),
 		func() {
+			requireResponse(resp, nilResp, "regex")
 			gomega.Expect(err).NotTo(gomega.HaveOccurred(),
 				fmt.Sprintf("invalid regex %q", pattern))
 			gomega.Expect(re.MatchString(body)).To(gomega.BeTrue(),
@@ -83,12 +98,14 @@ func Regex(resp *response.Response, pattern string) {
 
 // HasField asserts the JSON-object body contains field.
 func HasField(resp *response.Response, field string) {
+	nilResp := resp == nil
 	resp = emptyIfNil(resp)
 	fields := bodyFields(resp)
 	checks.Assert(
 		checks.Assertion("field", field, nil, fields[field],
 			fmt.Sprintf("has field '%s'", field)),
 		func() {
+			requireResponse(resp, nilResp, "field")
 			gomega.Expect(fields).To(gomega.HaveKey(field),
 				fmt.Sprintf("Response missing field: %s", field))
 		},
@@ -97,12 +114,14 @@ func HasField(resp *response.Response, field string) {
 
 // BodyField asserts the JSON-object body field equals want.
 func BodyField(resp *response.Response, field string, want interface{}) {
+	nilResp := resp == nil
 	resp = emptyIfNil(resp)
 	fields := bodyFields(resp)
 	checks.Assert(
 		checks.Assertion("field", field, want, fields[field],
 			fmt.Sprintf("field '%s' is %v", field, want)),
 		func() {
+			requireResponse(resp, nilResp, "field")
 			gomega.Expect(fields).To(gomega.HaveKey(field))
 			gomega.Expect(fields[field]).To(gomega.Equal(want))
 		},
@@ -214,8 +233,7 @@ func Latency(resp *response.Response, max time.Duration) {
 		checks.Assertion("latency", "", max.String(), got.String(),
 			fmt.Sprintf("latency within %s", max)),
 		func() {
-			gomega.Expect(nilResp).To(gomega.BeFalse(), "latency requires a response")
-			gomega.Expect(resp.Error == nil).To(gomega.BeTrue(), "latency requires a successful response")
+			requireResponse(resp, nilResp, "latency")
 			gomega.Expect(got).To(gomega.BeNumerically("<=", max),
 				fmt.Sprintf("latency %s exceeds %s", got, max))
 		},

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"sync"
@@ -80,7 +81,11 @@ func redactJSON(v interface{}, raw []byte) []byte {
 // readBody reads up to max bytes from r and reports whether the body was
 // longer than the cap.
 func readBody(r io.Reader, max int64) ([]byte, bool, error) {
-	data, err := io.ReadAll(io.LimitReader(r, max+1))
+	limit := max
+	if max < math.MaxInt64 {
+		limit = max + 1
+	}
+	data, err := io.ReadAll(io.LimitReader(r, limit))
 	if err != nil {
 		return nil, false, err
 	}

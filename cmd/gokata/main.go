@@ -26,7 +26,7 @@ import (
 	"github.com/denisaditya0/gokata/workspace"
 )
 
-// version is stamped at release time via -ldflags "-X main.version=v0.7.0".
+// version is stamped at release time via -ldflags "-X main.version=v0.8.0".
 var version = devVersion
 
 const devVersion = "0.0.2-dev"

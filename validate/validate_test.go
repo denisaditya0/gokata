@@ -452,6 +452,33 @@ func TestNilResponseIsSafe(t *testing.T) {
 	}
 }
 
+func TestResponseValidatorsRejectNilAndError(t *testing.T) {
+	record(t)
+	errResp := &response.Response{Error: errors.New("transport failed")}
+	cases := []struct {
+		name string
+		fn   func()
+	}{
+		{"status nil", func() { StatusCode(nil, 0) }},
+		{"status error", func() { StatusCode(errResp, 0) }},
+		{"header nil", func() { Header(nil, "X-Test", "") }},
+		{"header error", func() { Header(errResp, "X-Test", "") }},
+		{"contains nil", func() { Contains(nil, "") }},
+		{"contains error", func() { Contains(errResp, "") }},
+		{"regex nil", func() { Regex(nil, "") }},
+		{"regex error", func() { Regex(errResp, "") }},
+		{"field nil", func() { HasField(nil, "id") }},
+		{"field error", func() { HasField(errResp, "id") }},
+		{"body field nil", func() { BodyField(nil, "id", nil) }},
+		{"body field error", func() { BodyField(errResp, "id", nil) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			mustFail(t, tc.fn)
+		})
+	}
+}
+
 func TestSnippetCapsLongBodies(t *testing.T) {
 	long := make([]byte, maxSnippetBytes+10)
 	for i := range long {
