@@ -40,7 +40,11 @@ apply.
 ## Rendering
 
 Pages are [templ](https://templ.guide) components in `web/templ/` rendered on
-the server. Filters are query parameters and ordinary links. The only client
+the server. The 0.9.1/0.9.2 design pass gives them a shadcn-style design system:
+tokenized CSS in `static/app.css`, a sidebar shell with inline SVG icons and
+active navigation, and shared `ui.templ` components for badges, headers, label
+rows and empty states. No external fonts, CSS or script assets are loaded.
+Filters are query parameters and ordinary links. The only client
 script is the embedded `/static/live.js`, loaded on non-terminal run pages to
 replay and follow the API's SSE stream through the same-origin proxy
 `/runs/{id}/events`; it stops when the stream closes and never triggers a run.
@@ -48,8 +52,9 @@ Templ pages set a strict CSP allowing only self-hosted styles, script and
 connect for that stream, and every response carries no-sniff, deny-frame and
 no-referrer headers. Console POST forms (`/scenarios/author` and
 `/source/rebuild`) include a per-process CSRF token checked alongside the
-same-origin guard. The SSE proxy caps concurrent streams at 16 and cancels its
-upstream request after 5 minutes without upstream bytes.
+same-origin guard. `GET /healthz` returns `ok` without touching the API for
+container healthchecks. The SSE proxy caps concurrent streams at 16 and cancels
+its upstream request after 5 minutes without upstream bytes.
 
 The journey page is a dark coverage-gap map: flows are scenarios, service
 columns are ordered from the suite's cross-service transitions (SCC-aware),

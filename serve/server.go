@@ -75,11 +75,19 @@ func (s *Server) Handler() http.Handler {
 	if s.Pprof {
 		mux.Handle("/debug/pprof/", pprofHandler())
 	}
-	var h http.Handler = mux
+	var api http.Handler = mux
 	if s.Auth != nil {
-		h = s.Auth(h)
+		api = s.Auth(api)
 	}
-	return securityHeaders(h)
+	root := http.NewServeMux()
+	root.HandleFunc("GET /healthz", healthz)
+	root.Handle("/", api)
+	return securityHeaders(root)
+}
+
+func healthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("ok\n"))
 }
 
 func securityHeaders(next http.Handler) http.Handler {

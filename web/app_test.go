@@ -238,6 +238,18 @@ func TestPagesAreServerRenderedWithoutJS(t *testing.T) {
 	}
 }
 
+func TestHealthzDoesNotCallAPI(t *testing.T) {
+	fake, api := newTestApp(t)
+	fake.unauthorized = true
+	rec := getPage(t, New(api.URL), "/healthz", "")
+	if rec.Code != http.StatusOK || rec.Body.String() != "ok\n" {
+		t.Fatalf("healthz = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("X-Frame-Options") != "DENY" {
+		t.Error("healthz is missing security headers")
+	}
+}
+
 func TestDashboardMarksActiveNav(t *testing.T) {
 	_, api := newTestApp(t)
 	rec := getPage(t, New(api.URL), "/runs", "")

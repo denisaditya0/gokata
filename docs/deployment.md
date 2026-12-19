@@ -7,6 +7,12 @@ Two images are built from the same Dockerfile:
 | `gokata` (default) | `gokata` binary, Go toolchain, git, SSH client | `8080` (REST) |
 | `web` | `gokata-web` binary, CA certificates only | `8081` (HTML) |
 
+Both binaries expose an unauthenticated `GET /healthz` liveness endpoint
+returning `200 ok`, and compose wires it into healthchecks. `web` waits for a
+healthy API before starting. Both services drop all Linux capabilities, set
+`no-new-privileges`, and run an init process so the runner's suite
+subprocesses are reaped cleanly.
+
 ## Mounted client suite
 
 Point `SUITE_DIR` at an existing client checkout. The runner reads scenarios and
@@ -15,7 +21,7 @@ SHA inside its own workspace cache.
 
 ```bash
 export SUITE_DIR=/abs/path/to/client-suite
-docker compose -f deploy/compose.yml up -d --build
+docker compose -f deploy/compose.yml up -d --build --wait
 curl http://127.0.0.1:8080/v1/suite
 # web console: http://127.0.0.1:8081/
 ```

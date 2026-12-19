@@ -93,3 +93,15 @@ func TestServerAppliesAuth(t *testing.T) {
 		t.Fatalf("unauthenticated suite = %d", rec.Code)
 	}
 }
+
+func TestHealthzBypassesAuth(t *testing.T) {
+	s, _ := testServer(t)
+	s.Auth = BasicAuth(map[string]string{"alice": "s3cr3t"}, "gokata")
+	rec := request(t, s.Handler(), "GET", "/healthz", "")
+	if rec.Code != http.StatusOK || rec.Body.String() != "ok\n" {
+		t.Fatalf("healthz = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Error("healthz is missing security headers")
+	}
+}

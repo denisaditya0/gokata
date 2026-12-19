@@ -44,6 +44,7 @@ func New(apiBase string) http.Handler { return newApp(apiBase) }
 func newApp(apiBase string) *App {
 	a := &App{client: NewClient(apiBase), csrf: rand.Text()}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", a.healthz)
 	mux.HandleFunc("GET /{$}", a.journey)
 	mux.HandleFunc("GET /runs", a.runs)
 	mux.HandleFunc("GET /runs/{id}", a.run)
@@ -78,6 +79,11 @@ func (a *App) validCSRF(token string) bool {
 func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 	a.renderPage(w, r, http.StatusNotFound, "Not found",
 		views.ErrorPage(http.StatusNotFound, "page not found"))
+}
+
+func (a *App) healthz(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("ok\n"))
 }
 
 func activeNav(title string) string {

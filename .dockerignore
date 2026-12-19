@@ -6,6 +6,7 @@ vendor/
 *.test
 *.exe
 *.out
+*.log
 events.jsonl
 tests/scenarios/journey.json
 tests/scenarios/journey.mmd
