@@ -9,9 +9,11 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/denisaditya0/gokata/config"
@@ -109,40 +111,113 @@ func retryAfterDuration(header http.Header, now time.Time) (time.Duration, bool)
 	return 0, false
 }
 
+// BaseURLResolver maps a service name to a base URL. An empty URL falls
+// through to the next base URL source; an error stops the request.
+type BaseURLResolver func(ctx context.Context, service string) (string, error)
+
+var (
+	resolverMu      sync.RWMutex
+	baseURLResolver BaseURLResolver
+)
+
+// SetBaseURLResolver installs the process-wide dynamic base URL lookup.
+func SetBaseURLResolver(resolver BaseURLResolver) {
+	resolverMu.Lock()
+	baseURLResolver = resolver
+	resolverMu.Unlock()
+}
+
+func currentBaseURLResolver() BaseURLResolver {
+	resolverMu.RLock()
+	defer resolverMu.RUnlock()
+	return baseURLResolver
+}
+
+type serviceContextKey struct{}
+
+// WithService overrides the service name used for base URL resolution on
+// requests made with this context.
+func WithService(ctx context.Context, service string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, serviceContextKey{}, service)
+}
+
+func requestService(ctx context.Context) string {
+	if ctx != nil {
+		if service, ok := ctx.Value(serviceContextKey{}).(string); ok {
+			return service
+		}
+	}
+	return state.CurrentStepRef().Service
+}
+
 // Client sends HTTP requests with retry, timeout, TLS/proxy, cookie jar and
 // signing policy. Build one with NewClient.
 type Client struct {
-	BaseURL   string
-	Timeout   time.Duration
-	Retry     RetryPolicy
-	Transport http.RoundTripper
-	Jar       http.CookieJar
-	Log       bool
-	Sign      func(*http.Request) error
+	BaseURL         string
+	ServiceBaseURLs map[string]string
+	BaseURLResolver BaseURLResolver
+	Timeout         time.Duration
+	Retry           RetryPolicy
+	MaxBodyBytes    int64
+	Transport       http.RoundTripper
+	Jar             http.CookieJar
+	Log             bool
+	Sign            func(*http.Request) error
 }
 
-// NewClient maps gokata.yml settings onto a Client with default retry backoff
-// and a transport that honors environment proxy settings.
+// NewClient maps gokata.yml settings onto a Client. Missing options keep their
+// defaults; a nil config uses all defaults.
 func NewClient(cfg *config.Config) *Client {
 	if cfg == nil {
 		cfg = &config.Config{}
 	}
-	base := cfg.BaseURL
-	if base == "" {
-		base = defaultBaseURL
-	}
-	return &Client{
-		BaseURL: base,
+	client := &Client{
+		BaseURL: cfg.BaseURL,
 		Timeout: parseTimeout(cfg.Timeout),
 		Retry: RetryPolicy{
 			Max:      cfg.Retry,
-			Base:     defaultRetryBase,
-			MaxDelay: defaultRetryMax,
+			Base:     parsePositiveDuration(cfg.RetryBase, defaultRetryBase),
+			MaxDelay: parsePositiveDuration(cfg.RetryMaxDelay, defaultRetryMax),
 			Jitter:   defaultRetryJitter,
 		},
-		Transport: NewTransport(nil, nil),
-		Log:       true,
+		MaxBodyBytes: cfg.MaxBodyBytes,
+		Transport:    NewTransport(cfg.TLSClientConfig(), proxyFunc(cfg.Proxy)),
+		Log:          cfg.HTTPLogEnabled(),
 	}
+	if cfg.RetryJitter != nil {
+		client.Retry.Jitter = *cfg.RetryJitter
+	}
+	if client.MaxBodyBytes <= 0 {
+		client.MaxBodyBytes = response.MaxBodyBytes
+	}
+	if cfg.Cookies {
+		jar, err := cookiejar.New(nil)
+		if err == nil {
+			client.Jar = jar
+		}
+	}
+	if len(cfg.ServiceBaseURLs) > 0 {
+		client.ServiceBaseURLs = make(map[string]string, len(cfg.ServiceBaseURLs))
+		for service, base := range cfg.ServiceBaseURLs {
+			client.ServiceBaseURLs[service] = base
+		}
+	}
+	return client
+}
+
+func proxyFunc(raw string) func(*http.Request) (*url.URL, error) {
+	if raw == "" {
+		return nil
+	}
+	proxyURL, err := url.Parse(raw)
+	if err != nil || proxyURL.Hostname() == "" {
+		return nil
+	}
+	proxyURL.Scheme = strings.ToLower(proxyURL.Scheme)
+	return http.ProxyURL(proxyURL)
 }
 
 // NewTransport clones http.DefaultTransport and applies TLS and proxy. A nil
@@ -189,9 +264,10 @@ func consolef(format string, args ...any) {
 	_, _ = fmt.Fprintf(state.Console(), format, args...)
 }
 
-// Do sends req, resolving a relative URL against BaseURL. It honors
+// Do sends req. Absolute URLs are sent as-is; relative URLs resolve through
+// the client resolver, service map, or BaseURL in that order. It honors
 // req.Context(), applies Timeout only when that context has no deadline, and
-// stubs the request during a non-real run.
+// stubs the request during a non-real run without resolving the URL.
 func (c *Client) Do(req *http.Request) *response.Response {
 	return c.do(req, state.Recording())
 }
@@ -200,25 +276,27 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	if req == nil || req.URL == nil {
 		return &response.Response{Error: fmt.Errorf("httpx: request has no URL")}
 	}
-	if !req.URL.IsAbs() {
-		if c.BaseURL == "" {
-			return &response.Response{Error: fmt.Errorf("httpx: relative url %q requires a base URL", req.URL.String())}
-		}
-		target, err := resolveURL(c.BaseURL, req.URL.String())
-		if err != nil {
-			return &response.Response{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
-		}
-		resolved, err := url.Parse(target)
-		if err != nil {
-			return &response.Response{Error: fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)}
-		}
-		req.URL = resolved
-	}
 	if dryRun {
 		// Non-real run: no network. Return an empty stub for the request and
 		// proceed so validators still run and *record* their assertions.
 		consolef("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
 		return &response.Response{StatusCode: 0, Header: http.Header{}, Body: map[string]any{}}
+	}
+	ctx := req.Context()
+	if c.Timeout > 0 {
+		if _, ok := ctx.Deadline(); !ok {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, c.Timeout)
+			defer cancel()
+		}
+	}
+	req = req.WithContext(ctx)
+	if !req.URL.IsAbs() {
+		resolved, err := c.resolveRequestURL(req)
+		if err != nil {
+			return &response.Response{Error: err}
+		}
+		req.URL = resolved
 	}
 	if c.Sign != nil {
 		if err := c.Sign(req); err != nil {
@@ -250,15 +328,6 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 		}
 	}
 
-	ctx := req.Context()
-	if c.Timeout > 0 {
-		if _, ok := ctx.Deadline(); !ok {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, c.Timeout)
-			defer cancel()
-		}
-	}
-	req = req.WithContext(ctx)
 	httpClient := &http.Client{Transport: c.transport(), Jar: c.Jar}
 	attempts := c.Retry.Max + 1
 	if attempts < 1 {
@@ -309,7 +378,11 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	}
 	defer resp.Body.Close()
 
-	rawBody, truncated, readErr := readBody(resp.Body, response.MaxBodyBytes)
+	limit := c.MaxBodyBytes
+	if limit <= 0 {
+		limit = response.MaxBodyBytes
+	}
+	rawBody, truncated, readErr := readBody(resp.Body, limit)
 	duration := time.Since(start)
 	result := response.New(resp.StatusCode, resp.Header, rawBody, duration, truncated)
 	if readErr != nil {
@@ -344,6 +417,88 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	events.EmitEvent(events.EventHTTP, logEntry)
 
 	return result
+}
+
+func (c *Client) resolveRequestURL(req *http.Request) (*url.URL, error) {
+	ctx := req.Context()
+	service := requestService(ctx)
+	base, err := c.resolveBaseURL(ctx, service)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateResolvedBaseURL(base); err != nil {
+		if service == "" {
+			return nil, fmt.Errorf("httpx: base URL: %w", err)
+		}
+		return nil, fmt.Errorf("httpx: base URL for service %q: %w", service, err)
+	}
+	target, err := resolveURL(base, req.URL.String())
+	if err != nil {
+		return nil, fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)
+	}
+	resolved, err := url.Parse(target)
+	if err != nil {
+		return nil, fmt.Errorf("httpx: resolve %q: %w", req.URL.String(), err)
+	}
+	return resolved, nil
+}
+
+func (c *Client) resolveBaseURL(ctx context.Context, service string) (string, error) {
+	if c.BaseURLResolver != nil {
+		base, err := callBaseURLResolver(ctx, c.BaseURLResolver, service)
+		if err != nil {
+			return "", err
+		}
+		if base != "" {
+			return base, nil
+		}
+	}
+	if resolver := currentBaseURLResolver(); resolver != nil {
+		base, err := callBaseURLResolver(ctx, resolver, service)
+		if err != nil {
+			return "", err
+		}
+		if base != "" {
+			return base, nil
+		}
+	}
+	if service != "" {
+		if base := c.ServiceBaseURLs[service]; base != "" {
+			return base, nil
+		}
+	}
+	if c.BaseURL != "" {
+		return c.BaseURL, nil
+	}
+	if service != "" {
+		return "", fmt.Errorf("httpx: no base URL for service %q: set base_url, service_base_urls, or a base URL resolver", service)
+	}
+	return "", fmt.Errorf("httpx: no base URL for relative request: set base_url, service_base_urls, or a base URL resolver")
+}
+
+func callBaseURLResolver(ctx context.Context, resolver BaseURLResolver, service string) (string, error) {
+	base, err := resolver(ctx, service)
+	if err != nil {
+		if service == "" {
+			return "", fmt.Errorf("httpx: resolve base URL: %w", err)
+		}
+		return "", fmt.Errorf("httpx: resolve base URL for service %q: %w", service, err)
+	}
+	return base, nil
+}
+
+func validateResolvedBaseURL(base string) error {
+	parsed, err := url.Parse(base)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+		return fmt.Errorf("must be an absolute http(s) URL")
+	}
+	if parsed.User != nil {
+		return fmt.Errorf("must not contain credentials")
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("must not contain a query or fragment")
+	}
+	return nil
 }
 
 func sleepContext(ctx context.Context, d time.Duration) error {

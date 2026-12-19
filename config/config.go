@@ -4,14 +4,19 @@ package config
 
 import (
 	"bytes"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -39,16 +44,34 @@ type AuthoringConfig struct {
 	Source string `yaml:"source"` // yaml | go
 }
 
+// TLSConfig configures the client transport. File paths are relative to the
+// config file's directory when present.
+type TLSConfig struct {
+	CAFile             string `yaml:"ca_file"`
+	CertFile           string `yaml:"cert_file"`
+	KeyFile            string `yaml:"key_file"`
+	InsecureSkipVerify bool   `yaml:"insecure_skip_verify"`
+}
+
 type Config struct {
-	Suite      string               `yaml:"suite"`
-	BaseURL    string               `yaml:"base_url"`
-	Timeout    string               `yaml:"timeout"`
-	Retry      int                  `yaml:"retry"`
-	RunContext string               `yaml:"run_context"`
-	Labels     map[string]LabelRule `yaml:"labels"`
-	Events     EventsConfig         `yaml:"events"`
-	Data       DataConfig           `yaml:"data"`
-	Authoring  AuthoringConfig      `yaml:"authoring"`
+	Suite           string               `yaml:"suite"`
+	BaseURL         string               `yaml:"base_url"`
+	Timeout         string               `yaml:"timeout"`
+	Retry           int                  `yaml:"retry"`
+	RetryBase       string               `yaml:"retry_base"`
+	RetryMaxDelay   string               `yaml:"retry_max_delay"`
+	RetryJitter     *float64             `yaml:"retry_jitter"`
+	HTTPLog         *bool                `yaml:"http_log"`
+	MaxBodyBytes    int64                `yaml:"max_body_bytes"`
+	Cookies         bool                 `yaml:"cookies"`
+	Proxy           string               `yaml:"proxy"`
+	TLS             TLSConfig            `yaml:"tls"`
+	ServiceBaseURLs map[string]string    `yaml:"service_base_urls"`
+	RunContext      string               `yaml:"run_context"`
+	Labels          map[string]LabelRule `yaml:"labels"`
+	Events          EventsConfig         `yaml:"events"`
+	Data            DataConfig           `yaml:"data"`
+	Authoring       AuthoringConfig      `yaml:"authoring"`
 
 	// Extension points: typo'd keys fail loudly, but a client can still carry
 	// its own data here instead of asking for a framework field.
@@ -58,6 +81,23 @@ type Config struct {
 	// Path is the file Load read, relative or absolute. Empty when defaults
 	// were returned because no config file was found.
 	Path string `yaml:"-"`
+
+	tlsConfig *tls.Config
+}
+
+// HTTPLogEnabled reports whether request/response console logs are enabled;
+// omitted defaults to true.
+func (c *Config) HTTPLogEnabled() bool {
+	return c == nil || c.HTTPLog == nil || *c.HTTPLog
+}
+
+// TLSClientConfig returns a clone of the validated TLS config, or nil when no
+// TLS options were configured.
+func (c *Config) TLSClientConfig() *tls.Config {
+	if c == nil || c.tlsConfig == nil {
+		return nil
+	}
+	return c.tlsConfig.Clone()
 }
 
 var candidateFiles = []string{"gokata.yml", "config.yaml"}
@@ -86,10 +126,10 @@ func Load(path string) (*Config, error) {
 	if err := dec.Decode(c); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	c.Path = path
 	if err := c.Validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	c.Path = path
 	return c, nil
 }
 
@@ -108,7 +148,6 @@ func LoadOrDefault(path string) (*Config, error) {
 
 func defaults() *Config {
 	return &Config{
-		BaseURL: "http://localhost:8080",
 		Timeout: "30s",
 	}
 }
@@ -133,8 +172,53 @@ func find() (string, error) {
 	}
 }
 
-// Validate compiles every label pattern once and reports the first bad one.
+// Validate compiles every label pattern once and reports the first bad
+// setting. TLS files are read relative to the config file's directory.
 func (c *Config) Validate() error {
+	c.tlsConfig = nil
+	if c.Retry < 0 {
+		return fmt.Errorf("retry must be non-negative")
+	}
+	if err := validateDuration("timeout", c.Timeout); err != nil {
+		return err
+	}
+	if err := validateDuration("retry_base", c.RetryBase); err != nil {
+		return err
+	}
+	if err := validateDuration("retry_max_delay", c.RetryMaxDelay); err != nil {
+		return err
+	}
+	if c.RetryJitter != nil && (math.IsNaN(*c.RetryJitter) || *c.RetryJitter < 0 || *c.RetryJitter > 1) {
+		return fmt.Errorf("retry_jitter must be between 0 and 1")
+	}
+	if c.MaxBodyBytes < 0 {
+		return fmt.Errorf("max_body_bytes must be non-negative")
+	}
+	if err := validateBaseURL("base_url", c.BaseURL); err != nil {
+		return err
+	}
+	for _, name := range sortedStringKeys(c.ServiceBaseURLs) {
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("service_base_urls: service name is required")
+		}
+		if strings.TrimSpace(name) != name {
+			return fmt.Errorf("service_base_urls: service name %q must not have surrounding whitespace", name)
+		}
+		if strings.TrimSpace(c.ServiceBaseURLs[name]) == "" {
+			return fmt.Errorf("service_base_urls.%s must be an absolute http(s) URL", name)
+		}
+		if err := validateBaseURL("service_base_urls."+name, c.ServiceBaseURLs[name]); err != nil {
+			return err
+		}
+	}
+	if err := validateProxy(c.Proxy); err != nil {
+		return err
+	}
+	tlsConfig, err := buildTLSConfig(c.TLS, filepath.Dir(c.Path))
+	if err != nil {
+		return err
+	}
+	c.tlsConfig = tlsConfig
 	switch c.Events.Owner {
 	case "", "runner", "hooks":
 	default:
@@ -160,6 +244,101 @@ func (c *Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+func validateDuration(field, value string) error {
+	if value == "" {
+		return nil
+	}
+	d, err := time.ParseDuration(value)
+	if err != nil || d <= 0 {
+		return fmt.Errorf("%s must be a positive duration (got %q)", field, value)
+	}
+	return nil
+}
+
+func validateBaseURL(field, value string) error {
+	if value == "" {
+		return nil
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+		return fmt.Errorf("%s must be an absolute http(s) URL", field)
+	}
+	if parsed.User != nil {
+		return fmt.Errorf("%s must not contain credentials", field)
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("%s must not contain a query or fragment", field)
+	}
+	return nil
+}
+
+func validateProxy(value string) error {
+	if value == "" {
+		return nil
+	}
+	parsed, err := url.Parse(value)
+	if err != nil || parsed.Hostname() == "" {
+		return fmt.Errorf("proxy must be an absolute proxy URL (http, https, socks5 or socks5h)")
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "http", "https", "socks5", "socks5h":
+	default:
+		return fmt.Errorf("proxy scheme must be http, https, socks5 or socks5h")
+	}
+	return nil
+}
+
+func buildTLSConfig(cfg TLSConfig, baseDir string) (*tls.Config, error) {
+	if cfg == (TLSConfig{}) {
+		return nil, nil
+	}
+	if (cfg.CertFile == "") != (cfg.KeyFile == "") {
+		return nil, fmt.Errorf("tls.cert_file and tls.key_file must be set together")
+	}
+	config := &tls.Config{InsecureSkipVerify: cfg.InsecureSkipVerify} //nolint:gosec // explicit client config
+	if cfg.CAFile != "" {
+		raw, err := os.ReadFile(resolveConfigPath(baseDir, cfg.CAFile))
+		if err != nil {
+			return nil, fmt.Errorf("tls.ca_file: %w", err)
+		}
+		pool, err := x509.SystemCertPool()
+		if err != nil || pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(raw) {
+			return nil, fmt.Errorf("tls.ca_file: no certificates found")
+		}
+		config.RootCAs = pool
+	}
+	if cfg.CertFile != "" {
+		cert, err := tls.LoadX509KeyPair(
+			resolveConfigPath(baseDir, cfg.CertFile),
+			resolveConfigPath(baseDir, cfg.KeyFile),
+		)
+		if err != nil {
+			return nil, fmt.Errorf("tls.cert_file/key_file: %w", err)
+		}
+		config.Certificates = []tls.Certificate{cert}
+	}
+	return config, nil
+}
+
+func resolveConfigPath(baseDir, path string) string {
+	if path == "" || filepath.IsAbs(path) || baseDir == "" || baseDir == "." {
+		return path
+	}
+	return filepath.Join(baseDir, path)
+}
+
+func sortedStringKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for key := range m {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Namespaces returns the declared namespaces in sorted order.

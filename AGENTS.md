@@ -54,8 +54,8 @@ DESIGN.md §13.
 | `secrets/` | `${VAR}` interpolation from env / mounted files |
 | `runner/`, `executor/` | run state machine and compiled-suite subprocess port |
 | `workspace/` | git mirror/worktree and per-SHA or working-tree build cache |
-| `config/` | `gokata.yml` loader, label namespaces, run context |
-| `httpx/` | HTTP client, config, redaction; `httpx/request` pure request builder; `httpx/response` pure response value |
+| `config/` | `gokata.yml` loader, client transport/TLS/proxy policy, label namespaces, run context |
+| `httpx/` | HTTP client, base URL resolution, redaction; `httpx/request` pure request builder; `httpx/response` pure response value |
 | `validate/` | response assertions: Gomega via `checks` + strict JSON Schema |
 | `events/` | NDJSON event stream |
 | `serve/` | REST/SSE adapter, queue, workspace runner wiring |

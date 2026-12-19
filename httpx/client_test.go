@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/denisaditya0/gokata/config"
+	"github.com/denisaditya0/gokata/httpx/response"
+	"github.com/denisaditya0/gokata/state"
 )
 
 func quietClient() *Client {
@@ -30,18 +32,77 @@ func TestNewClientFromConfig(t *testing.T) {
 	if c.Retry.Base != defaultRetryBase || c.Retry.MaxDelay != defaultRetryMax || c.Retry.Jitter != defaultRetryJitter {
 		t.Errorf("retry defaults missing: %+v", c.Retry)
 	}
-	if c.Transport == nil || !c.Log {
-		t.Errorf("transport/log defaults missing: %+v", c)
+	if c.Transport == nil || !c.Log || c.MaxBodyBytes != response.MaxBodyBytes {
+		t.Errorf("transport/log/body defaults missing: %+v", c)
+	}
+	if c.Jar != nil || c.ServiceBaseURLs != nil {
+		t.Errorf("optional client fields should stay unset: %+v", c)
 	}
 
 	c = NewClient(nil)
-	if c.BaseURL != defaultBaseURL || c.Timeout != defaultTimeout {
+	if c.BaseURL != "" || c.Timeout != defaultTimeout {
 		t.Errorf("nil config defaults = %q %v", c.BaseURL, c.Timeout)
+	}
+	if c.MaxBodyBytes != response.MaxBodyBytes || !c.Log || c.Jar != nil {
+		t.Errorf("nil config client = %+v", c)
 	}
 	for _, raw := range []string{"", "bad", "-1s", "0s"} {
 		if got := parseTimeout(raw); got != defaultTimeout {
 			t.Errorf("parseTimeout(%q) = %v, want %v", raw, got, defaultTimeout)
 		}
+	}
+}
+
+func TestNewClientMapsAllOptions(t *testing.T) {
+	jitter := 0.35
+	logOff := false
+	cfg := &config.Config{
+		BaseURL: "https://api.example.com",
+		ServiceBaseURLs: map[string]string{
+			"auth":     "https://auth.example.com",
+			"products": "https://products.example.com/api",
+		},
+		Timeout:       "3s",
+		Retry:         4,
+		RetryBase:     "50ms",
+		RetryMaxDelay: "1s",
+		RetryJitter:   &jitter,
+		HTTPLog:       &logOff,
+		MaxBodyBytes:  2048,
+		Cookies:       true,
+		Proxy:         "http://proxy.example:8080",
+		TLS:           config.TLSConfig{InsecureSkipVerify: true},
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("validate: %v", err)
+	}
+	c := NewClient(cfg)
+	if c.BaseURL != cfg.BaseURL || c.Timeout != 3*time.Second {
+		t.Errorf("base/timeout = %q %v", c.BaseURL, c.Timeout)
+	}
+	if c.Retry.Max != 4 || c.Retry.Base != 50*time.Millisecond ||
+		c.Retry.MaxDelay != time.Second || c.Retry.Jitter != 0.35 {
+		t.Errorf("retry = %+v", c.Retry)
+	}
+	if c.MaxBodyBytes != 2048 || c.Log || c.Jar == nil {
+		t.Errorf("client options = %+v", c)
+	}
+	cfg.ServiceBaseURLs["auth"] = "https://changed.example.com"
+	if c.ServiceBaseURLs["auth"] != "https://auth.example.com" ||
+		c.ServiceBaseURLs["products"] != "https://products.example.com/api" {
+		t.Errorf("service base URLs = %v", c.ServiceBaseURLs)
+	}
+	transport, ok := c.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("transport = %T", c.Transport)
+	}
+	proxyReq, _ := http.NewRequest("GET", "http://target.example", nil)
+	proxyURL, err := transport.Proxy(proxyReq)
+	if err != nil || proxyURL == nil || proxyURL.String() != cfg.Proxy {
+		t.Errorf("proxy = %v, %v", proxyURL, err)
+	}
+	if transport.TLSClientConfig == nil || !transport.TLSClientConfig.InsecureSkipVerify {
+		t.Errorf("tls config = %+v", transport.TLSClientConfig)
 	}
 }
 
@@ -465,6 +526,246 @@ func TestNewTransportFallsBackForCustomDefault(t *testing.T) {
 	transport := NewTransport(nil, nil)
 	if transport == nil || transport.Proxy == nil || transport.MaxIdleConnsPerHost != 10 {
 		t.Errorf("fallback transport = %+v", transport)
+	}
+}
+
+func labeledServer(t *testing.T, label string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(label + ":" + r.URL.Path))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestClientResolvesServiceBaseURLs(t *testing.T) {
+	authSrv := labeledServer(t, "auth")
+	productsSrv := labeledServer(t, "products")
+	fallbackSrv := labeledServer(t, "fallback")
+
+	previous := state.CurrentStepRef()
+	t.Cleanup(func() { state.SetCurrentStepRef(previous) })
+	state.SetCurrentStepRef(state.StepRef{Service: "auth"})
+
+	c := quietClient()
+	c.BaseURL = fallbackSrv.URL
+	c.ServiceBaseURLs = map[string]string{
+		"auth":     authSrv.URL,
+		"products": productsSrv.URL,
+	}
+
+	req, _ := http.NewRequest("GET", "/items?x=1", nil)
+	resp := c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "auth:/items" {
+		t.Fatalf("service URL response = %q, %v", resp.RawBody, resp.Error)
+	}
+
+	ctx := WithService(context.Background(), "products")
+	req, _ = http.NewRequestWithContext(ctx, "GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "products:/items" {
+		t.Fatalf("context service response = %q, %v", resp.RawBody, resp.Error)
+	}
+
+	state.SetCurrentStepRef(state.StepRef{Service: "unknown"})
+	req, _ = http.NewRequest("GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "fallback:/items" {
+		t.Fatalf("global fallback response = %q, %v", resp.RawBody, resp.Error)
+	}
+}
+
+func TestClientBaseURLResolverPrecedence(t *testing.T) {
+	packageSrv := labeledServer(t, "package")
+	clientSrv := labeledServer(t, "client")
+	staticSrv := labeledServer(t, "static")
+	globalSrv := labeledServer(t, "global")
+	absSrv := labeledServer(t, "absolute")
+
+	previous := state.CurrentStepRef()
+	t.Cleanup(func() { state.SetCurrentStepRef(previous) })
+	SetBaseURLResolver(nil)
+	t.Cleanup(func() { SetBaseURLResolver(nil) })
+	state.SetCurrentStepRef(state.StepRef{Service: "auth"})
+
+	type ctxKey struct{}
+	packageCalls := 0
+	clientCalls := 0
+	gotService := ""
+	gotMarker := any(nil)
+	SetBaseURLResolver(func(ctx context.Context, service string) (string, error) {
+		packageCalls++
+		gotService = service
+		gotMarker = ctx.Value(ctxKey{})
+		return packageSrv.URL, nil
+	})
+
+	c := quietClient()
+	c.BaseURL = globalSrv.URL
+	c.ServiceBaseURLs = map[string]string{"auth": staticSrv.URL}
+
+	ctx := context.WithValue(context.Background(), ctxKey{}, "marker")
+	ctx = WithService(ctx, "products")
+	req, _ := http.NewRequestWithContext(ctx, "GET", "/items", nil)
+	resp := c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "package:/items" {
+		t.Fatalf("package resolver response = %q, %v", resp.RawBody, resp.Error)
+	}
+	if packageCalls != 1 || gotService != "products" || gotMarker != "marker" {
+		t.Errorf("resolver calls=%d service=%q marker=%v", packageCalls, gotService, gotMarker)
+	}
+
+	absReq, _ := http.NewRequestWithContext(ctx, "GET", absSrv.URL+"/abs", nil)
+	resp = c.do(absReq, false)
+	if resp.Error != nil || string(resp.RawBody) != "absolute:/abs" {
+		t.Fatalf("absolute response = %q, %v", resp.RawBody, resp.Error)
+	}
+	if packageCalls != 1 {
+		t.Errorf("absolute URL invoked resolver: calls=%d", packageCalls)
+	}
+
+	c.BaseURLResolver = func(ctx context.Context, service string) (string, error) {
+		clientCalls++
+		if service != "products" {
+			t.Errorf("client resolver service = %q", service)
+		}
+		return clientSrv.URL, nil
+	}
+	req, _ = http.NewRequestWithContext(ctx, "GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "client:/items" {
+		t.Fatalf("client resolver response = %q, %v", resp.RawBody, resp.Error)
+	}
+	if clientCalls != 1 || packageCalls != 1 {
+		t.Errorf("clientCalls=%d packageCalls=%d", clientCalls, packageCalls)
+	}
+}
+
+func TestClientBaseURLResolverFallbackAndErrors(t *testing.T) {
+	packageSrv := labeledServer(t, "package")
+	staticSrv := labeledServer(t, "static")
+	globalSrv := labeledServer(t, "global")
+
+	previous := state.CurrentStepRef()
+	t.Cleanup(func() { state.SetCurrentStepRef(previous) })
+	SetBaseURLResolver(nil)
+	t.Cleanup(func() { SetBaseURLResolver(nil) })
+	state.SetCurrentStepRef(state.StepRef{Service: "auth"})
+
+	c := quietClient()
+	c.BaseURL = globalSrv.URL
+	c.ServiceBaseURLs = map[string]string{"auth": staticSrv.URL}
+
+	c.BaseURLResolver = func(context.Context, string) (string, error) { return "", nil }
+	SetBaseURLResolver(func(context.Context, string) (string, error) { return packageSrv.URL, nil })
+	req, _ := http.NewRequest("GET", "/items", nil)
+	resp := c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "package:/items" {
+		t.Fatalf("empty client resolver should fall through to package hook: %q, %v", resp.RawBody, resp.Error)
+	}
+	c.BaseURLResolver = nil
+
+	SetBaseURLResolver(func(context.Context, string) (string, error) { return "", nil })
+	req, _ = http.NewRequest("GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "static:/items" {
+		t.Fatalf("empty resolver should fall through to static URL: %q, %v", resp.RawBody, resp.Error)
+	}
+
+	state.SetCurrentStepRef(state.StepRef{Service: "unknown"})
+	req, _ = http.NewRequest("GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "global:/items" {
+		t.Fatalf("empty resolver should fall through to global URL: %q, %v", resp.RawBody, resp.Error)
+	}
+
+	resolverErr := errors.New("catalog down")
+	state.SetCurrentStepRef(state.StepRef{Service: "auth"})
+	SetBaseURLResolver(func(context.Context, string) (string, error) { return "", resolverErr })
+	req, _ = http.NewRequest("GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error == nil || !errors.Is(resp.Error, resolverErr) || !strings.Contains(resp.Error.Error(), `service "auth"`) {
+		t.Fatalf("resolver error = %v", resp.Error)
+	}
+
+	SetBaseURLResolver(func(context.Context, string) (string, error) { return "not-a-url", nil })
+	req, _ = http.NewRequest("GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error == nil || !strings.Contains(resp.Error.Error(), "base URL") {
+		t.Fatalf("invalid resolver URL error = %v", resp.Error)
+	}
+
+	SetBaseURLResolver(func(context.Context, string) (string, error) { return "", nil })
+	c.BaseURL = ""
+	c.ServiceBaseURLs = nil
+	req, _ = http.NewRequest("GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error == nil || !strings.Contains(resp.Error.Error(), `service "auth"`) {
+		t.Fatalf("missing service base URL error = %v", resp.Error)
+	}
+
+	state.SetCurrentStepRef(state.StepRef{})
+	req, _ = http.NewRequest("GET", "/items", nil)
+	resp = c.do(req, false)
+	if resp.Error == nil || !strings.Contains(resp.Error.Error(), "no base URL") {
+		t.Fatalf("missing base URL error = %v", resp.Error)
+	}
+}
+
+func TestClientDryRunSkipsBaseURLResolution(t *testing.T) {
+	previous := state.CurrentStepRef()
+	t.Cleanup(func() { state.SetCurrentStepRef(previous) })
+	SetBaseURLResolver(nil)
+	t.Cleanup(func() { SetBaseURLResolver(nil) })
+	state.SetCurrentStepRef(state.StepRef{Service: "auth"})
+
+	calls := 0
+	SetBaseURLResolver(func(context.Context, string) (string, error) {
+		calls++
+		return "http://should-not-be-used.example", nil
+	})
+
+	c := &Client{Log: false}
+	req, _ := http.NewRequest("GET", "/items?token=secret", nil)
+	resp := c.do(req, true)
+	if resp.Error != nil || calls != 0 {
+		t.Fatalf("dry-run error=%v resolver calls=%d", resp.Error, calls)
+	}
+	if req.URL.String() != "/items?token=secret" {
+		t.Errorf("dry-run mutated URL to %q", req.URL.String())
+	}
+}
+
+func TestClientMaxBodyBytesOption(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("0123456789"))
+	}))
+	defer srv.Close()
+
+	c := quietClient()
+	c.MaxBodyBytes = 4
+	req, _ := http.NewRequest("GET", srv.URL, nil)
+	resp := c.do(req, false)
+	if resp.Error != nil || string(resp.RawBody) != "0123" || !resp.Truncated {
+		t.Fatalf("capped body = %q truncated=%v err=%v", resp.RawBody, resp.Truncated, resp.Error)
+	}
+}
+
+func TestClientTimeoutCoversBaseURLResolver(t *testing.T) {
+	c := quietClient()
+	c.Timeout = 20 * time.Millisecond
+	c.BaseURLResolver = func(ctx context.Context, service string) (string, error) {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(time.Second):
+			return "", errors.New("resolver context had no deadline")
+		}
+	}
+	req, _ := http.NewRequest("GET", "/items", nil)
+	resp := c.do(req, false)
+	if resp.Error == nil || !errors.Is(resp.Error, context.DeadlineExceeded) {
+		t.Fatalf("resolver timeout error = %v", resp.Error)
 	}
 }
 

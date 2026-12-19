@@ -213,9 +213,23 @@ Everything organization-specific lives here. The framework *reads* it; it never
 ```yaml
 # gokata.yml — illustrative client config
 suite: checkout-suite
-base_url: https://api.example.com
+base_url: https://api.example.com        # optional fallback for relative URLs
+service_base_urls:                        # optional per-service origins
+  auth: https://auth.example.com
 timeout: 30s
 retry: 3
+retry_base: 250ms
+retry_max_delay: 5s
+retry_jitter: 0.2
+http_log: true                            # default true
+max_body_bytes: 10485760                  # default 10 MiB
+cookies: false                            # opt-in in-memory cookie jar
+proxy: http://proxy.example:8080          # unset keeps environment proxy
+tls:                                      # file paths resolve from config dir
+  ca_file: ./certs/ca.pem
+  cert_file: ./certs/client.pem
+  key_file: ./certs/client.key
+  insecure_skip_verify: false
 
 # Label namespaces — the framework ships NONE of these.
 labels:
@@ -282,6 +296,32 @@ retries/logging; a body read failure returns an error response instead of
 sending an empty body. A customized `http.DefaultTransport` does not break
 transport construction: non-`*http.Transport` defaults fall back to standard
 transport settings.
+
+**Client config (0.8.9):** every `httpx` client policy above is configurable
+from `gokata.yml`. `base_url` is optional; a relative request resolves its base
+URL in this order: the request's service override (`httpx.WithService`) or the
+current step service, then `Client.BaseURLResolver`, then
+`httpx.SetBaseURLResolver` (each receiving that service and the request
+context), then `service_base_urls[service]`, then `base_url`. An empty resolver
+result falls through to the next source; an error or invalid URL stops the
+request before sending. Absolute URLs and dry/scan stubs skip base URL
+resolution. A missing mapping
+returns an error naming the service. `base_url` and service entries must be
+absolute `http(s)` URLs without credentials, query or fragment; `BASE_URL`
+still overrides the file's global `base_url`.
+
+`retry_base`, `retry_max_delay` and `retry_jitter` map the retry backoff
+(defaults `250ms`, `5s`, `0.2`; jitter `0..1`). `http_log` defaults true and
+uses a pointer so explicit `false` wins; `max_body_bytes` defaults to 10 MiB;
+`cookies: true` creates an in-memory jar. `proxy` accepts `http`, `https`,
+`socks5` or `socks5h`; omitted keeps environment proxy and `NO_PROXY` behavior.
+`tls` reads CA/client cert/key files relative to the config file's directory,
+validates them at config load, and clones the compiled TLS config per client.
+Validation rejects bad durations, negative retry/body limits, out-of-range
+jitter, invalid base/service URLs and bad proxy/TLS material. Precedence stays
+defaults < `gokata.yml` < `BASE_URL` < explicit Go fields. `Client.Sign`
+remains a Go extension point because signing cannot be expressed without a
+provider-specific DSL.
 
 **Config extensibility (decided):** parsing is **strict** — an unknown
 top-level key is an error, so a typo fails at load instead of being ignored.

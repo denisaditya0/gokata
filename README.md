@@ -61,6 +61,24 @@ hook to load from a database or API. Generated scenarios carry no data key;
 block for direct `ginkgo` runs. The ownership switches are passed to the suite
 as `GOKATA_EVENTS_OWNER` and `GOKATA_DATA_SOURCE`.
 
+## Client config (0.8.9)
+
+`httpx` reads client policy from `gokata.yml` too. `base_url` is an optional
+fallback; `service_base_urls` maps service names to origins. For a relative
+request, base URL lookup uses an explicit request service (`httpx.WithService`)
+or the current step service, then `Client.BaseURLResolver`, then
+`httpx.SetBaseURLResolver`, then `service_base_urls`, then `base_url`.
+Absolute URLs and dry/scan stubs skip resolution; resolver errors stop the
+request before sending.
+
+Other keys: `timeout`, `retry`, `retry_base` (250ms), `retry_max_delay` (5s),
+`retry_jitter` (0.2, range 0..1), `http_log` (default true), `max_body_bytes`
+(default 10 MiB), `cookies` (opt-in jar), `proxy` (`http`, `https`, `socks5`,
+`socks5h`; unset keeps environment proxy/`NO_PROXY`), and `tls` (`ca_file`,
+`cert_file`, `key_file`, `insecure_skip_verify`; files relative to the config
+file). `BASE_URL` overrides the file's global `base_url`. `httpx.Client.Sign`
+remains a Go hook. See DESIGN.md §2.4.
+
 ## Editor setup
 
 Scenario files carry a `$schema` comment pointing at the published schema, so

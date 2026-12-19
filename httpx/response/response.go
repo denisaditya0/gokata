@@ -9,8 +9,8 @@ import (
 	"github.com/jmespath/go-jmespath"
 )
 
-// MaxBodyBytes caps how much of a response body is read. Longer bodies are
-// truncated and flagged with Truncated.
+// MaxBodyBytes is the default cap on response body reads. Clients can override
+// it through max_body_bytes or Client.MaxBodyBytes.
 const MaxBodyBytes = 10 << 20
 
 // Response is the result of one HTTP exchange. Body is the JSON-decoded value
