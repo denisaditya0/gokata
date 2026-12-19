@@ -5,13 +5,14 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.8.0 (phase 8 complete).** Authoring CLI, LSP, MCP tools,
+**Status: v0.9.0 (phase 9 complete).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console, runner-owned events and client-owned fixtures, plus the phase 8
 client layer: pure `httpx/request` and `httpx/response`, configurable `httpx`
 policy (base URLs, resolver hook, retry, TLS, proxy, cookies, body cap), strict
 top-level `validate` assertions, Ginkgo parity and security/performance
-hardening. See [DESIGN.md](DESIGN.md) §10. `@latest` resolves to `v0.8.0`.
+hardening. Phase 9 adds the shadcn-style templ console pass and hardened
+compose healthchecks/least-privilege containers. See [DESIGN.md](DESIGN.md) §10. `@latest` resolves to `v0.9.0`.
 
 ## Install
 
@@ -97,7 +98,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.8.0`).
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.9.0`).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON

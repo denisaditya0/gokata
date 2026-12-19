@@ -1,6 +1,6 @@
 # Gokata — Design Contract
 
-> Status: **phase 8 complete (`v0.8.0`)** — next: phase 9 (console pass and deployment tweaks).
+> Status: **phase 9 complete (`v0.9.0`)** - next: `v1.0.0` schema freeze.
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -136,14 +136,14 @@ gokata/
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
-├── web/                       # standalone console: coverage-gap journey map, live SSE, templ pages
+├── web/                       # standalone console: shadcn-style templ components/CSS, journey map, live SSE
 ├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
 ├── mcp/                       # MCP tools for agentic authoring (stdio)
 ├── cmd/gokata/                # CLI: lint | gen | astx | suite | run | report | serve | demo | version
 ├── cmd/gokata-web/            # web console binary: --api, --addr (0.6.12)
 ├── cmd/gokata-ls/             # LSP binary: completion + go-to-keyword
 ├── cmd/gokata-mcp/            # MCP binary: authoring tools over stdio
-├── deploy/                    # compose stack: runner + web (0.6.13)
+├── deploy/                    # compose stack: runner + web, healthchecks, least privilege (0.6.13, 0.9.3)
 ├── testdata/container-suite/  # dependency-free SHA-build fixture for smoke
 ├── testdata/complex-suite/    # multi-service fixture for the coverage-gap journey map (0.7.7)
 └── scripts/                   # container smoke script
@@ -415,7 +415,7 @@ decided now rather than discovered later.
 | 6 | **`v0.6.0`** ✅ | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events, client-owned fixtures |
 | 7 | **`v0.7.0`** ✅ | version stamp fix, `store/sqlite` split, workspace report templates, runner lifecycle states, W103/W104, live SSE, coverage-gap journey console |
 | 8 | **`v0.8.0`** ✅ | client layer (`httpx/request`, `httpx/response`, configured `httpx`), strict `validate`, Ginkgo parity, security/performance hardening, config completeness |
-| 9 | **`v0.9.0`** | shadcn-templ console pass and small deployment tweaks |
+| 9 | **`v0.9.0`** ✅ | shadcn-templ console pass and small deployment tweaks |
 | schema freeze | **`v1.0.0`** | suite schema + REST stable - *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
@@ -458,8 +458,8 @@ through `checks`. `gokata.yml` (plus `BASE_URL` and hooks) drives client policy,
 service base URLs and resolver lookup so suites do not copy client code.
 Validation Phase A is strict JSON Schema plus direct Gomega assertions; Phase B
 (OpenAPI adapters, schema registries, JSON Pointer extraction, typed decode
-ergonomics, GJSON) is deferred until suite demand. Phase 9 carries the console
-design pass and small deployment tweaks.
+ergonomics, GJSON) is deferred until suite demand. Phase 9 delivered the
+shadcn-style templ console pass and small deployment tweaks (`v0.9.0`).
 
 **Stage B mechanics - one branch, tag-per-module (there is no "multiple main"):**
 
@@ -910,6 +910,7 @@ GET  /runs/trend?window=&buckets=&label=
 GET  /runs/flakes?window=&minRuns=&label=
                                  scenarios that both passed and failed (0.5.2)
 GET  /suite/coverage             suite-only coverage matrix (0.7.7)
+GET  /healthz                    unauthenticated liveness probe ("ok", outside /v1)
 GET  /runs/{id}/events           SSE live stream (NDJSON → text/event-stream)
 GET  /runs/{id}/report?format=… rendered report (default json; html/markdown/junit
                                 pdf deferred). Raw artifacts are read from Store by the renderer, not downloaded.
@@ -1094,7 +1095,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events, client-owned fixtures | stable client-suite use; released as `v0.6.0` |
 | **7** | Compatibility fixes, `store/sqlite` hygiene, workspace templates, runner states, W103/W104, live SSE, coverage-gap journey console | single-module decision recorded; released as `v0.7.0` |
 | **8** | Client layer (`httpx/request`, `httpx/response`, configured `httpx`), strict top-level `validate`, Ginkgo parity, security/performance hardening, config completeness | released as `v0.8.0` |
-| **9** | shadcn-templ console pass and small deployment tweaks | next milestone (`v0.9.0`) |
+| **9** | shadcn-templ console pass and small deployment tweaks | released as `v0.9.0` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase progress is tracked by the unit tables in §10.2.
@@ -1261,10 +1262,18 @@ and live run events update through the SSE proxy.*
 client policy and strict assertions, runs with full Ginkgo parity, and passes
 the security/performance gates.*
 
-#### Phase 9 - `v0.9.0`: console pass and deployment tweaks (next)
+#### Phase 9 - `v0.9.0`: console pass and deployment tweaks
 
-Scope reserved: shadcn-templ console design pass and small deployment tweaks.
-Unit breakdown is added when the phase starts.
+| Patch | Delivers |
+|---|---|
+| **0.9.1** | Shadcn-style design foundation: tokenized CSS, sidebar shell with SVG icons and active nav, page header/badge/empty/alert primitives (`web/templ/ui.templ`); CSP stays self-hosted and script-free |
+| **0.9.2** | Console page pass: journey coverage-gap map, runs, run detail, trend, flakes, scenarios, author, dev source and error pages use the shared components while preserving filters, report links, live SSE hooks and node dialogs |
+| **0.9.3** | Deployment tweaks: unauthenticated `GET /healthz` on API and web, compose healthchecks with `web` waiting for a healthy API, `init`, `no-new-privileges`, `cap_drop: ALL`, `--wait` deployment guide |
+| **0.9.4** | Closer: DESIGN/README/AGENTS reconciliation, demo scaffold pin `v0.9.0`, smoke, `v0.9.0` |
+
+*Gate: console pages remain server-rendered and script-free apart from
+`flow.js`/`live.js`, keep CSP and security headers, all pages render the same
+REST data, and the compose stack reports healthy with the hardened containers.*
 
 #### `v1.0.0` - schema freeze
 
@@ -1303,7 +1312,6 @@ its phase*, not undecided — see the table at the end of this section.
 | Multi-replica Queue (Redis/SQS) + Notifier (webhook) | beyond v0.5.x, driven by deployment pain | in-process semaphore, log line |
 | Auth plugin flavor (token / mTLS; basic shipped 0.3.6) | beyond phase 8, driven by deployment exposure | basic optional, default none |
 | Validation Phase B: OpenAPI adapters, schema registries, JSON Pointer extraction, typed decode ergonomics, GJSON | beyond v0.8.x, driven by suite demand | strict JSON Schema Phase A + direct Gomega assertions (0.8.7) |
-| Console design pass (shadcn-templ) + small deployment tweaks | phase 9 (`v0.9.0`) | current templ console + two-target compose stack |
 | `--procs` default & per-suite caps | phase 3 executor tuning | Ginkgo default |
 | **Runner engine: hand-rolled lifecycle vs embed `go-workflows`** (own fork: durable execution, scheduler, retries, PG store) | phase 3 spike | hand-rolled state machine (§5.1) |
 | User-facing CHANGELOG + `docs/release-notes/` files | v1.0.0 (external consumers) | `--generate-notes` from commits |
