@@ -874,6 +874,21 @@ The runner writes suite_start/suite_end and merges per-process files (0.6.15).
 Concurrency = a semaphore around `spawn`. Isolation = separate OS process per
 run (package-level globals in `state/` are process-wide, not cross-run persistent).
 
+**Security surface (0.8.6).** `ref` on `POST /v1/runs` is validated as 7-40
+lowercase hex characters in the request validator and again by the runner;
+writes (`POST /v1/runs`, `POST /v1/source/rebuild`, and both console POST forms)
+reject cross-origin browser requests. Console POST forms also carry a
+per-process `csrf_token` hidden field checked in constant time. `POST /v1/runs`
+and `POST /v1/source/rebuild` are rate-limited per server by token buckets
+(run: burst 5 / 1 per second; rebuild: burst 3 / 1 per 10 seconds) and return
+429 with `Retry-After` when exhausted. `GET /v1/runs/{id}/events` caps
+concurrent streams at 16 per server and closes an idle stream after 5 minutes
+without a new event; the web SSE proxy applies the same cap and upstream idle
+timeout. Every API and web response carries `X-Content-Type-Options: nosniff`,
+`X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. `gokata serve`
+warns when bound non-loopback without auth; `gokata-web` warns on any
+non-loopback bind because it has no auth of its own.
+
 ---
 
 ## 7. Linter / IDE integration

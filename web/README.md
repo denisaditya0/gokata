@@ -45,7 +45,11 @@ script is the embedded `/static/live.js`, loaded on non-terminal run pages to
 replay and follow the API's SSE stream through the same-origin proxy
 `/runs/{id}/events`; it stops when the stream closes and never triggers a run.
 Templ pages set a strict CSP allowing only self-hosted styles, script and
-connect for that stream.
+connect for that stream, and every response carries no-sniff, deny-frame and
+no-referrer headers. Console POST forms (`/scenarios/author` and
+`/source/rebuild`) include a per-process CSRF token checked alongside the
+same-origin guard. The SSE proxy caps concurrent streams at 16 and cancels its
+upstream request after 5 minutes without upstream bytes.
 
 The journey page is a dark coverage-gap map: flows are scenarios, service
 columns are ordered from the suite's cross-service transitions (SCC-aware),

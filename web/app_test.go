@@ -25,6 +25,7 @@ type fakeAPI struct {
 	sourceStatus   *SourceStatus
 	rebuildStatus  int
 	runStatus      string
+	eventHold      bool
 }
 
 func (f *fakeAPI) status() string {
@@ -91,6 +92,14 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		if f.eventHold {
+			w.WriteHeader(http.StatusOK)
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			<-r.Context().Done()
+			return
+		}
 		_, _ = io.WriteString(w, "data: {\"type\":\"step\",\"timestamp\":\"2026-12-15T10:30:00Z\",\"data\":{}}\n\n")
 		if flusher, ok := w.(http.Flusher); ok {
 			flusher.Flush()
@@ -164,6 +173,38 @@ func getPage(t *testing.T, handler http.Handler, path string, auth string) *http
 	return rec
 }
 
+func csrfFromPage(t *testing.T, handler http.Handler, path string) string {
+	t.Helper()
+	rec := getPage(t, handler, path, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d", path, rec.Code)
+	}
+	const marker = `name="csrf_token" value="`
+	body := rec.Body.String()
+	i := strings.Index(body, marker)
+	if i < 0 {
+		t.Fatalf("GET %s has no CSRF token field", path)
+	}
+	rest := body[i+len(marker):]
+	j := strings.IndexByte(rest, '"')
+	if j < 0 {
+		t.Fatalf("GET %s has a malformed CSRF token field", path)
+	}
+	return rest[:j]
+}
+
+func postForm(t *testing.T, handler http.Handler, path string, form url.Values, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for key, value := range headers {
+		req.Header.Set(key, value)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
 func TestPagesAreServerRenderedWithoutJS(t *testing.T) {
 	_, api := newTestApp(t)
 	app := New(api.URL)
@@ -218,43 +259,58 @@ func TestUnauthorizedIsRelayed(t *testing.T) {
 func TestAuthorSubmitRedirectsAndRerendersFindings(t *testing.T) {
 	fake, api := newTestApp(t)
 	app := New(api.URL)
+	token := csrfFromPage(t, app, "/scenarios/author")
 
-	form := url.Values{"file": {"smoke.yml"}, "yaml": {"name: smoke\n"}}
-	req := httptest.NewRequest(http.MethodPost, "/scenarios/author", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	app.ServeHTTP(rec, req)
+	form := url.Values{"file": {"smoke.yml"}, "yaml": {"name: smoke\n"}, "csrf_token": {token}}
+	rec := postForm(t, app, "/scenarios/author", form, nil)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/scenarios?written=smoke.yml" {
 		t.Errorf("redirect = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 
 	fake.scenarioStatus = http.StatusConflict
 	fake.scenarioBody = `{"findings":[{"code":"E001","severity":"error","message":"unknown keyword"}],"errors":1,"warnings":0}`
-	req = httptest.NewRequest(http.MethodPost, "/scenarios/author", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec = httptest.NewRecorder()
-	app.ServeHTTP(rec, req)
+	rec = postForm(t, app, "/scenarios/author", form, nil)
 	body := rec.Body.String()
 	if rec.Code != http.StatusConflict || !strings.Contains(body, "E001") || !strings.Contains(body, "smoke.yml") {
 		t.Errorf("conflict page = %d %s", rec.Code, body)
+	}
+	if !strings.Contains(body, `value="`+token+`"`) {
+		t.Error("conflict page must re-render the CSRF token")
+	}
+}
+
+func TestAuthorSubmitRequiresCSRF(t *testing.T) {
+	_, api := newTestApp(t)
+	app := New(api.URL)
+	token := csrfFromPage(t, app, "/scenarios/author")
+	base := url.Values{"file": {"smoke.yml"}, "yaml": {"name: smoke\n"}}
+	for name, token := range map[string]string{
+		"missing": "",
+		"wrong":   token + "x",
+	} {
+		form := url.Values{"file": base["file"], "yaml": base["yaml"]}
+		if token != "" {
+			form.Set("csrf_token", token)
+		}
+		rec := postForm(t, app, "/scenarios/author", form, nil)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s CSRF token = %d %s", name, rec.Code, rec.Body.String())
+		}
 	}
 }
 
 func TestCrossOriginAuthorSubmitIsRejected(t *testing.T) {
 	_, api := newTestApp(t)
 	app := New(api.URL)
-	form := url.Values{"file": {"smoke.yml"}, "yaml": {"name: smoke\n"}}
+	token := csrfFromPage(t, app, "/scenarios/author")
+	form := url.Values{"file": {"smoke.yml"}, "yaml": {"name: smoke\n"}, "csrf_token": {token}}
 	cases := []struct{ name, header, value string }{
 		{"origin", "Origin", "https://evil.example"},
 		{"referer", "Referer", "https://evil.example/page"},
 		{"fetch-site", "Sec-Fetch-Site", "cross-site"},
 	}
 	for _, tc := range cases {
-		req := httptest.NewRequest(http.MethodPost, "/scenarios/author", strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		req.Header.Set(tc.header, tc.value)
-		rec := httptest.NewRecorder()
-		app.ServeHTTP(rec, req)
+		rec := postForm(t, app, "/scenarios/author", form, map[string]string{tc.header: tc.value})
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("%s: POST = %d", tc.name, rec.Code)
 		}
@@ -264,11 +320,10 @@ func TestCrossOriginAuthorSubmitIsRejected(t *testing.T) {
 func TestAuthorSubmitRelays401(t *testing.T) {
 	fake, api := newTestApp(t)
 	fake.unauthorized = true
-	form := url.Values{"file": {"smoke.yml"}, "yaml": {"name: smoke\n"}}
-	req := httptest.NewRequest(http.MethodPost, "/scenarios/author", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	New(api.URL).ServeHTTP(rec, req)
+	app := New(api.URL)
+	token := csrfFromPage(t, app, "/scenarios/author")
+	form := url.Values{"file": {"smoke.yml"}, "yaml": {"name: smoke\n"}, "csrf_token": {token}}
+	rec := postForm(t, app, "/scenarios/author", form, nil)
 	if rec.Code != http.StatusUnauthorized ||
 		!strings.Contains(rec.Header().Get("WWW-Authenticate"), "Basic") {
 		t.Errorf("401 relay = %d %v", rec.Code, rec.Header())
@@ -351,18 +406,23 @@ func TestDevSourcePanelAndRebuild(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "abc1234") {
 		t.Errorf("source panel missing: %s", rec.Body.String())
 	}
+	token := csrfFromPage(t, app, "/")
 
-	req := httptest.NewRequest(http.MethodPost, "/source/rebuild", nil)
-	res := httptest.NewRecorder()
-	app.ServeHTTP(res, req)
+	form := url.Values{"csrf_token": {token}}
+	res := postForm(t, app, "/source/rebuild", form, nil)
 	if res.Code != http.StatusSeeOther || res.Header().Get("Location") != "/" {
 		t.Errorf("rebuild redirect = %d %q", res.Code, res.Header().Get("Location"))
 	}
 
-	req = httptest.NewRequest(http.MethodPost, "/source/rebuild", nil)
-	req.Header.Set("Origin", "https://evil.example")
-	res = httptest.NewRecorder()
-	app.ServeHTTP(res, req)
+	res = postForm(t, app, "/source/rebuild", url.Values{}, nil)
+	if res.Code != http.StatusForbidden {
+		t.Errorf("rebuild without CSRF token = %d", res.Code)
+	}
+	res = postForm(t, app, "/source/rebuild", url.Values{"csrf_token": {"wrong"}}, nil)
+	if res.Code != http.StatusForbidden {
+		t.Errorf("rebuild with wrong CSRF token = %d", res.Code)
+	}
+	res = postForm(t, app, "/source/rebuild", form, map[string]string{"Origin": "https://evil.example"})
 	if res.Code != http.StatusForbidden {
 		t.Errorf("cross-origin rebuild = %d", res.Code)
 	}

@@ -36,13 +36,19 @@ type Server struct {
 	ConfigPath   string
 	Auth         Middleware
 	Source       *SourceService // nil outside --dev mode
+
+	limits endpointLimits
+	sse    sseGate
 }
 
 func New(st store.Store, model suite.Model) *Server {
-	return &Server{Store: st, Model: model, Queue: NewQueue(1)}
+	s := &Server{Store: st, Model: model, Queue: NewQueue(1)}
+	s.limits.init()
+	return s
 }
 
 func (s *Server) Handler() http.Handler {
+	s.limits.init()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/suite", s.getModel)
 	mux.HandleFunc("GET /v1/suite/journey", s.getJourney)
@@ -64,10 +70,21 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/runs/{id}/report", s.getReport)
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", s.cancelRun)
 	mux.HandleFunc("DELETE /v1/runs/{id}", s.deleteRun)
+	var h http.Handler = mux
 	if s.Auth != nil {
-		return s.Auth(mux)
+		h = s.Auth(h)
 	}
-	return mux
+	return securityHeaders(h)
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // getJourney exposes the redacted journey projection for the web app.
@@ -183,6 +200,10 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "serve: no runner configured (set --binary or --repo)", http.StatusServiceUnavailable)
 		return
 	}
+	if !sameOriginWrite(r) {
+		http.Error(w, "runs: cross-origin write rejected", http.StatusForbidden)
+		return
+	}
 	var req RunRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := dec.Decode(&req); err != nil {
@@ -198,6 +219,10 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
 			return
 		}
+	}
+	if ok, wait := s.limits.allowRun(); !ok {
+		writeRateLimited(w, wait, "runs: rate limit exceeded")
+		return
 	}
 	id, err := newRunID()
 	if err != nil {
@@ -364,9 +389,28 @@ func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "serve: streaming unsupported", http.StatusInternalServerError)
 		return
 	}
+	if !s.sse.acquire() {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "serve: too many event subscribers", http.StatusServiceUnavailable)
+		return
+	}
+	defer s.sse.release()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
+
+	idleFor := s.sse.idleTimeout()
+	idle := time.NewTimer(idleFor)
+	defer idle.Stop()
+	resetIdle := func() {
+		if !idle.Stop() {
+			select {
+			case <-idle.C:
+			default:
+			}
+		}
+		idle.Reset(idleFor)
+	}
 
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
@@ -380,6 +424,7 @@ func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
 				}
 				sent = next
 				flusher.Flush()
+				resetIdle()
 			}
 		}
 		run, err := s.Store.Get(r.Context(), id)
@@ -391,6 +436,8 @@ func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		select {
 		case <-r.Context().Done():
+			return
+		case <-idle.C:
 			return
 		case <-ticker.C:
 		}
@@ -418,9 +465,16 @@ func completeLines(data []byte, from int) ([]string, int) {
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 
-func validateRunRequest(req RunRequest) error {
-	if req.Ref != "" && !shaPattern.MatchString(req.Ref) {
+func validateRef(ref string) error {
+	if ref != "" && !shaPattern.MatchString(ref) {
 		return fmt.Errorf("ref must be 7-40 lowercase hex characters")
+	}
+	return nil
+}
+
+func validateRunRequest(req RunRequest) error {
+	if err := validateRef(req.Ref); err != nil {
+		return err
 	}
 	switch req.Mode {
 	case "", "real", "dry", "scan":

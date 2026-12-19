@@ -6,6 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -15,6 +17,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 	"github.com/denisaditya0/gokata/lint"
@@ -32,10 +35,14 @@ const contentSecurityPolicy = "default-src 'none'; style-src 'self'; script-src 
 type App struct {
 	client *Client
 	mux    *http.ServeMux
+	csrf   string
+	sse    sseGate
 }
 
-func New(apiBase string) http.Handler {
-	a := &App{client: NewClient(apiBase)}
+func New(apiBase string) http.Handler { return newApp(apiBase) }
+
+func newApp(apiBase string) *App {
+	a := &App{client: NewClient(apiBase), csrf: rand.Text()}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.journey)
 	mux.HandleFunc("GET /runs", a.runs)
@@ -57,7 +64,15 @@ func New(apiBase string) http.Handler {
 }
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "no-referrer")
 	a.mux.ServeHTTP(w, r)
+}
+
+func (a *App) validCSRF(token string) bool {
+	return subtle.ConstantTimeCompare([]byte(token), []byte(a.csrf)) == 1
 }
 
 func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
@@ -143,13 +158,24 @@ func (a *App) journey(w http.ResponseWriter, r *http.Request) {
 		head, dirty = source.Head, source.Dirty
 	}
 	a.renderPage(w, r, http.StatusOK, "Journey",
-		views.JourneyPage(journey, coverage, q.Get("service"), filters, strings.TrimSpace(q.Get("q")), q.Get("node"), head, dirty))
+		views.JourneyPage(journey, coverage, q.Get("service"), filters, strings.TrimSpace(q.Get("q")), q.Get("node"), head, dirty, a.csrf))
 }
 
 func (a *App) rebuildSource(w http.ResponseWriter, r *http.Request) {
 	if !sameOrigin(r) {
 		a.renderPage(w, r, http.StatusForbidden, "Forbidden",
 			views.ErrorPage(http.StatusForbidden, "cross-origin writes are not allowed"))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	if err := r.ParseForm(); err != nil {
+		a.renderPage(w, r, http.StatusBadRequest, "Bad request",
+			views.ErrorPage(http.StatusBadRequest, "submitted form is invalid or too large"))
+		return
+	}
+	if !a.validCSRF(r.FormValue("csrf_token")) {
+		a.renderPage(w, r, http.StatusForbidden, "Forbidden",
+			views.ErrorPage(http.StatusForbidden, "invalid or missing CSRF token"))
 		return
 	}
 	status, _, challenge, err := a.client.Rebuild(authCtx(r))
@@ -214,8 +240,47 @@ func (a *App) run(w http.ResponseWriter, r *http.Request) {
 // runEvents proxies the API's SSE stream so the browser uses same-origin
 // EventSource and the web process keeps forwarding only the request's auth.
 func (a *App) runEvents(w http.ResponseWriter, r *http.Request) {
-	resp, err := a.client.OpenEvents(authCtx(r), r.PathValue("id"))
+	if !a.sse.acquire() {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "too many event subscribers", http.StatusServiceUnavailable)
+		return
+	}
+	defer a.sse.release()
+
+	idleFor := a.sse.idleTimeout()
+	ctx, cancel := context.WithCancel(authCtx(r))
+	defer cancel()
+	activity := make(chan struct{}, 1)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		timer := time.NewTimer(idleFor)
+		defer timer.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-activity:
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				timer.Reset(idleFor)
+			case <-timer.C:
+				cancel()
+				return
+			}
+		}
+	}()
+
+	resp, err := a.client.OpenEvents(ctx, r.PathValue("id"))
 	if err != nil {
+		if ctx.Err() != nil && r.Context().Err() == nil {
+			http.Error(w, "event stream idle", http.StatusGatewayTimeout)
+			return
+		}
 		var apiErr *apiError
 		if errors.As(err, &apiErr) {
 			switch apiErr.Status {
@@ -248,15 +313,21 @@ func (a *App) runEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Add("Vary", "Authorization")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
+	notify := func() {
+		select {
+		case activity <- struct{}{}:
+		default:
+		}
+	}
 	reader := bufio.NewReader(resp.Body)
 	buf := make([]byte, 32*1024)
 	for {
 		n, readErr := reader.Read(buf)
 		if n > 0 {
+			notify()
 			if _, err := w.Write(buf[:n]); err != nil {
 				return
 			}
@@ -349,7 +420,7 @@ func (a *App) scenarios(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) authorForm(w http.ResponseWriter, r *http.Request) {
-	a.renderPage(w, r, http.StatusOK, "Author scenario", views.AuthorPage("", "", "", nil))
+	a.renderPage(w, r, http.StatusOK, "Author scenario", views.AuthorPage("", "", "", nil, a.csrf))
 }
 
 func (a *App) authorSubmit(w http.ResponseWriter, r *http.Request) {
@@ -361,7 +432,12 @@ func (a *App) authorSubmit(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if err := r.ParseForm(); err != nil {
 		a.renderPage(w, r, http.StatusBadRequest, "Author scenario",
-			views.AuthorPage("", "", "submitted form is invalid or too large", nil))
+			views.AuthorPage("", "", "submitted form is invalid or too large", nil, a.csrf))
+		return
+	}
+	if !a.validCSRF(r.FormValue("csrf_token")) {
+		a.renderPage(w, r, http.StatusForbidden, "Forbidden",
+			views.ErrorPage(http.StatusForbidden, "invalid or missing CSRF token"))
 		return
 	}
 	file, yamlText := r.FormValue("file"), r.FormValue("yaml")
@@ -395,11 +471,12 @@ func (a *App) authorSubmit(w http.ResponseWriter, r *http.Request) {
 			message = fmt.Sprintf("lint found %d error(s)", report.Errors)
 		}
 	}
-	a.renderPage(w, r, status, "Author scenario", views.AuthorPage(file, yamlText, message, findings))
+	a.renderPage(w, r, status, "Author scenario", views.AuthorPage(file, yamlText, message, findings, a.csrf))
 }
 
-// sameOrigin rejects cross-site form posts without storing a CSRF token.
-// Non-browser clients (no Origin/Referer/Fetch-Site) are allowed.
+// sameOrigin rejects cross-site browser writes. Non-browser clients (no
+// Origin/Referer/Fetch-Site) are allowed; console POST handlers also require
+// their CSRF token.
 func sameOrigin(r *http.Request) bool {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
 		return site == "same-origin" || site == "none"

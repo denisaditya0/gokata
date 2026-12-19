@@ -94,6 +94,10 @@ func (s *Server) postSourceRebuild(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "serve: cross-origin rebuild rejected", http.StatusForbidden)
 		return
 	}
+	if ok, wait := s.limits.allowRebuild(); !ok {
+		writeRateLimited(w, wait, "serve: rebuild rate limit exceeded")
+		return
+	}
 	if err := s.Source.rebuild(r.Context()); err != nil {
 		writeInternalError(w, err)
 		return

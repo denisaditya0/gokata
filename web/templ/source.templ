@@ -6,12 +6,13 @@ import (
 	"github.com/denisaditya0/gokata/graph"
 )
 
-templ SourcePanel(head string, dirty bool) {
+templ SourcePanel(head string, dirty bool, csrf string) {
 	if head != "" {
 		<section class="source">
 		<h3>Dev source</h3>
 			<p>HEAD <code>{ head }</code> — uncommitted changes: { fmt.Sprint(dirty) }</p>
 			<form method="post" action="/source/rebuild">
+				<input type="hidden" name="csrf_token" value={ csrf }/>
 				<button type="submit">Rebuild suite binary</button>
 			</form>
 			<p class="note">Rebuilding does not run tests. Trigger a run explicitly.</p>
@@ -19,7 +20,7 @@ templ SourcePanel(head string, dirty bool) {
 	}
 }
 
-templ JourneyPage(j graph.Journey, cov graph.Coverage, service string, filters map[string]string, search, selectedNode string, head string, dirty bool) {
+templ JourneyPage(j graph.Journey, cov graph.Coverage, service string, filters map[string]string, search, selectedNode string, head string, dirty bool, csrf string) {
 	@Dashboard(j, cov, service, filters, search, selectedNode)
-	@SourcePanel(head, dirty)
+	@SourcePanel(head, dirty, csrf)
 }

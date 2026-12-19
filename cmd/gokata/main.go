@@ -246,7 +246,7 @@ func runServe(args []string) int {
 		return 1
 	}
 	srv.Auth = auth
-	if auth == nil && !loopbackAddr(*addr) {
+	if openBind(*addr, auth) {
 		fmt.Fprintln(os.Stderr, "gokata: warning: non-loopback bind without authentication; set GOKATA_AUTH_* or put auth/TLS in front")
 	}
 	fmt.Fprintf(os.Stderr, "gokata: serving /v1 on %s\n", *addr)
@@ -262,13 +262,21 @@ func scpLike(value string) bool {
 	return at > 0 && strings.Contains(value[at:], ":")
 }
 
+func openBind(addr string, auth serve.Middleware) bool {
+	return auth == nil && !loopbackAddr(addr)
+}
+
 func loopbackAddr(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		host = addr
 	}
-	host = strings.Trim(host, "[]")
-	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+	host = strings.TrimSuffix(strings.Trim(host, "[]"), ".")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // runLint implements `gokata lint`: K/E/W findings; exit 1 on errors.

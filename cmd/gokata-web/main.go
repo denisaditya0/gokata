@@ -28,7 +28,7 @@ func run(args []string) int {
 		return 2
 	}
 	if !loopback(*addr) {
-		fmt.Fprintln(os.Stderr, "gokata-web: WARNING: non-loopback bind; put TLS in front of this server")
+		fmt.Fprintln(os.Stderr, "gokata-web: WARNING: non-loopback bind without authentication; put auth and TLS in front of this server")
 	}
 	fmt.Fprintf(os.Stderr, "gokata-web: serving on %s from %s\n", *addr, base)
 	if err := http.ListenAndServe(*addr, webui.New(base)); err != nil {

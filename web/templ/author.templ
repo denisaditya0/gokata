@@ -2,7 +2,7 @@ package views
 
 import "github.com/denisaditya0/gokata/lint"
 
-templ AuthorPage(file, yamlText, message string, findings []lint.Finding) {
+templ AuthorPage(file, yamlText, message string, findings []lint.Finding, csrf string) {
 	<h2>Author scenario</h2>
 	if message != "" {
 		<div class="error">
@@ -17,6 +17,7 @@ templ AuthorPage(file, yamlText, message string, findings []lint.Finding) {
 		</div>
 	}
 	<form method="post" action="/scenarios/author" class="author">
+		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<label>
 			File name
 			<input name="file" value={ file } required placeholder="smoke.yml"/>

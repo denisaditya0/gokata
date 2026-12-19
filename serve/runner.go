@@ -90,12 +90,13 @@ func (o *runOptions) applyConfig(cfg *config.Config) {
 	}
 }
 
-// ValidateRequest requires a ref only when the workspace runner is active.
+// ValidateRequest requires a valid ref and requires one when the workspace
+// runner is active.
 func (r *LocalRunner) ValidateRequest(req RunRequest) error {
 	if r.Workspace != nil && req.Ref == "" {
 		return fmt.Errorf("ref is required with the workspace runner")
 	}
-	return nil
+	return validateRef(req.Ref)
 }
 
 func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) error {
