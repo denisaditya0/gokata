@@ -51,6 +51,13 @@ func runStoreContract(t *testing.T, newStore func(*testing.T) Store) {
 	if _, err := s.GetArtifact(ctx, "run-a", "absent.json"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("missing artifact: %v", err)
 	}
+	oversized := make([]byte, MaxArtifactBytes+1)
+	if err := s.PutArtifact(ctx, "run-a", "too-big", oversized); err == nil || !strings.Contains(err.Error(), "max") {
+		t.Errorf("oversized artifact accepted: %v", err)
+	}
+	if data, err := s.GetArtifact(ctx, "run-a", "ginkgo.json"); err != nil || string(data) != "{}" {
+		t.Errorf("artifact changed after oversized rejection: %q, %v", data, err)
+	}
 	if _, err := s.Get(ctx, "absent"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("missing run: %v", err)
 	}

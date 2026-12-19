@@ -94,7 +94,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (--json --scenarios DIR --steps DIR --config FILE)")
 	fmt.Fprintln(w, "  gen               YAML-authoritative suites only: render Go registrations (--scenarios DIR --out FILE --package NAME)")
-	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV --dev)")
+	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV --dev --pprof)")
 	fmt.Fprintln(w, "  run               execute a suite binary (--binary PATH --mode real|dry|scan --filter F --seed N --flake-attempts N --data-env ENV --store DIR --config FILE)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (--format json|junit|markdown|html --out FILE --store DIR --id ID --config FILE)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
@@ -115,6 +115,7 @@ func runServe(args []string) int {
 	suitePkg := fs.String("suite-pkg", "./tests/scenarios", "Go package compiled by go test -c")
 	dataEnv := fs.String("data-env", "", "fixture environment passed to the suite (e.g. sit)")
 	dev := fs.Bool("dev", false, "dev mode: build cache keyed by working-tree content")
+	pprof := fs.Bool("pprof", false, "expose /debug/pprof/ on the API server")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -195,6 +196,7 @@ func runServe(args []string) int {
 	srv.ScenariosDir = *scenarios
 	srv.StepsDir = *steps
 	srv.ConfigPath = cfg.Path
+	srv.Pprof = *pprof
 	switch {
 	case *binary != "":
 		srv.Runner = &serve.LocalRunner{

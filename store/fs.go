@@ -157,6 +157,9 @@ func (f *FS) PutArtifact(ctx context.Context, id, name string, data []byte) erro
 	if err != nil {
 		return err
 	}
+	if err := CheckArtifactSize(id, name, int64(len(data))); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return fmt.Errorf("store: create artifacts: %w", err)
 	}
@@ -171,10 +174,17 @@ func (f *FS) GetArtifact(ctx context.Context, id, name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(path)
+	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("%w: artifact %s/%s", ErrNotFound, id, name)
 	}
+	if err != nil {
+		return nil, fmt.Errorf("store: read artifact %s/%s: %w", id, name, err)
+	}
+	if err := CheckArtifactSize(id, name, info.Size()); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("store: read artifact %s/%s: %w", id, name, err)
 	}

@@ -17,7 +17,7 @@ import (
 )
 
 type fakeAPI struct {
-	t              *testing.T
+	t              testing.TB
 	auth           string
 	scenarioStatus int
 	scenarioBody   string

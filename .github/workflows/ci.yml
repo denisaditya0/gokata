@@ -36,7 +36,7 @@ jobs:
       - name: Benchmark smoke
         env:
           DRY_RUN: "true"
-        run: go test -run '^$' -bench . -benchtime 1x ./store ./trend ./events ./report ./serve
+        run: go test -run '^$' -bench . -benchtime 1x ./store ./trend ./events ./report ./serve ./httpx/... ./suite ./lint ./graph ./web
       - name: Build gokata CLI
         run: go build -o bin/gokata ./cmd/gokata
       - name: Build gokata-web

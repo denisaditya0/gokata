@@ -43,6 +43,13 @@ func Append(path, eventType string, data interface{}) error {
 		return err
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size()+int64(len(line)+1) > MaxLogBytes {
+		return fmt.Errorf("events: %s would exceed %d byte cap", path, MaxLogBytes)
+	}
 	_, err = file.Write(append(line, '\n'))
 	return err
 }
@@ -95,8 +102,16 @@ func Merge(base string) error {
 	}
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].at.Before(lines[j].at) })
 	var merged strings.Builder
+	truncated := false
 	for _, line := range lines {
+		if merged.Len()+len(line.text)+1 > MaxLogBytes {
+			truncated = true
+			break
+		}
 		merged.WriteString(line.text + "\n")
+	}
+	if truncated {
+		fmt.Fprintf(os.Stderr, "events: merged log truncated at %d byte cap\n", MaxLogBytes)
 	}
 	if err := os.WriteFile(base, []byte(merged.String()), 0644); err != nil {
 		return err

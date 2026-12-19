@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -84,6 +85,28 @@ func TestArtifacts(t *testing.T) {
 	// No stray file outside the run directory.
 	if _, err := os.Stat(filepath.Join(f.Root, "escape")); err == nil {
 		t.Error("artifact escaped the run directory")
+	}
+}
+
+func TestFSGetArtifactRejectsOversizedFile(t *testing.T) {
+	f := newFS(t)
+	ctx := context.Background()
+	if err := f.Put(ctx, Run{ID: "run-1"}); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(f.Root, "runs", "run-1", "artifacts")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "oversized")
+	if err := os.WriteFile(path, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, MaxArtifactBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.GetArtifact(ctx, "run-1", "oversized"); err == nil || !strings.Contains(err.Error(), "max") {
+		t.Fatalf("GetArtifact oversized = %v", err)
 	}
 }
 

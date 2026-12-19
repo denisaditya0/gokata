@@ -36,9 +36,11 @@ type Server struct {
 	ConfigPath   string
 	Auth         Middleware
 	Source       *SourceService // nil outside --dev mode
+	Pprof        bool           // opt-in /debug/pprof/ on the API mux
 
-	limits endpointLimits
-	sse    sseGate
+	limits      endpointLimits
+	sse         sseGate
+	projections projectionCache
 }
 
 func New(st store.Store, model suite.Model) *Server {
@@ -70,6 +72,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/runs/{id}/report", s.getReport)
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", s.cancelRun)
 	mux.HandleFunc("DELETE /v1/runs/{id}", s.deleteRun)
+	if s.Pprof {
+		mux.Handle("/debug/pprof/", pprofHandler())
+	}
 	var h http.Handler = mux
 	if s.Auth != nil {
 		h = s.Auth(h)
@@ -89,7 +94,9 @@ func securityHeaders(next http.Handler) http.Handler {
 
 // getJourney exposes the redacted journey projection for the web app.
 func (s *Server) getJourney(w http.ResponseWriter, _ *http.Request) {
-	data, err := render.JourneyJSON(graph.BuildJourney(s.Model))
+	data, err := s.projections.journeyBytes(s.Model, func(model suite.Model) ([]byte, error) {
+		return render.JourneyJSON(graph.BuildJourney(model))
+	})
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -101,7 +108,9 @@ func (s *Server) getJourney(w http.ResponseWriter, _ *http.Request) {
 // getCoverage exposes the suite-only coverage matrix (K002/K008/K003) for
 // the console's coverage-gap view. It is a projection, not live traffic.
 func (s *Server) getCoverage(w http.ResponseWriter, _ *http.Request) {
-	data, err := redactJSON(graph.BuildCoverage(s.Model))
+	data, err := s.projections.coverageBytes(s.Model, func(model suite.Model) ([]byte, error) {
+		return redactJSON(graph.BuildCoverage(model))
+	})
 	if err != nil {
 		writeInternalError(w, err)
 		return

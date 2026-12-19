@@ -270,6 +270,9 @@ func (s *SQLite) PutArtifact(ctx context.Context, id, name string, data []byte) 
 	if !validArtifactName(name) {
 		return fmt.Errorf("store: invalid artifact name %q", name)
 	}
+	if err := store.CheckArtifactSize(id, name, int64(len(data))); err != nil {
+		return err
+	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO artifacts (run_id, name, data) VALUES (?, ?, ?)
 		ON CONFLICT(run_id, name) DO UPDATE SET data=excluded.data`, id, name, data)
@@ -293,6 +296,9 @@ func (s *SQLite) GetArtifact(ctx context.Context, id, name string) ([]byte, erro
 	}
 	if err != nil {
 		return nil, fmt.Errorf("store: get artifact %s/%s: %w", id, name, err)
+	}
+	if err := store.CheckArtifactSize(id, name, int64(len(data))); err != nil {
+		return nil, err
 	}
 	return data, ctx.Err()
 }

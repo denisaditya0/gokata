@@ -3,11 +3,23 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
 // ErrNotFound is returned when a run or artifact does not exist.
 var ErrNotFound = errors.New("store: not found")
+
+// MaxArtifactBytes bounds a single stored artifact.
+const MaxArtifactBytes = 16 << 20
+
+// CheckArtifactSize rejects artifacts above MaxArtifactBytes.
+func CheckArtifactSize(id, name string, size int64) error {
+	if size > MaxArtifactBytes {
+		return fmt.Errorf("store: artifact %s/%s is %d bytes (max %d)", id, name, size, MaxArtifactBytes)
+	}
+	return nil
+}
 
 // Run is one recorded execution. Status is a terminal or intermediate state
 // name from the runner; the store does not interpret it.

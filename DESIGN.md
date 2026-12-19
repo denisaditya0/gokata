@@ -900,6 +900,19 @@ timeout. Every API and web response carries `X-Content-Type-Options: nosniff`,
 warns when bound non-loopback without auth; `gokata-web` warns on any
 non-loopback bind because it has no auth of its own.
 
+**Performance guards (0.8.8).** In-package `testing.B` benchmarks cover request
+building/response decoding/dry-run logging (`httpx`), YAML parsing/model
+redaction (`suite`), in-memory `lint.Run`, graph projections, web page
+rendering and cached `serve` journey/coverage endpoints. `serve` caches
+journey and coverage bytes by SHA-256 of the JSON-encoded model and
+invalidates both entries when the model changes. `store.MaxArtifactBytes` and
+`events.MaxLogBytes` cap each stored artifact and NDJSON log at 16 MiB:
+oversized artifact writes fail before transferring data, `EmitEvent` drops
+further events after one diagnostic, `Append` refuses an over-cap append, and
+`Merge` truncates sorted output at the cap. `gokata serve --pprof` opts into
+`/debug/pprof/` on the API mux (off by default, behind the normal auth and
+security headers).
+
 ---
 
 ## 7. Linter / IDE integration
@@ -925,7 +938,7 @@ gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 # Emits are environment variables (GOKATA_EMIT), not a `scan` verb:
 #   GOKATA_MODE=scan GOKATA_EMIT=graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata gen    [--scenarios DIR] [--out FILE] [--package NAME]  # generate Ginkgo registrations
-gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG] [--data-env ENV] [--dev]
+gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG] [--data-env ENV] [--dev] [--pprof]
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]

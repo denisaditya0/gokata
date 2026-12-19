@@ -26,6 +26,9 @@ const (
 	EventRequires      = "requires"
 )
 
+// MaxLogBytes bounds one NDJSON event log file. Further events are dropped.
+const MaxLogBytes = 16 << 20
+
 type Event struct {
 	Type      string      `json:"type"`
 	Timestamp string      `json:"timestamp"`
@@ -75,6 +78,8 @@ var (
 	eventsOn     atomic.Bool
 	eventsClosed atomic.Bool
 	writeFailed  bool
+	eventsBytes  int64
+	eventsCapped bool
 )
 
 // Path returns the NDJSON destination: GOKATA_EVENTS_FILE, then legacy EVENTS_FILE.
@@ -142,6 +147,8 @@ func initEvents() {
 		eventsFile = nil
 	}
 	writeFailed = false
+	eventsBytes = 0
+	eventsCapped = false
 	flags := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
 	if Owner() == "runner" {
 		// The runner truncated the file and wrote suite_start already.
@@ -149,6 +156,11 @@ func initEvents() {
 	}
 	file, err := os.OpenFile(path, flags, 0644)
 	eventsFile = file
+	if err == nil {
+		if info, statErr := file.Stat(); statErr == nil {
+			eventsBytes = info.Size()
+		}
+	}
 	eventsOn.Store(err == nil)
 }
 
@@ -161,6 +173,8 @@ func CloseEvents() {
 		_ = eventsFile.Close()
 		eventsFile = nil
 	}
+	eventsBytes = 0
+	eventsCapped = false
 }
 
 func EmitEvent(eventType string, data interface{}) {
@@ -189,11 +203,22 @@ func EmitEvent(eventType string, data interface{}) {
 	}
 	eventsMu.Lock()
 	defer eventsMu.Unlock()
-	if !eventsOn.Load() || eventsFile == nil {
+	if !eventsOn.Load() || eventsFile == nil || eventsCapped {
 		return
 	}
-	if _, err := eventsFile.Write(append(line, '\n')); err != nil && !writeFailed {
-		writeFailed = true
-		fmt.Fprintf(os.Stderr, "events: cannot write %s: %v\n", Path(), err)
+	lineBytes := int64(len(line) + 1)
+	if eventsBytes+lineBytes > MaxLogBytes {
+		eventsCapped = true
+		fmt.Fprintf(os.Stderr, "events: %s reached %d byte cap; further events dropped\n", Path(), MaxLogBytes)
+		return
 	}
+	n, err := eventsFile.Write(append(line, '\n'))
+	if err != nil {
+		if !writeFailed {
+			writeFailed = true
+			fmt.Fprintf(os.Stderr, "events: cannot write %s: %v\n", Path(), err)
+		}
+		return
+	}
+	eventsBytes += int64(n)
 }
