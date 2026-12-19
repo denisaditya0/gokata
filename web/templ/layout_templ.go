@@ -9,7 +9,7 @@ package views
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-func Layout(title string, content templ.Component) templ.Component {
+func Layout(title, active string, content templ.Component) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -39,7 +39,31 @@ func Layout(title string, content templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Gokata</title><link rel=\"stylesheet\" href=\"/static/app.css\"></head><body><div class=\"app-shell\"><aside class=\"rail\" aria-label=\"Primary\"><a class=\"brand\" href=\"/\" aria-label=\"Gokata home\">g</a><nav><a href=\"/\" title=\"Journey\"><span class=\"icon\">◎</span><span class=\"label\">Journey</span></a> <a href=\"/runs\" title=\"Runs\"><span class=\"icon\">▤</span><span class=\"label\">Runs</span></a> <a href=\"/trend\" title=\"Trend\"><span class=\"icon\">↗</span><span class=\"label\">Trend</span></a> <a href=\"/flakes\" title=\"Flakes\"><span class=\"icon\">✳</span><span class=\"label\">Flakes</span></a> <a href=\"/scenarios\" title=\"Scenarios\"><span class=\"icon\">❐</span><span class=\"label\">Scenarios</span></a></nav></aside><div class=\"content\"><main>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Gokata</title><link rel=\"stylesheet\" href=\"/static/app.css\"></head><body><a class=\"skip-link\" href=\"#main\">Skip to content</a><div class=\"app-shell\"><aside class=\"sidebar\" aria-label=\"Primary\"><a class=\"brand\" href=\"/\" aria-label=\"Gokata home\"><span class=\"brand-mark\">g</span> <span class=\"brand-text\"><strong>Gokata</strong> <span>Test operations</span></span></a><nav class=\"nav\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = NavLink("/", "Journey", "journey", active == "journey").Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = NavLink("/runs", "Runs", "runs", active == "runs").Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = NavLink("/trend", "Trend", "trend", active == "trend").Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = NavLink("/flakes", "Flakes", "flakes", active == "flakes").Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = NavLink("/scenarios", "Scenarios", "scenarios", active == "scenarios").Render(ctx, templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</nav><div class=\"sidebar-foot\"><span class=\"badge badge-outline\">REST API</span><p>Server-rendered over the Gokata API.</p></div></aside><div class=\"content\"><main id=\"main\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -47,7 +71,7 @@ func Layout(title string, content templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</main><footer>Server-rendered from the gokata REST API. Live event updates use one self-hosted script.</footer></div></div></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</main><footer>Server-rendered from the gokata REST API. Live event updates use one self-hosted script.</footer></div></div></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -1,6 +1,6 @@
 package views
 
-templ Layout(title string, content templ.Component) {
+templ Layout(title, active string, content templ.Component) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -10,22 +10,35 @@ templ Layout(title string, content templ.Component) {
 			<link rel="stylesheet" href="/static/app.css"/>
 		</head>
 		<body>
+			<a class="skip-link" href="#main">Skip to content</a>
 			<div class="app-shell">
-				<aside class="rail" aria-label="Primary">
-					<a class="brand" href="/" aria-label="Gokata home">g</a>
-					<nav>
-						<a href="/" title="Journey"><span class="icon">◎</span><span class="label">Journey</span></a>
-						<a href="/runs" title="Runs"><span class="icon">▤</span><span class="label">Runs</span></a>
-						<a href="/trend" title="Trend"><span class="icon">↗</span><span class="label">Trend</span></a>
-						<a href="/flakes" title="Flakes"><span class="icon">✳</span><span class="label">Flakes</span></a>
-						<a href="/scenarios" title="Scenarios"><span class="icon">❐</span><span class="label">Scenarios</span></a>
+				<aside class="sidebar" aria-label="Primary">
+					<a class="brand" href="/" aria-label="Gokata home">
+						<span class="brand-mark">g</span>
+						<span class="brand-text">
+							<strong>Gokata</strong>
+							<span>Test operations</span>
+						</span>
+					</a>
+					<nav class="nav">
+						@NavLink("/", "Journey", "journey", active == "journey")
+						@NavLink("/runs", "Runs", "runs", active == "runs")
+						@NavLink("/trend", "Trend", "trend", active == "trend")
+						@NavLink("/flakes", "Flakes", "flakes", active == "flakes")
+						@NavLink("/scenarios", "Scenarios", "scenarios", active == "scenarios")
 					</nav>
+					<div class="sidebar-foot">
+						<span class="badge badge-outline">REST API</span>
+						<p>Server-rendered over the Gokata API.</p>
+					</div>
 				</aside>
 				<div class="content">
-					<main>
+					<main id="main">
 						@content
 					</main>
-					<footer>Server-rendered from the gokata REST API. Live event updates use one self-hosted script.</footer>
+					<footer>
+						Server-rendered from the gokata REST API. Live event updates use one self-hosted script.
+					</footer>
 				</div>
 			</div>
 		</body>

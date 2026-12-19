@@ -1,5 +1,5 @@
 // Package views holds the server-rendered dashboard components generated from
-// .templ sources. The only client script is the external live-events listener.
+// .templ sources. Client scripts are limited to the external flow/live files.
 package views
 
 import (
@@ -982,7 +982,7 @@ func labelNamespaces(buckets map[string][]string) []string {
 	return names
 }
 
-func formatLabels(labels map[string][]string) string {
+func sortedLabels(labels map[string][]string) []string {
 	parts := []string{}
 	for namespace, values := range labels {
 		for _, value := range values {
@@ -990,7 +990,28 @@ func formatLabels(labels map[string][]string) string {
 		}
 	}
 	sort.Strings(parts)
-	return formatList(parts)
+	return parts
+}
+
+func formatLabels(labels map[string][]string) string {
+	return formatList(sortedLabels(labels))
+}
+
+func statusTone(status string) string {
+	switch status {
+	case "passed":
+		return "success"
+	case "failed", "error":
+		return "destructive"
+	case "timed_out":
+		return "warning"
+	case "queued", "running":
+		return "info"
+	case "cancelled":
+		return "muted"
+	default:
+		return "outline"
+	}
 }
 
 func jsonText(data json.RawMessage) string {

@@ -80,9 +80,26 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 		views.ErrorPage(http.StatusNotFound, "page not found"))
 }
 
+func activeNav(title string) string {
+	switch {
+	case title == "Journey":
+		return "journey"
+	case title == "Runs" || strings.HasPrefix(title, "Run "):
+		return "runs"
+	case title == "Trend":
+		return "trend"
+	case title == "Flakes":
+		return "flakes"
+	case title == "Scenarios" || title == "Author scenario":
+		return "scenarios"
+	default:
+		return ""
+	}
+}
+
 func (a *App) renderPage(w http.ResponseWriter, r *http.Request, status int, title string, content templ.Component) {
 	var body bytes.Buffer
-	if err := views.Layout(title, content).Render(r.Context(), &body); err != nil {
+	if err := views.Layout(title, activeNav(title), content).Render(r.Context(), &body); err != nil {
 		http.Error(w, "gokata-web: render failed", http.StatusInternalServerError)
 		return
 	}

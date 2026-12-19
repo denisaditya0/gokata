@@ -238,6 +238,18 @@ func TestPagesAreServerRenderedWithoutJS(t *testing.T) {
 	}
 }
 
+func TestDashboardMarksActiveNav(t *testing.T) {
+	_, api := newTestApp(t)
+	rec := getPage(t, New(api.URL), "/runs", "")
+	body := rec.Body.String()
+	if !strings.Contains(body, `<a class="nav-link active" href="/runs" aria-current="page">`) {
+		t.Errorf("runs nav is not marked active: %s", body)
+	}
+	if strings.Count(body, `aria-current="page"`) != 1 {
+		t.Errorf("expected exactly one active nav link: %s", body)
+	}
+}
+
 func TestAuthorizationIsForwarded(t *testing.T) {
 	fake, api := newTestApp(t)
 	getPage(t, New(api.URL), "/runs", "Basic dXNlcjpwYXNz")
