@@ -47,11 +47,17 @@ func runRun(args []string) int {
 	storeDir := fs.String("store", "reports", "run store directory")
 	configPath := fs.String("config", "", "config file (default: search upward)")
 	dataEnv := fs.String("data-env", "", "fixture environment passed to the suite (e.g. sit)")
+	seed := fs.Int64("seed", 0, "Ginkgo random seed (0 = random)")
+	flakeAttempts := fs.Int("flake-attempts", 0, "Ginkgo flake attempts per spec (0 = off)")
 	if err := parseArgs(fs, args); err != nil {
 		return 2
 	}
 	if *binary == "" || (*mode != "real" && *mode != "dry" && *mode != "scan") {
 		fmt.Fprintln(os.Stderr, "run: --binary is required and --mode must be real, dry or scan")
+		return 2
+	}
+	if *seed < 0 || *flakeAttempts < 0 {
+		fmt.Fprintln(os.Stderr, "run: --seed and --flake-attempts must be non-negative")
 		return 2
 	}
 	cfg, err := config.Load(*configPath)
@@ -74,7 +80,7 @@ func runRun(args []string) int {
 		return 1
 	}
 	now := time.Now().UTC()
-	run := store.Run{ID: id, Status: "queued", CreatedAt: now, UpdatedAt: now}
+	run := store.Run{ID: id, Seed: *seed, Status: "queued", CreatedAt: now, UpdatedAt: now}
 	if err := st.Put(ctx, run); err != nil {
 		fmt.Fprintf(os.Stderr, "run: %v\n", err)
 		return 1
@@ -84,7 +90,9 @@ func runRun(args []string) int {
 		EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 		DataEnv: *dataEnv, RunContext: cfg.RunContext,
 	}
-	if err := runner.Start(ctx, run, serve.RunRequest{Mode: *mode, Filter: *filter}); err != nil {
+	if err := runner.Start(ctx, run, serve.RunRequest{
+		Mode: *mode, Filter: *filter, Seed: *seed, FlakeAttempts: *flakeAttempts,
+	}); err != nil {
 		fmt.Fprintf(os.Stderr, "run: %v\n", err)
 		return 1
 	}

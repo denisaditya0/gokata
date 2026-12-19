@@ -95,7 +95,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (--json --scenarios DIR --steps DIR --config FILE)")
 	fmt.Fprintln(w, "  gen               YAML-authoritative suites only: render Go registrations (--scenarios DIR --out FILE --package NAME)")
 	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV --dev)")
-	fmt.Fprintln(w, "  run               execute a suite binary (--binary PATH --mode real|dry|scan --filter F --data-env ENV --store DIR --config FILE)")
+	fmt.Fprintln(w, "  run               execute a suite binary (--binary PATH --mode real|dry|scan --filter F --seed N --flake-attempts N --data-env ENV --store DIR --config FILE)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (--format json|junit|markdown|html --out FILE --store DIR --id ID --config FILE)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
 	fmt.Fprintln(w, "")

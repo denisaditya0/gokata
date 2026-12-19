@@ -9,6 +9,7 @@ import (
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/registry"
 	"github.com/denisaditya0/gokata/state"
+	"github.com/onsi/ginkgo/v2"
 )
 
 type StepBuilder struct {
@@ -40,7 +41,7 @@ func (s *StepBuilder) execute(condition string) interface{} {
 		Endpoint: s.endpoint, Condition: condition,
 	}
 	if state.IsReal() {
-		fmt.Printf("  ○ %s\n", stepName)
+		ginkgo.By(stepName)
 	}
 	state.SetCurrentStepRef(ref)
 	events.EmitEvent(events.EventStep, ref)

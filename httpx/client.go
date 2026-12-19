@@ -173,6 +173,10 @@ func (c *Client) CloseIdleConnections() {
 	}
 }
 
+func consolef(format string, args ...any) {
+	_, _ = fmt.Fprintf(state.Console(), format, args...)
+}
+
 // Do sends req, resolving a relative URL against BaseURL. It honors
 // req.Context(), applies Timeout only when that context has no deadline, and
 // stubs the request during a non-real run.
@@ -201,7 +205,7 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	if dryRun {
 		// Non-real run: no network. Return an empty stub for the request and
 		// proceed so validators still run and *record* their assertions.
-		fmt.Printf("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
+		consolef("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
 		return &response.Response{StatusCode: 0, Header: http.Header{}, Body: map[string]any{}}
 	}
 	if c.Sign != nil {
@@ -223,9 +227,9 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	}
 
 	if c.Log {
-		fmt.Printf("    ▶ %s %s\n", req.Method, events.RedactURL(req.URL.String()))
+		consolef("    ▶ %s %s\n", req.Method, events.RedactURL(req.URL.String()))
 		if len(reqBodyBytes) > 0 {
-			fmt.Printf("      Request: %s\n", redactJSON(reqBody, reqBodyBytes))
+			consolef("      Request: %s\n", redactJSON(reqBody, reqBodyBytes))
 		}
 	}
 
@@ -257,7 +261,7 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 			wait := c.Retry.delay(attempt-1, retryAfter, hasRetryAfter)
 			retryAfter, hasRetryAfter = 0, false
 			if c.Log {
-				fmt.Printf("      ↻ Retry %d/%d in %s\n", attempt, c.Retry.Max, wait.Round(time.Millisecond))
+				consolef("      ↻ Retry %d/%d in %s\n", attempt, c.Retry.Max, wait.Round(time.Millisecond))
 			}
 			if waitErr := sleepContext(ctx, wait); waitErr != nil {
 				err = waitErr
@@ -282,7 +286,7 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	}
 	if err != nil {
 		if c.Log {
-			fmt.Printf("      ✗ Error: %s\n", events.RedactText(err.Error()))
+			consolef("      ✗ Error: %s\n", events.RedactText(err.Error()))
 		}
 		return &response.Response{Error: err}
 	}
@@ -294,18 +298,18 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	if readErr != nil {
 		result.Error = readErr
 		if c.Log {
-			fmt.Printf("      ✗ Error: %s\n", events.RedactText(readErr.Error()))
+			consolef("      ✗ Error: %s\n", events.RedactText(readErr.Error()))
 		}
 		return result
 	}
 
 	if c.Log {
-		fmt.Printf("    ◀ %d (%s)\n", resp.StatusCode, duration.Round(time.Millisecond))
+		consolef("    ◀ %d (%s)\n", resp.StatusCode, duration.Round(time.Millisecond))
 		display := redactJSON(result.Body, rawBody)
 		if len(display) > 0 && len(display) < 500 {
-			fmt.Printf("      Response: %s\n", display)
+			consolef("      Response: %s\n", display)
 		} else if len(display) >= 500 {
-			fmt.Printf("      Response: %s...\n", display[:200])
+			consolef("      Response: %s...\n", display[:200])
 		}
 	}
 

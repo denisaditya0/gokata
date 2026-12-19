@@ -27,6 +27,8 @@ type RunRequest struct {
 	Labels         map[string][]string `json:"labels,omitempty"`
 	Emits          []string            `json:"emits,omitempty"`
 	Procs          int                 `json:"procs,omitempty"`
+	Seed           int64               `json:"seed,omitempty"`
+	FlakeAttempts  int                 `json:"flakeAttempts,omitempty"`
 	IdempotencyKey string              `json:"idempotencyKey,omitempty"`
 }
 
@@ -99,6 +101,9 @@ func (r *LocalRunner) ValidateRequest(req RunRequest) error {
 func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) error {
 	if r.Binary == "" && r.Workspace == nil {
 		return fmt.Errorf("serve: no suite binary configured")
+	}
+	if req.Seed > 0 {
+		run.Seed = req.Seed
 	}
 	// Register cancellation before any fetch/build work so a client can stop it.
 	runCtx, cancel := context.WithCancel(ctx)
@@ -246,6 +251,16 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 	if req.Filter != "" {
 		args = append(args, "--ginkgo.label-filter="+req.Filter)
 	}
+	seed := req.Seed
+	if seed == 0 {
+		seed = run.Seed
+	}
+	if seed > 0 {
+		args = append(args, fmt.Sprintf("--ginkgo.seed=%d", seed))
+	}
+	if req.FlakeAttempts > 0 {
+		args = append(args, fmt.Sprintf("--ginkgo.flake-attempts=%d", req.FlakeAttempts))
+	}
 
 	if owner == "runner" {
 		if err := events.Truncate(eventsPath); err != nil {
@@ -284,14 +299,20 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 		if result.ExitCode == 0 {
 			status = "passed"
 		}
-		// Outcome is Ginkgo-derived when a report is available; exit code is
-		// only the fallback for a suite that did not write one.
-		if raw, readErr := os.ReadFile(reportPath); readErr == nil {
-			var records []events.Record
-			if eventData, e := os.ReadFile(eventsPath); e == nil {
-				records, _ = events.Parse(eventData)
+	}
+	// Outcome is Ginkgo-derived when a report is available; exit code is only
+	// the fallback for a suite that did not write one. The actual seed is
+	// recorded even when the process failed to start cleanly.
+	if raw, readErr := os.ReadFile(reportPath); readErr == nil {
+		var records []events.Record
+		if eventData, e := os.ReadFile(eventsPath); e == nil {
+			records, _ = events.Parse(eventData)
+		}
+		if parsed, nerr := report.Normalize(run.ID, raw, records); nerr == nil {
+			if parsed.Seed != 0 {
+				run.Seed = parsed.Seed
 			}
-			if parsed, nerr := report.Normalize(run.ID, raw, records); nerr == nil {
+			if err == nil {
 				status = parsed.Status
 			}
 		}

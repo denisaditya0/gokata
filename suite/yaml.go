@@ -15,6 +15,7 @@ import (
 // ScenarioFile is the authoring format: one file per feature, a list of
 // scenarios. Shape and example: DESIGN.md §4.1.
 type ScenarioFile struct {
+	Ordered   bool       `yaml:"ordered,omitempty" json:"ordered,omitempty"`
 	Scenarios []Scenario `yaml:"scenarios" json:"scenarios"`
 }
 
@@ -48,6 +49,7 @@ func ParseScenarioData(raw []byte) ([]Scenario, error) {
 		if err := validateScenario(sc); err != nil {
 			return nil, fmt.Errorf("scenarios[%d]: %w", i, err)
 		}
+		sc.Ordered = f.Ordered
 		out = append(out, sc)
 	}
 	return out, nil
@@ -97,9 +99,19 @@ func validateScenario(sc Scenario) error {
 	if len(sc.Steps) == 0 {
 		return fmt.Errorf("scenario %q has no steps", sc.Name)
 	}
-	for i, st := range sc.Steps {
-		if st.Endpoint == "" || st.Service == "" || st.Condition == "" {
-			return fmt.Errorf("scenario %q: steps[%d] needs endpoint, service and condition", sc.Name, i)
+	for _, group := range []struct {
+		name  string
+		steps []Step
+	}{
+		{"steps", sc.Steps},
+		{"before", sc.Before},
+		{"after", sc.After},
+		{"defer", sc.Defer},
+	} {
+		for i, st := range group.steps {
+			if st.Endpoint == "" || st.Service == "" || st.Condition == "" {
+				return fmt.Errorf("scenario %q: %s[%d] needs endpoint, service and condition", sc.Name, group.name, i)
+			}
 		}
 	}
 	return nil

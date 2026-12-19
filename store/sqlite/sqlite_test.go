@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func runContract(t *testing.T, newStore func(*testing.T) store.Store) {
 		defer closer.Close()
 	}
 
-	older := store.Run{ID: "run-a", Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
+	older := store.Run{ID: "run-a", Seed: 99, Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
 	newer := store.Run{ID: "run-b", Status: "failed", CreatedAt: time.Now()}
 	for _, run := range []store.Run{newer, older} {
 		if err := s.Put(ctx, run); err != nil {
@@ -26,7 +27,7 @@ func runContract(t *testing.T, newStore func(*testing.T) store.Store) {
 		}
 	}
 	got, err := s.Get(ctx, "run-a")
-	if err != nil || got.Status != "passed" || got.Labels["stage"][0] != "sit" {
+	if err != nil || got.Status != "passed" || got.Seed != 99 || got.Labels["stage"][0] != "sit" {
 		t.Fatalf("Get(run-a) = %+v, %v", got, err)
 	}
 	runs, err := s.List(ctx)
@@ -39,7 +40,7 @@ func runContract(t *testing.T, newStore func(*testing.T) store.Store) {
 		t.Fatal(err)
 	}
 	got, _ = s.Get(ctx, "run-a")
-	if got.Status != "cancelled" || !got.CreatedAt.Equal(older.CreatedAt) {
+	if got.Status != "cancelled" || got.Seed != 99 || !got.CreatedAt.Equal(older.CreatedAt) {
 		t.Errorf("re-Put did not replace the record: %+v", got)
 	}
 
@@ -112,6 +113,50 @@ func TestSQLiteReopensFile(t *testing.T) {
 	run, err := second.Get(ctx, "run-1")
 	if err != nil || run.Status != "passed" {
 		t.Fatalf("reopened run = %+v, %v", run, err)
+	}
+}
+
+func TestSQLiteMigratesLegacyRunsTable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	legacy, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacy.Exec(`CREATE TABLE runs (
+		id TEXT PRIMARY KEY,
+		sha TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		labels TEXT NOT NULL DEFAULT '{}'
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := legacy.Exec(`INSERT INTO runs (id, sha, status, created_at, updated_at, labels)
+		VALUES ('run-old', '', 'passed', 1, 1, '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := NewSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	run, err := db.Get(ctx, "run-old")
+	if err != nil || run.Seed != 0 || run.Status != "passed" {
+		t.Fatalf("legacy run = %+v, %v", run, err)
+	}
+	run.Seed = 123
+	if err := db.Put(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	run, err = db.Get(ctx, "run-old")
+	if err != nil || run.Seed != 123 {
+		t.Fatalf("migrated run = %+v, %v", run, err)
 	}
 }
 

@@ -18,12 +18,16 @@ type Spec struct {
 	State    string `json:"state"`
 	Message  string `json:"message,omitempty"`
 	Duration string `json:"duration,omitempty"`
+	Output   string `json:"output,omitempty"`
+	Attempts int    `json:"attempts,omitempty"`
+	Flaky    bool   `json:"flaky,omitempty"`
 }
 
 // RunResult is the normalised run: a stable shape independent of renderer.
 type RunResult struct {
 	RunID      string         `json:"runId"`
 	Suite      string         `json:"suite,omitempty"`
+	Seed       int64          `json:"seed,omitempty"`
 	Status     string         `json:"status"`
 	StartedAt  time.Time      `json:"startedAt"`
 	Duration   string         `json:"duration,omitempty"`
@@ -80,6 +84,9 @@ func Normalize(runID string, ginkgoJSON []byte, stream []events.Record) (RunResu
 	var earliest time.Time
 	var maxRunTime time.Duration
 	for _, raw := range reports {
+		if raw.SuiteConfig.RandomSeed != 0 && result.Seed == 0 {
+			result.Seed = raw.SuiteConfig.RandomSeed
+		}
 		if !raw.StartTime.IsZero() && (earliest.IsZero() || raw.StartTime.Before(earliest)) {
 			earliest = raw.StartTime
 		}
@@ -99,6 +106,11 @@ func Normalize(runID string, ginkgoJSON []byte, stream []events.Record) (RunResu
 				Name:     spec.LeafNodeText,
 				State:    spec.State.String(),
 				Duration: spec.RunTime.Round(time.Millisecond).String(),
+				Output:   spec.CapturedGinkgoWriterOutput,
+			}
+			if spec.NumAttempts > 1 {
+				item.Attempts = spec.NumAttempts
+				item.Flaky = spec.State.Is(types.SpecStatePassed)
 			}
 			if spec.Failure.Message != "" {
 				item.Message = spec.Failure.Message

@@ -45,6 +45,21 @@ func TestRenderMasksForClientRenderer(t *testing.T) {
 	}
 }
 
+func TestRenderMasksSpecOutput(t *testing.T) {
+	t.Setenv("GOKATA_TEST_TOKEN", "supersecretvalue")
+	result := RunResult{
+		RunID: "run-1", Suite: "S", Status: "failed",
+		Specs: []Spec{{Name: "Login", State: "failed", Output: "request token=supersecretvalue"}},
+	}
+	data, err := Render("json", result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "supersecretvalue") {
+		t.Errorf("json report leaked output: %s", data)
+	}
+}
+
 func TestNormalizeKeepsRawData(t *testing.T) {
 	result, err := Normalize("run-1", []byte(`{"suiteDescription":"S","suiteSucceeded":false,"specReports":[{"leafNodeText":"Login","state":"failed","failure":{"message":"status is 500"}}]}`), nil)
 	if err != nil {

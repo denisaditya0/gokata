@@ -17,10 +17,12 @@ type fakeRunner struct {
 	store   store.Store
 	starts  int
 	cancels []string
+	lastReq RunRequest
 }
 
-func (f *fakeRunner) Start(ctx context.Context, run store.Run, _ RunRequest) error {
+func (f *fakeRunner) Start(ctx context.Context, run store.Run, req RunRequest) error {
 	f.starts++
+	f.lastReq = req
 	run.Status = "passed"
 	run.UpdatedAt = time.Now().UTC()
 	return f.store.Put(ctx, run)
@@ -72,6 +74,36 @@ func TestRunRequestRejectsParallelProcs(t *testing.T) {
 	rec := request(t, s.Handler(), "POST", "/v1/runs", `{"procs":4}`)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("POST procs=4 = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRunRequestValidatesSeedAndFlakeAttempts(t *testing.T) {
+	for _, req := range []RunRequest{{Seed: -1}, {FlakeAttempts: -1}} {
+		if err := validateRunRequest(req); err == nil {
+			t.Errorf("invalid request accepted: %+v", req)
+		}
+	}
+	if err := validateRunRequest(RunRequest{Seed: 42, FlakeAttempts: 3}); err != nil {
+		t.Errorf("valid seed/flake request rejected: %v", err)
+	}
+}
+
+func TestPostRunStoresSeedAndPassesFlakeAttempts(t *testing.T) {
+	s, runner := testServer(t)
+	rec := request(t, s.Handler(), "POST", "/v1/runs", `{"mode":"real","seed":12345,"flakeAttempts":4}`)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("POST run = %d %s", rec.Code, rec.Body.String())
+	}
+	var out map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	run, err := s.Store.Get(context.Background(), out["runId"])
+	if err != nil || run.Seed != 12345 {
+		t.Errorf("stored run = %+v, %v", run, err)
+	}
+	if runner.lastReq.Seed != 12345 || runner.lastReq.FlakeAttempts != 4 {
+		t.Errorf("runner request = %+v", runner.lastReq)
 	}
 }
 

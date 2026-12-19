@@ -42,6 +42,53 @@ func TestLoadExampleScenarios(t *testing.T) {
 	}
 }
 
+func TestLoadScenarioHooksAndOrdered(t *testing.T) {
+	path := writeYAML(t, `ordered: true
+scenarios:
+  - scenario: Checkout
+    service: checkout
+    before:
+      - {endpoint: login, service: auth, condition: success}
+    steps:
+      - {endpoint: add-item, service: cart, condition: success}
+    after:
+      - {endpoint: view-cart, service: cart, condition: success}
+    defer:
+      - {endpoint: clear-cart, service: cart, condition: success}
+      - {endpoint: logout, service: auth, condition: success}
+`)
+	scenarios, err := LoadScenarioFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scenarios) != 1 {
+		t.Fatalf("scenarios = %d, want 1", len(scenarios))
+	}
+	sc := scenarios[0]
+	if !sc.Ordered {
+		t.Error("ordered: true was not applied to the scenario")
+	}
+	if len(sc.Before) != 1 || sc.Before[0].Endpoint != "login" ||
+		len(sc.Steps) != 1 || sc.Steps[0].Endpoint != "add-item" ||
+		len(sc.After) != 1 || sc.After[0].Endpoint != "view-cart" ||
+		len(sc.Defer) != 2 || sc.Defer[1].Endpoint != "logout" {
+		t.Errorf("hooks = before %+v steps %+v after %+v defer %+v", sc.Before, sc.Steps, sc.After, sc.Defer)
+	}
+}
+
+func TestLoadScenarioFileRejectsIncompleteHook(t *testing.T) {
+	path := writeYAML(t, `scenarios:
+  - scenario: X
+    steps:
+      - {endpoint: login, service: auth, condition: success}
+    defer:
+      - {endpoint: logout, service: auth}
+`)
+	if _, err := LoadScenarioFile(path); err == nil || !strings.Contains(err.Error(), "defer[0] needs endpoint, service and condition") {
+		t.Fatalf("incomplete defer hook error = %v", err)
+	}
+}
+
 func TestLoadScenarioFileRejectsBadInput(t *testing.T) {
 	cases := []struct {
 		name string
@@ -142,16 +189,22 @@ func TestScenarioSchema(t *testing.T) {
 	if _, ok := file.Properties["scenarios"]; !ok {
 		t.Errorf("ScenarioFile properties = %v, want 'scenarios'", keysOf(file.Properties))
 	}
+	if _, ok := file.Properties["ordered"]; !ok {
+		t.Errorf("ScenarioFile properties = %v, want 'ordered'", keysOf(file.Properties))
+	}
 
 	// D10: the scenario shape in the schema must carry the labels map.
 	scenario, ok := s.Defs["Scenario"]
 	if !ok {
 		t.Fatalf("no Scenario definition; have %v", keysOf(s.Defs))
 	}
-	for _, want := range []string{"scenario", "service", "labels", "steps"} {
+	for _, want := range []string{"scenario", "service", "labels", "steps", "before", "after", "defer"} {
 		if _, ok := scenario.Properties[want]; !ok {
 			t.Errorf("Scenario properties = %v, missing %q", keysOf(scenario.Properties), want)
 		}
+	}
+	if _, ok := scenario.Properties["ordered"]; ok {
+		t.Error("ordered belongs on ScenarioFile, not individually on Scenario")
 	}
 	if _, ok := scenario.Properties["name"]; ok {
 		t.Error("authoring schema must use `scenario`, not the JSON `name` key")

@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -9,7 +10,31 @@ import (
 
 	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/httpx/response"
+	"github.com/denisaditya0/gokata/state"
 )
+
+func TestConsoleLogsRouteToStateWriter(t *testing.T) {
+	previous := state.Console()
+	var buf bytes.Buffer
+	state.SetConsole(&buf)
+	defer state.SetConsole(previous)
+
+	req, err := request.New("GET", "https://example.test/items?token=supersecretvalue").Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := (&Client{Log: true}).do(req, true)
+	if resp == nil || resp.Error != nil {
+		t.Fatalf("dry run response = %+v", resp)
+	}
+	out := buf.String()
+	if !strings.Contains(out, "dry-run") || !strings.Contains(out, "example.test") {
+		t.Errorf("console output missing dry-run line: %q", out)
+	}
+	if strings.Contains(out, "supersecretvalue") {
+		t.Errorf("console output leaked a credential: %q", out)
+	}
+}
 
 func TestRedactJSONFallbackMasksText(t *testing.T) {
 	cases := []string{

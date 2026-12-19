@@ -112,10 +112,20 @@ func scenarioFromLiteral(lit *ast.CompositeLit) Scenario {
 			if ident, ok := kv.Value.(*ast.Ident); ok {
 				sc.Serial = ident.Name == "true"
 			}
+		case "Ordered":
+			if ident, ok := kv.Value.(*ast.Ident); ok {
+				sc.Ordered = ident.Name == "true"
+			}
 		case "Labels":
 			sc.Labels = stringMap(kv.Value)
+		case "Before":
+			sc.Before = stepsFromLiteral(kv.Value)
 		case "Steps":
 			sc.Steps = stepsFromLiteral(kv.Value)
+		case "After":
+			sc.After = stepsFromLiteral(kv.Value)
+		case "Defer":
+			sc.Defer = stepsFromLiteral(kv.Value)
 		}
 	}
 	return sc

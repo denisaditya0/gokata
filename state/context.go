@@ -6,6 +6,7 @@ package state
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +16,32 @@ import (
 	"github.com/denisaditya0/gokata/events"
 	"gopkg.in/yaml.v3"
 )
+
+// --- Console writer ---
+
+var (
+	consoleMu sync.RWMutex
+	console   io.Writer = os.Stdout
+)
+
+// SetConsole swaps the process-wide console writer. The suite package points it
+// at GinkgoWriter so per-spec output is captured; tests restore the previous
+// writer when they substitute a buffer.
+func SetConsole(w io.Writer) {
+	if w == nil {
+		w = os.Stdout
+	}
+	consoleMu.Lock()
+	console = w
+	consoleMu.Unlock()
+}
+
+// Console returns the active console writer.
+func Console() io.Writer {
+	consoleMu.RLock()
+	defer consoleMu.RUnlock()
+	return console
+}
 
 // --- Current step (tags logs, events and assertions) ---
 

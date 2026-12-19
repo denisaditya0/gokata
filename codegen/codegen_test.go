@@ -10,6 +10,45 @@ import (
 	"github.com/denisaditya0/gokata/suite"
 )
 
+func TestScenariosRendersOrderedHooksAndDeclarationOrder(t *testing.T) {
+	scenarios := []suite.Scenario{
+		{
+			Name: "Zeta", Service: "auth", Ordered: true, Serial: true,
+			Before: []suite.Step{{Endpoint: "prep", Service: "auth", Condition: "ok"}},
+			Steps:  []suite.Step{{Endpoint: "login", Service: "auth", Condition: "success"}},
+			After:  []suite.Step{{Endpoint: "cleanup", Service: "auth", Condition: "ok"}},
+			Defer:  []suite.Step{{Endpoint: "logout", Service: "auth", Condition: "ok"}},
+		},
+		{
+			Name: "Alpha", Service: "auth", Ordered: true,
+			Steps: []suite.Step{{Endpoint: "login", Service: "auth", Condition: "success"}},
+		},
+	}
+	source, err := Scenarios(scenarios)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "generated_test.go", source, parser.AllErrors); err != nil {
+		t.Fatalf("generated source is not Go: %v\n%s", err, source)
+	}
+	text := string(source)
+	for _, want := range []string{
+		`Describe("auth", Label("auth"), Ordered, Serial, func() {`,
+		"Ordered: true,", "Before: []suite.Step{", "After: []suite.Step{", "Defer: []suite.Step{",
+		`Endpoint: "prep"`, `Endpoint: "cleanup"`, `Endpoint: "logout"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("generated source missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "Serial: true") {
+		t.Errorf("ordered container must not mark specs Serial:\n%s", text)
+	}
+	if strings.Index(text, `"Zeta"`) > strings.Index(text, `"Alpha"`) {
+		t.Errorf("ordered scenarios must keep declaration order:\n%s", text)
+	}
+}
+
 func TestScenariosIsDeterministicAndValidGo(t *testing.T) {
 	first := suite.Scenario{
 		Name: "Z: login", Service: "auth", Data: "login",

@@ -68,11 +68,13 @@ func Enrich(m Model, records []events.Record) Model {
 
 	for i := range out.Scenarios {
 		sc := &out.Scenarios[i]
-		for j := range sc.Steps {
-			st := &sc.Steps[j]
-			id := stepKeyID(st.Service, st.Endpoint, st.Condition)
-			st.Requires = cloneStrings(stepRequires[id])
-			st.Produces = cloneStrings(stepProduces[id])
+		for _, steps := range [][]Step{sc.Before, sc.Steps, sc.After, sc.Defer} {
+			for j := range steps {
+				st := &steps[j]
+				id := stepKeyID(st.Service, st.Endpoint, st.Condition)
+				st.Requires = cloneStrings(stepRequires[id])
+				st.Produces = cloneStrings(stepProduces[id])
+			}
 		}
 		sc.Deps = scenarioDeps(sc.Steps)
 	}
@@ -304,7 +306,10 @@ func cloneScenarios(in []Scenario) []Scenario {
 	out := make([]Scenario, len(in))
 	for i, sc := range in {
 		out[i] = sc
+		out[i].Before = append([]Step(nil), sc.Before...)
 		out[i].Steps = append([]Step(nil), sc.Steps...)
+		out[i].After = append([]Step(nil), sc.After...)
+		out[i].Defer = append([]Step(nil), sc.Defer...)
 		out[i].Labels = cloneLabels(sc.Labels)
 		out[i].Deps = nil
 	}

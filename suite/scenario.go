@@ -31,11 +31,15 @@ type Step struct {
 // unmarshals straight into it.
 type Scenario struct {
 	Name    string              `json:"name" yaml:"scenario"`
-	Service string              `json:"service" yaml:"service,omitempty"`         // owner; set by RunScenarios from the Describe label
-	Data    string              `json:"data,omitempty" yaml:"data,omitempty"`     // fixture key (D8), never the display name
-	Labels  map[string][]string `json:"labels,omitempty" yaml:"labels,omitempty"` // client namespaces (D10)
-	Serial  bool                `json:"serial,omitempty" yaml:"serial,omitempty"` // opt out of parallel runs (D6)
+	Service string              `json:"service" yaml:"service,omitempty"`          // owner; set by RunScenarios from the Describe label
+	Data    string              `json:"data,omitempty" yaml:"data,omitempty"`      // fixture key (D8), never the display name
+	Labels  map[string][]string `json:"labels,omitempty" yaml:"labels,omitempty"`  // client namespaces (D10)
+	Serial  bool                `json:"serial,omitempty" yaml:"serial,omitempty"`  // opt out of parallel runs (D6)
+	Ordered bool                `json:"ordered,omitempty" yaml:"-" jsonschema:"-"` // container hint from YAML `ordered: true`; suppress per-spec Serial
+	Before  []Step              `json:"before,omitempty" yaml:"before,omitempty"`  // hook steps before the body
 	Steps   []Step              `json:"steps" yaml:"steps"`
+	After   []Step              `json:"after,omitempty" yaml:"after,omitempty"` // hook steps after the body
+	Defer   []Step              `json:"defer,omitempty" yaml:"defer,omitempty"` // LIFO cleanup steps
 	Deps    []Dep               `json:"deps,omitempty" yaml:"-" jsonschema:"-"` // captured dataflow edges
 
 	// Legacy flat labels of the Go-table runtime path; superseded by Labels,
@@ -49,19 +53,38 @@ type Scenario struct {
 // S is a deprecated alias for Scenario (D7). It will be removed at v1.0.0.
 type S = Scenario
 
-// runSteps executes the declarative Steps slice, then the optional StepsFunc.
+// runSteps executes the before hooks, the declarative Steps, the optional
+// StepsFunc, then the after/defer hooks. After and Defer run on failure too;
+// Defer runs last in reverse order.
 func (sc Scenario) runSteps() {
-	for _, step := range sc.Steps {
-		dsl.Hit(step.Endpoint).FromService(step.Service).WithCondition(step.Condition)
+	for _, step := range sc.Defer {
+		defer runStep(step)
 	}
+	defer sc.runHook(sc.After)
+	sc.runHook(sc.Before)
+	sc.runHook(sc.Steps)
 	if sc.StepsFunc != nil {
 		sc.StepsFunc()
 	}
 }
 
+func (sc Scenario) runHook(steps []Step) {
+	for _, step := range steps {
+		runStep(step)
+	}
+}
+
+func runStep(step Step) {
+	dsl.Hit(step.Endpoint).FromService(step.Service).WithCondition(step.Condition)
+}
+
 // registry holds every scenario registered via RunScenarios, so external
 // tooling (e.g. the graph builder / REST API) can scan them without running.
 var registry []Scenario
+
+func init() {
+	state.SetConsole(GinkgoWriter)
+}
 
 // Scenarios returns a copy of every registered scenario.
 func Scenarios() []Scenario {
@@ -129,7 +152,7 @@ func RunScenarios(service string, scenarios []Scenario) {
 			})
 
 			if state.CurrentMode() == state.Validate {
-				fmt.Printf("\n%s\n", sc.Name)
+				fmt.Fprintf(state.Console(), "\n%s\n", sc.Name)
 			}
 
 			// A failure aborts the spec body, so the end event and logs are
@@ -153,19 +176,15 @@ func RunScenarios(service string, scenarios []Scenario) {
 			reportHTTPLogs()
 		}
 
-		if sc.Serial {
-			if len(labels) > 0 {
-				It(sc.Name, Serial, Label(labels...), runFunc)
-			} else {
-				It(sc.Name, Serial, runFunc)
-			}
-		} else {
-			if len(labels) > 0 {
-				It(sc.Name, Label(labels...), runFunc)
-			} else {
-				It(sc.Name, runFunc)
-			}
+		args := []any{}
+		if sc.Serial && !sc.Ordered {
+			args = append(args, Serial)
 		}
+		if len(labels) > 0 {
+			args = append(args, Label(labels...))
+		}
+		args = append(args, runFunc)
+		It(sc.Name, args...)
 	}
 }
 

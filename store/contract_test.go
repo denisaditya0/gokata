@@ -16,7 +16,7 @@ func runStoreContract(t *testing.T, newStore func(*testing.T) Store) {
 		defer closer.Close()
 	}
 
-	older := Run{ID: "run-a", Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
+	older := Run{ID: "run-a", Seed: 99, Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
 	newer := Run{ID: "run-b", Status: "failed", CreatedAt: time.Now()}
 	for _, run := range []Run{newer, older} {
 		if err := s.Put(ctx, run); err != nil {
@@ -24,7 +24,7 @@ func runStoreContract(t *testing.T, newStore func(*testing.T) Store) {
 		}
 	}
 	got, err := s.Get(ctx, "run-a")
-	if err != nil || got.Status != "passed" || got.Labels["stage"][0] != "sit" {
+	if err != nil || got.Status != "passed" || got.Seed != 99 || got.Labels["stage"][0] != "sit" {
 		t.Fatalf("Get(run-a) = %+v, %v", got, err)
 	}
 	runs, err := s.List(ctx)
@@ -37,7 +37,7 @@ func runStoreContract(t *testing.T, newStore func(*testing.T) Store) {
 		t.Fatal(err)
 	}
 	got, _ = s.Get(ctx, "run-a")
-	if got.Status != "cancelled" || !got.CreatedAt.Equal(older.CreatedAt) {
+	if got.Status != "cancelled" || got.Seed != 99 || !got.CreatedAt.Equal(older.CreatedAt) {
 		t.Errorf("re-Put did not replace the record: %+v", got)
 	}
 

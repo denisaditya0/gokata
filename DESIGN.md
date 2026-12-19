@@ -559,6 +559,17 @@ scenarios:
 > mapping can't hold them. The parser (`gokata suite`) and the generated
 > `scenario.schema.json` both enforce exactly this shape.
 
+**Hooks and ordered containers (0.8.5):** a scenario may declare optional
+`before:`, `after:` and `defer:` step lists (same step shape as `steps:`).
+`before` runs before `steps`, `after` runs after `steps`/`StepsFunc`, and
+`defer` runs last in reverse order; `after` and `defer` run on failure too.
+Top-level `ordered: true` on a scenario file puts the generated service
+`Describe` under Ginkgo's `Ordered` decorator, so its specs keep declaration
+order; per-scenario `serial: true` is hoisted to that container (Ginkgo rejects
+a `Serial` spec inside an ordered container that is not itself serial). Go-mode
+suites mark their own `Describe(..., Ordered)` and set `Scenario.Ordered` so
+`RunScenarios` does not attach the per-spec `Serial` decorator.
+
 **Fixture lookup (D8, revised 0.6.21):** `state.DataProvider` resolves blocks.
 The default YAML provider selects in order: `fixture` label, `data` label,
 explicit `data:` key (deprecated fallback), scenario name. A client hook can
@@ -759,7 +770,19 @@ order-dependent side effects — declares `serial: true`, and Ginkgo's `Serial`
 decorator holds it out of the pool. Authoring rule: if two scenarios genuinely
 depend on each other's *output*, they aren't two scenarios — they're one
 scenario with two steps (the dataflow in §4.2 already models exactly that), so
-lint pushes toward merging rather than growing cross-scenario ordering.
+lint pushes toward merging rather than growing cross-scenario ordering. Where
+Ginkgo's `Ordered` container is still wanted, `ordered: true` at the top of a
+scenario file is the YAML opt-in (§4.1).
+
+**Ginkgo parity (0.8.5):** real runs annotate every step with Ginkgo's `By`;
+framework diagnostics (`dsl`, `httpx` request/response/retry lines, validate
+names) go through `state.Console`, which `suite` points at `GinkgoWriter`, so
+Ginkgo captures them in `CapturedGinkgoWriterOutput`. `POST /runs` and
+`gokata run` accept `seed` / `flakeAttempts` and pass `--ginkgo.seed` /
+`--ginkgo.flake-attempts`; the run record stores the requested seed and the
+runner replaces it with Ginkgo's actual seed from the report. `report.Normalize`
+exposes `Seed` on the result plus `Attempts`, `Flaky` and `Output` on each spec
+and redacts that output like other free text.
 
 ### 5.2 Execution hierarchy (events already encode this)
 
@@ -787,7 +810,7 @@ not by a field in each event. **Redaction is mandatory at every output boundary.
 Key-based masking (`password`, `passwd`, `pwd`, `token`, `authorization`,
 `secret`, `cookie`, `api_key`, `api-key`, `apikey`, `credential`, `private_key`,
 `private-key`, `privatekey`, `access-key`) covers `EmitEvent`, the `▶/◀` console log,
-history and report JSON. Free text (`Spec.Message`, `scenario_end.error`,
+history and report JSON. Free text (`Spec.Message`, `Spec.Output`, `scenario_end.error`,
 URLs) passes through `events.RedactText`/`RedactURL`: values of
 credential-named environment variables (at least 8 characters), PEM private
 keys, URL userinfo/query credentials, `Authorization:` values, bearer tokens
@@ -811,7 +834,7 @@ POST /v1/source/rebuild          prebuild the dev binary; no tests run (0.6.17)
 GET  /suite/keywords             registry: services → endpoints → conditions
 POST /lint                       {suite} → findings[]        (same engine as gokata lint)
 
-POST /runs                       {ref, mode, filter, labels?, emits, procs?} → {runId}
+POST /runs                       {ref, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
 GET  /runs?status=&label=&limit=&offset=
                                  recent runs + states (filters/pagination; X-Total-Count)
 GET  /runs/{id}                  state, outcome, ginkgo summary
@@ -841,7 +864,8 @@ Runner pipeline behind `POST /runs`:
 validate(§4.3) → workspace(git fetch + worktree@full SHA, 0.6.11) → build(bin/<sha>/<pkg>, cached)
   → spawn(subprocess in checkout: EVENTS_FILE + GOKATA_EVENTS_FILE, GOKATA_MODE,
            GOKATA_EVENTS_OWNER, GOKATA_DATA_SOURCE, optional DATA_ENV,
-           GOKATA_DATA_FILE cleared, --ginkgo.json-report, --ginkgo.label-filter)
+           GOKATA_DATA_FILE cleared, --ginkgo.json-report, --ginkgo.label-filter,
+           optional --ginkgo.seed, --ginkgo.flake-attempts)
   → tail(events.jsonl → SSE) → collect(exit code + report → artifacts)
 The runner writes suite_start/suite_end and merges per-process files (0.6.15).
 `serve --binary PATH` keeps the pre-built path; `--repo` enables ref-based runs.

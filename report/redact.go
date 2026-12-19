@@ -14,6 +14,7 @@ func redactResult(redactor events.Redactor, result RunResult) RunResult {
 	copy(specs, result.Specs)
 	for i := range specs {
 		specs[i].Message = redactor.Text(specs[i].Message)
+		specs[i].Output = redactor.Text(specs[i].Output)
 	}
 	result.Specs = specs
 	return result

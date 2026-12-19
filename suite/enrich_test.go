@@ -88,6 +88,25 @@ func TestCaptureEnrichesKeywordsStepsAndDeps(t *testing.T) {
 	}
 }
 
+func TestEnrichClonesHookSlices(t *testing.T) {
+	scenarios := []Scenario{{
+		Name:   "Hooks",
+		Before: []Step{{Endpoint: "prep", Service: "auth", Condition: "ok"}},
+		Steps:  []Step{{Endpoint: "login", Service: "auth", Condition: "success"}},
+		After:  []Step{{Endpoint: "cleanup", Service: "auth", Condition: "ok"}},
+		Defer:  []Step{{Endpoint: "logout", Service: "auth", Condition: "ok"}},
+	}}
+	out := Enrich(BuildModel(scenarios), nil)
+	out.Scenarios[0].Before[0].Endpoint = "mutated"
+	out.Scenarios[0].After[0].Endpoint = "mutated"
+	out.Scenarios[0].Defer[0].Endpoint = "mutated"
+	if scenarios[0].Before[0].Endpoint != "prep" ||
+		scenarios[0].After[0].Endpoint != "cleanup" ||
+		scenarios[0].Defer[0].Endpoint != "logout" {
+		t.Errorf("Enrich mutated hook slices: %+v", scenarios[0])
+	}
+}
+
 func TestEnrichKeepsStaticKeywordDetail(t *testing.T) {
 	model := Model{
 		SuiteVersion: ModelVersion,

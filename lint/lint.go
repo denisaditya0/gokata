@@ -261,10 +261,15 @@ func checkFixtureReads(report *Report, scenarios []suite.Scenario, scan *astx.Sc
 			continue
 		}
 		reads := false
-		for _, st := range sc.Steps {
-			kw, ok := keywords[key(st.Service, st.Endpoint)]
-			if ok && len(fixturesFor(kw, st.Condition)) > 0 {
-				reads = true
+		for _, group := range scenarioStepGroups(sc) {
+			for _, st := range group.steps {
+				kw, ok := keywords[key(st.Service, st.Endpoint)]
+				if ok && len(fixturesFor(kw, st.Condition)) > 0 {
+					reads = true
+					break
+				}
+			}
+			if reads {
 				break
 			}
 		}
@@ -379,6 +384,20 @@ func Run(model suite.Model, scan *astx.Scan, cfg *config.Config) *Report {
 	return r
 }
 
+type stepGroup struct {
+	prefix string
+	steps  []suite.Step
+}
+
+func scenarioStepGroups(sc suite.Scenario) []stepGroup {
+	return []stepGroup{
+		{"before step", sc.Before},
+		{"step", sc.Steps},
+		{"after step", sc.After},
+		{"defer step", sc.Defer},
+	}
+}
+
 func checkScenario(r *Report, sc suite.Scenario, keywords map[string]astx.Keyword) {
 	available := map[string]bool{}
 	services := map[string]bool{}
@@ -386,41 +405,44 @@ func checkScenario(r *Report, sc suite.Scenario, keywords map[string]astx.Keywor
 		services[kw.Service] = true
 	}
 
-	for i, st := range sc.Steps {
-		kw, ok := keywords[key(st.Service, st.Endpoint)]
-		if !ok {
-			if services[st.Service] {
-				r.add(Finding{Code: "E002", Severity: Error, Where: sc.Name,
-					Message: fmt.Sprintf("step %d: service %q has no endpoint %q", i+1, st.Service, st.Endpoint)})
-			} else {
-				r.add(Finding{Code: "E001", Severity: Error, Where: sc.Name,
-					Message: fmt.Sprintf("step %d: unknown service %q", i+1, st.Service)})
+	for _, group := range scenarioStepGroups(sc) {
+		for i, st := range group.steps {
+			where := fmt.Sprintf("%s %d", group.prefix, i+1)
+			kw, ok := keywords[key(st.Service, st.Endpoint)]
+			if !ok {
+				if services[st.Service] {
+					r.add(Finding{Code: "E002", Severity: Error, Where: sc.Name,
+						Message: fmt.Sprintf("%s: service %q has no endpoint %q", where, st.Service, st.Endpoint)})
+				} else {
+					r.add(Finding{Code: "E001", Severity: Error, Where: sc.Name,
+						Message: fmt.Sprintf("%s: unknown service %q", where, st.Service)})
+				}
+				continue
 			}
-			continue
-		}
-		conditions := kw.EffectiveConditions()
-		if !contains(conditions, st.Condition) {
-			r.add(Finding{Code: "E003", Severity: Error, Where: sc.Name,
-				Message: fmt.Sprintf("step %d: %s/%s has no condition %q; supported: %s",
-					i+1, st.Service, st.Endpoint, st.Condition, strings.Join(conditions, ", "))})
-			continue
-		}
+			conditions := kw.EffectiveConditions()
+			if !contains(conditions, st.Condition) {
+				r.add(Finding{Code: "E003", Severity: Error, Where: sc.Name,
+					Message: fmt.Sprintf("%s: %s/%s has no condition %q; supported: %s",
+						where, st.Service, st.Endpoint, st.Condition, strings.Join(conditions, ", "))})
+				continue
+			}
 
-		requires, produces := flowFor(kw, st.Condition)
-		for _, k := range requires {
-			if available[k] {
-				continue
+			requires, produces := flowFor(kw, st.Condition)
+			for _, k := range requires {
+				if available[k] {
+					continue
+				}
+				if !producedAnywhere(keywords, k) {
+					r.add(Finding{Code: "E004", Severity: Error, Where: sc.Name,
+						Message: fmt.Sprintf("%s requires context key %q but no keyword produces it", where, k)})
+					continue
+				}
+				r.add(Finding{Code: "W105", Severity: Warning, Where: sc.Name,
+					Message: fmt.Sprintf("%s reads context key %q before any step in this scenario produces it", where, k)})
 			}
-			if !producedAnywhere(keywords, k) {
-				r.add(Finding{Code: "E004", Severity: Error, Where: sc.Name,
-					Message: fmt.Sprintf("step %d requires context key %q but no keyword produces it", i+1, k)})
-				continue
+			for _, k := range produces {
+				available[k] = true
 			}
-			r.add(Finding{Code: "W105", Severity: Warning, Where: sc.Name,
-				Message: fmt.Sprintf("step %d reads context key %q before any step in this scenario produces it", i+1, k)})
-		}
-		for _, k := range produces {
-			available[k] = true
 		}
 	}
 }
@@ -457,9 +479,11 @@ func referencedKeywords(model suite.Model) (used, usedConditions map[string]bool
 	used = map[string]bool{}
 	usedConditions = map[string]bool{}
 	for _, sc := range model.Scenarios {
-		for _, st := range sc.Steps {
-			used[key(st.Service, st.Endpoint)] = true
-			usedConditions[key(st.Service, st.Endpoint, st.Condition)] = true
+		for _, group := range scenarioStepGroups(sc) {
+			for _, st := range group.steps {
+				used[key(st.Service, st.Endpoint)] = true
+				usedConditions[key(st.Service, st.Endpoint, st.Condition)] = true
+			}
 		}
 	}
 	return used, usedConditions

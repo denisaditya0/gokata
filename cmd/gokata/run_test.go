@@ -72,6 +72,12 @@ func TestRunAndReportValidateArguments(t *testing.T) {
 	if code := runRun([]string{"--binary", "x", "--mode", "nope"}); code != 2 {
 		t.Errorf("run with bad mode = %d", code)
 	}
+	if code := runRun([]string{"--binary", "x", "--seed=-1"}); code != 2 {
+		t.Errorf("run with negative seed = %d", code)
+	}
+	if code := runRun([]string{"--binary", "x", "--flake-attempts=-1"}); code != 2 {
+		t.Errorf("run with negative flake attempts = %d", code)
+	}
 	if code := runReport([]string{"--format", "pdf"}); code != 2 {
 		t.Errorf("report with bad format = %d", code)
 	}

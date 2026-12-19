@@ -40,6 +40,7 @@ func NewSQLite(dsn string) (*SQLite, error) {
 		`CREATE TABLE IF NOT EXISTS runs (
 			id TEXT PRIMARY KEY,
 			sha TEXT NOT NULL DEFAULT '',
+			seed INTEGER NOT NULL DEFAULT 0,
 			status TEXT NOT NULL,
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL,
@@ -62,7 +63,39 @@ func NewSQLite(dsn string) (*SQLite, error) {
 			return nil, fmt.Errorf("store: sqlite: %w", err)
 		}
 	}
+	if err := ensureSeedColumn(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store: sqlite: %w", err)
+	}
 	return &SQLite{db: db}, nil
+}
+
+// ensureSeedColumn upgrades databases created before run seeds were stored.
+func ensureSeedColumn(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(runs)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var dflt any
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == "seed" {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	_, err = db.Exec(`ALTER TABLE runs ADD COLUMN seed INTEGER NOT NULL DEFAULT 0`)
+	return err
 }
 
 // Close releases the database handle.
@@ -137,13 +170,13 @@ func (s *SQLite) Put(ctx context.Context, run store.Run) error {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO runs (id, sha, status, created_at, updated_at, labels)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO runs (id, sha, seed, status, created_at, updated_at, labels)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
-			sha=excluded.sha, status=excluded.status,
+			sha=excluded.sha, seed=excluded.seed, status=excluded.status,
 			created_at=excluded.created_at, updated_at=excluded.updated_at,
 			labels=excluded.labels`,
-		run.ID, run.SHA, run.Status, run.CreatedAt.UnixNano(), run.UpdatedAt.UnixNano(), labels)
+		run.ID, run.SHA, run.Seed, run.Status, run.CreatedAt.UnixNano(), run.UpdatedAt.UnixNano(), labels)
 	if err != nil {
 		return fmt.Errorf("store: put run %s: %w", run.ID, err)
 	}
@@ -164,7 +197,7 @@ func (s *SQLite) Get(ctx context.Context, id string) (store.Run, error) {
 	return run, ctx.Err()
 }
 
-const runColumns = `SELECT id, sha, status, created_at, updated_at, labels FROM runs`
+const runColumns = `SELECT id, sha, seed, status, created_at, updated_at, labels FROM runs`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -174,7 +207,7 @@ func scanRun(row scanner) (store.Run, error) {
 	var run store.Run
 	var createdAt, updatedAt int64
 	var labels string
-	if err := row.Scan(&run.ID, &run.SHA, &run.Status, &createdAt, &updatedAt, &labels); err != nil {
+	if err := row.Scan(&run.ID, &run.SHA, &run.Seed, &run.Status, &createdAt, &updatedAt, &labels); err != nil {
 		return store.Run{}, err
 	}
 	run.CreatedAt = time.Unix(0, createdAt).UTC()

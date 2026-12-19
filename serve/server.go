@@ -205,7 +205,7 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run := store.Run{
-		ID: id, SHA: req.Ref, Status: "queued", Labels: req.Labels,
+		ID: id, SHA: req.Ref, Seed: req.Seed, Status: "queued", Labels: req.Labels,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 	if err := s.Store.Put(r.Context(), run); err != nil {
@@ -437,6 +437,12 @@ func validateRunRequest(req RunRequest) error {
 	// --ginkgo.procs. Reject procs > 1 instead of spawning a broken process.
 	if req.Procs < 0 || req.Procs > 1 {
 		return fmt.Errorf("procs must be 0 or 1")
+	}
+	if req.Seed < 0 {
+		return fmt.Errorf("seed must be non-negative")
+	}
+	if req.FlakeAttempts < 0 {
+		return fmt.Errorf("flakeAttempts must be non-negative")
 	}
 	return nil
 }

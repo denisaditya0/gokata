@@ -342,6 +342,40 @@ func TestReferenceSuiteHasNoErrors(t *testing.T) {
 	}
 }
 
+func TestLintCoversHookSteps(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `
+package a
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok":
+	}
+}`,
+		"scenarios/a.yml": `
+scenarios:
+  - scenario: Hooks
+    labels: {stage: [sit]}
+    before:
+      - {endpoint: x, service: a, condition: ok}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+    after:
+      - {endpoint: missing, service: a, condition: ok}
+    defer:
+      - {endpoint: x, service: ghost, condition: ok}
+`,
+	})
+	if f := mustFindMessage(t, r, "E002", "after step 1"); f.Where != "Hooks" {
+		t.Errorf("E002 finding = %+v", f)
+	}
+	if f := mustFindMessage(t, r, "E001", "defer step 1"); !strings.Contains(f.Message, "ghost") {
+		t.Errorf("E001 finding = %+v", f)
+	}
+	if hasCode(r, "K002") {
+		t.Errorf("keyword used by hooks was marked dead:\n%s", r.Text())
+	}
+}
+
 func TestUnknownConditionListsSupported(t *testing.T) {
 	r := lintTemp(t, map[string]string{
 		"steps/a/kw.go": `

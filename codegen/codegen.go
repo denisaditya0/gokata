@@ -50,9 +50,25 @@ func ScenariosWithPackage(scenarios []suite.Scenario, testPackage string) ([]byt
 
 	for _, service := range services {
 		list := byService[service]
-		sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
-		fmt.Fprintf(&out, "\nvar _ = Describe(%s, Label(%s), func() {\n",
+		ordered, serial := false, false
+		for _, sc := range list {
+			ordered = ordered || sc.Ordered
+			serial = serial || sc.Serial
+		}
+		// Ordered containers preserve declaration order; everything else is
+		// sorted by scenario name for deterministic output.
+		if !ordered {
+			sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+		}
+		fmt.Fprintf(&out, "\nvar _ = Describe(%s, Label(%s)",
 			strconv.Quote(service), strconv.Quote(service))
+		if ordered {
+			fmt.Fprint(&out, ", Ordered")
+			if serial {
+				fmt.Fprint(&out, ", Serial")
+			}
+		}
+		fmt.Fprintln(&out, ", func() {")
 		fmt.Fprintf(&out, "\tsuite.RunScenarios(%s, []suite.Scenario{\n", strconv.Quote(service))
 		for _, sc := range list {
 			fmt.Fprintln(&out, "\t\t{")
@@ -60,20 +76,19 @@ func ScenariosWithPackage(scenarios []suite.Scenario, testPackage string) ([]byt
 			if sc.Data != "" {
 				fmt.Fprintf(&out, "\t\t\tData: %s,\n", strconv.Quote(sc.Data))
 			}
-			if sc.Serial {
+			if sc.Serial && !ordered {
 				fmt.Fprintln(&out, "\t\t\tSerial: true,")
+			}
+			if sc.Ordered {
+				fmt.Fprintln(&out, "\t\t\tOrdered: true,")
 			}
 			if len(sc.Labels) > 0 {
 				writeLabels(&out, sc.Labels)
 			}
-			if len(sc.Steps) > 0 {
-				fmt.Fprintln(&out, "\t\t\tSteps: []suite.Step{")
-				for _, step := range sc.Steps {
-					fmt.Fprintf(&out, "\t\t\t\t{Endpoint: %s, Service: %s, Condition: %s},\n",
-						strconv.Quote(step.Endpoint), strconv.Quote(step.Service), strconv.Quote(step.Condition))
-				}
-				fmt.Fprintln(&out, "\t\t\t},")
-			}
+			writeSteps(&out, sc.Before, "Before")
+			writeSteps(&out, sc.Steps, "Steps")
+			writeSteps(&out, sc.After, "After")
+			writeSteps(&out, sc.Defer, "Defer")
 			fmt.Fprintln(&out, "\t\t},")
 		}
 		fmt.Fprintln(&out, "\t})")
@@ -85,6 +100,18 @@ func ScenariosWithPackage(scenarios []suite.Scenario, testPackage string) ([]byt
 		return nil, fmt.Errorf("codegen: format: %w", err)
 	}
 	return source, nil
+}
+
+func writeSteps(out *bytes.Buffer, steps []suite.Step, field string) {
+	if len(steps) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "\t\t\t%s: []suite.Step{\n", field)
+	for _, step := range steps {
+		fmt.Fprintf(out, "\t\t\t\t{Endpoint: %s, Service: %s, Condition: %s},\n",
+			strconv.Quote(step.Endpoint), strconv.Quote(step.Service), strconv.Quote(step.Condition))
+	}
+	fmt.Fprintln(out, "\t\t\t},")
 }
 
 func writeLabels(out *bytes.Buffer, labels map[string][]string) {

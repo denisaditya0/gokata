@@ -14,6 +14,7 @@ var ErrNotFound = errors.New("store: not found")
 type Run struct {
 	ID        string              `json:"id"`
 	SHA       string              `json:"sha,omitempty"`
+	Seed      int64               `json:"seed,omitempty"`
 	Status    string              `json:"status"`
 	CreatedAt time.Time           `json:"createdAt"`
 	UpdatedAt time.Time           `json:"updatedAt"`

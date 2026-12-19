@@ -49,6 +49,29 @@ func TestNormalizeArrayAllPassing(t *testing.T) {
 	}
 }
 
+func TestNormalizeCapturesSeedFlakesAndWriterOutput(t *testing.T) {
+	raw := `[{"SuiteDescription":"s","SuiteSucceeded":true,
+	  "SuiteConfig":{"RandomSeed":12345},
+	  "SpecReports":[
+	    {"LeafNodeText":"Flaky","State":"passed","NumAttempts":2,"MaxFlakeAttempts":2,
+	     "CapturedGinkgoWriterOutput":"STEP: login\n"},
+	    {"LeafNodeText":"Solid","State":"passed","NumAttempts":1}]}]`
+	result, err := Normalize("run-1", []byte(raw), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Seed != 12345 {
+		t.Errorf("seed = %d, want 12345", result.Seed)
+	}
+	flaky, solid := result.Specs[0], result.Specs[1]
+	if flaky.Attempts != 2 || !flaky.Flaky || flaky.Output != "STEP: login\n" {
+		t.Errorf("flaky spec = %+v", flaky)
+	}
+	if solid.Attempts != 0 || solid.Flaky || solid.Output != "" {
+		t.Errorf("solid spec = %+v", solid)
+	}
+}
+
 func TestNormalizeSkipsNamelessGinkgoNodes(t *testing.T) {
 	raw := `[{"SuiteDescription":"s","SuiteSucceeded":true,"RunTime":1000000000,
 	  "StartTime":"2026-12-15T00:00:00Z",

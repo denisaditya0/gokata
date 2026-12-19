@@ -18,9 +18,12 @@ import (
 var _ = Describe("auth", func() {
 	suite.RunScenarios("auth", []suite.Scenario{
 		{
-			Name: "Login", Data: "login", Serial: true,
+			Name: "Login", Data: "login", Serial: true, Ordered: true,
 			Labels: map[string][]string{"stage": {"sit"}},
-			Steps: []suite.Step{{Endpoint: "login", Service: "auth", Condition: "success"}},
+			Before: []suite.Step{{Endpoint: "prep", Service: "auth", Condition: "ok"}},
+			Steps:  []suite.Step{{Endpoint: "login", Service: "auth", Condition: "success"}},
+			After:  []suite.Step{{Endpoint: "cleanup", Service: "auth", Condition: "ok"}},
+			Defer:  []suite.Step{{Endpoint: "logout", Service: "auth", Condition: "ok"}},
 		},
 	})
 })
@@ -36,9 +39,11 @@ var _ = Describe("auth", func() {
 		t.Fatalf("scenarios = %+v", scenarios)
 	}
 	sc := scenarios[0]
-	if sc.Name != "Login" || sc.Service != "auth" || sc.Data != "login" || !sc.Serial ||
-		sc.Labels["stage"][0] != "sit" || len(sc.Steps) != 1 ||
-		sc.Steps[0].Endpoint != "login" || sc.Steps[0].Condition != "success" {
+	if sc.Name != "Login" || sc.Service != "auth" || sc.Data != "login" || !sc.Serial || !sc.Ordered ||
+		sc.Labels["stage"][0] != "sit" || len(sc.Before) != 1 || len(sc.Steps) != 1 ||
+		len(sc.After) != 1 || len(sc.Defer) != 1 ||
+		sc.Before[0].Endpoint != "prep" || sc.Steps[0].Endpoint != "login" ||
+		sc.After[0].Endpoint != "cleanup" || sc.Defer[0].Endpoint != "logout" {
 		t.Errorf("scenario = %+v", sc)
 	}
 	if _, err := LoadScenarioGoDir(filepath.Join(dir, "missing")); err == nil {
