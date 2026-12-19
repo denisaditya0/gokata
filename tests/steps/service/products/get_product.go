@@ -4,8 +4,8 @@ import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/httpx/response"
-	"github.com/denisaditya0/gokata/httpx/validate"
 	"github.com/denisaditya0/gokata/state"
+	"github.com/denisaditya0/gokata/validate"
 )
 
 func RequestGetProduct(id string, token string) *response.Response {

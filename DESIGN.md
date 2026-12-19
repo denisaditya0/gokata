@@ -117,8 +117,8 @@ gokata/
 ├── secrets/                   # ${VAR} interpolation: env / mounted-file providers
 ├── httpx/                     # client, retry, logging, redaction
 │   ├── request/              # pure request builder (0.8.1)
-│   ├── response/             # pure response value: Decode, JMESPath Query (0.8.2)
-│   └── validate/             # response assertions over the checks seam (0.8.4)
+│   └── response/             # pure response value: Decode, JMESPath Query (0.8.2)
+├── validate/                  # response assertions: Gomega via checks + strict JSON Schema (0.8.7)
 ├── checks/                    # Validator + Checker strategy (Real/Dry) ← existing port precedent
 ├── events/                    # NDJSON event stream (the EventSink port's default impl)
 ├── graph/                     # pure suite-model projections: journey, mindmap, dataflow, coverage
@@ -277,7 +277,11 @@ attempts for idempotent methods (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`,
 `TRACE`) on `429`/`5xx` responses or transport errors; `Retry-After` wins over
 exponential backoff with jitter. TLS and proxy come from the client transport
 (environment proxy by default), cookies from its jar, and a signing hook can
-set headers before the first attempt.
+set headers before the first attempt. Request bodies are buffered once for
+retries/logging; a body read failure returns an error response instead of
+sending an empty body. A customized `http.DefaultTransport` does not break
+transport construction: non-`*http.Transport` defaults fall back to standard
+transport settings.
 
 **Config extensibility (decided):** parsing is **strict** — an unknown
 top-level key is an error, so a typo fails at load instead of being ignored.
@@ -664,7 +668,7 @@ finished stream with astx detail offline. Events carry the step identity
 | `K003` | warning | keyword produces a context key no scenario consumes |
 | `K004` | error | keyword requires a fixture key no scenario's `data:` provides |
 | `K005` | error | service registered with no keywords |
-| `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code — must use `validate.*` or `checks.Assert(check, fn)` *(custom validators belong in `httpx/validate`; no escape hatch is implemented)* |
+| `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code - must use `validate.*` or `checks.Assert(check, fn)` *(custom validators belong in top-level `validate`; no escape hatch is implemented)* |
 | `K007` | warning | not statically analyzable: non-literal `case`, unnamed condition parameter, or nested `switch` on the condition — declare conditions with `RegisterConditions` |
 | `K008` | warning | branch condition is not referenced by any scenario (dead condition) |
 
@@ -718,14 +722,21 @@ registry). `E007` is enforced by `secrets/` at runtime.
 > validations — never raw `Expect`, which bypasses the `Checker` seam and would
 > be invisible to scan.
 >
-> **Response assertions (0.8.4):** `httpx/validate` holds `StatusCode`,
-> `Header`, `Contains`, `Regex`, `HasField`, `BodyField`, `ErrorMessage`,
-> `JMESPathValue`/`Exists`/`NotEmpty`/`GreaterThan`, `Length`, `Latency`,
-> `Schema` (JSON Schema) and `Eventually` (polls a fetch func until a check
-> returns nil; a scan/dry run fetches once and records without waiting).
+> **Response assertions (0.8.4, package split in 0.8.7):** top-level
+> `validate` holds `StatusCode`, `Header`, `Contains`, `Regex`, `HasField`,
+> `BodyField`, `ErrorMessage`, `JMESPathValue`/`Exists`/`NotEmpty`/`GreaterThan`,
+> `Length`, `Latency`, `Schema` (JSON Schema) and `Eventually` (polls a fetch
+> func until a check returns nil; a scan/dry run fetches once and records
+> without waiting). `Schema` validates `RawBody` as strict JSON when
+> `Content-Type` is JSON (`application/json`, `text/json` or `*/*+json`),
+> rejects transport errors and truncated bodies, preserves number precision via
+> `json.Number`, asserts schema `format` keywords, and caches compiled schemas
+> by canonical content hash.
 > `checks.RealChecker` emits each structured `Check` as an `assertion` event
 > (pass or fail; a failed check re-raises the panic so the spec still fails),
-> and `DryChecker` records it with `Actual` dropped.
+> and `DryChecker` records it with `Actual` dropped. Direct assertions keep
+> running Gomega `Expect` inside the check closure; JMESPath validators run the
+> query once per assertion.
 
 ---
 

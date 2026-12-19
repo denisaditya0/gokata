@@ -423,6 +423,51 @@ func TestClientRetryRespectsContext(t *testing.T) {
 	}
 }
 
+type failingBody struct {
+	err    error
+	closed bool
+}
+
+func (b *failingBody) Read([]byte) (int, error) { return 0, b.err }
+func (b *failingBody) Close() error {
+	b.closed = true
+	return nil
+}
+
+func TestClientReturnsRequestBodyReadError(t *testing.T) {
+	c := quietClient()
+	body := &failingBody{err: errors.New("boom")}
+	req, err := http.NewRequest("POST", "http://example.invalid/x", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := c.do(req, false)
+	if resp.Error == nil || !strings.Contains(resp.Error.Error(), "read request body") {
+		t.Fatalf("resp.Error = %v", resp.Error)
+	}
+	if !body.closed {
+		t.Error("request body was not closed after the read failed")
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestNewTransportFallsBackForCustomDefault(t *testing.T) {
+	original := http.DefaultTransport
+	defer func() { http.DefaultTransport = original }()
+	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("unused")
+	})
+	transport := NewTransport(nil, nil)
+	if transport == nil || transport.Proxy == nil || transport.MaxIdleConnsPerHost != 10 {
+		t.Errorf("fallback transport = %+v", transport)
+	}
+}
+
 func TestDefaultClientSingleton(t *testing.T) {
 	if DefaultClient() != DefaultClient() {
 		t.Error("DefaultClient should return the same client")

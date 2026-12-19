@@ -243,7 +243,7 @@ func init() {
 import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
-	"github.com/denisaditya0/gokata/httpx/validate"
+	"github.com/denisaditya0/gokata/validate"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -283,7 +283,7 @@ func init() {
 import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
-	"github.com/denisaditya0/gokata/httpx/validate"
+	"github.com/denisaditya0/gokata/validate"
 	"github.com/denisaditya0/gokata/state"
 )
 
@@ -319,7 +319,7 @@ func init() {
 import (
 	"github.com/denisaditya0/gokata/httpx"
 	"github.com/denisaditya0/gokata/httpx/request"
-	"github.com/denisaditya0/gokata/httpx/validate"
+	"github.com/denisaditya0/gokata/validate"
 	"github.com/denisaditya0/gokata/state"
 )
 

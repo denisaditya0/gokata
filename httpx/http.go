@@ -1,6 +1,6 @@
 // Package httpx wraps net/http with the framework's policy: client, retry,
 // structured logging (redacted per §5.3), and the mode-aware executor. HTTP
-// response assertions live in httpx/validate.
+// response assertions live in validate.
 package httpx
 
 import (

@@ -186,6 +186,8 @@ func TestLatency(t *testing.T) {
 		t.Errorf("check = %+v", c)
 	}
 	mustFail(t, func() { Latency(sample(), 100*time.Millisecond) })
+	mustFail(t, func() { Latency(nil, time.Second) })
+	mustFail(t, func() { Latency(&response.Response{Error: errors.New("boom")}, time.Second) })
 }
 
 func TestSchema(t *testing.T) {
@@ -204,6 +206,120 @@ func TestSchema(t *testing.T) {
 	}
 	mustFail(t, func() { Schema(sample(), map[string]interface{}{"required": []interface{}{"missing"}}) })
 	mustFail(t, func() { Schema(sample(), map[string]interface{}{"type": 42}) })
+}
+
+func TestSchemaRejectsInvalidResponsesAndContentType(t *testing.T) {
+	schema := map[string]interface{}{
+		"type":       "object",
+		"required":   []interface{}{"id"},
+		"properties": map[string]interface{}{"id": map[string]interface{}{"type": "integer"}},
+	}
+	record(t)
+
+	mustFail(t, func() { Schema(nil, schema) })
+	mustFail(t, func() {
+		Schema(&response.Response{Error: errors.New("transport"), Header: jsonHeader("application/json")}, schema)
+	})
+	mustFail(t, func() {
+		Schema(&response.Response{
+			StatusCode: http.StatusOK, Header: jsonHeader("application/json"),
+			RawBody: []byte(`{"id":1}`), Truncated: true,
+		}, schema)
+	})
+	mustFail(t, func() { Schema(response.New(200, nil, []byte(`{"id":1}`), 0, false), schema) })
+	mustFail(t, func() {
+		Schema(response.New(200, jsonHeader("text/html"), []byte(`{"id":1}`), 0, false), schema)
+	})
+	mustFail(t, func() {
+		Schema(response.New(200, jsonHeader("application/json"), []byte(`{"id":`), 0, false), schema)
+	})
+	mustFail(t, func() {
+		Schema(response.New(200, jsonHeader("application/json"), []byte(`{"id":1}{"id":2}`), 0, false), schema)
+	})
+	mustFail(t, func() {
+		Schema(response.New(200, jsonHeader("application/problem+json"), []byte(`{"id":"wrong"}`), 0, false), schema)
+	})
+	Schema(response.New(200, jsonHeader("application/problem+json"), []byte(`{"id":1}`), 0, false), schema)
+}
+
+func TestSchemaPreservesNumberPrecision(t *testing.T) {
+	const large = int64(9007199254740993)
+	schema := map[string]interface{}{
+		"type": "object",
+		"properties": map[string]interface{}{
+			"n": map[string]interface{}{"type": "integer", "minimum": large},
+		},
+		"required": []interface{}{"n"},
+	}
+	record(t)
+	Schema(response.New(200, jsonHeader("application/json"), []byte(`{"n":9007199254740993}`), 0, false), schema)
+	mustFail(t, func() {
+		Schema(response.New(200, jsonHeader("application/json"), []byte(`{"n":9007199254740992}`), 0, false), schema)
+	})
+}
+
+func TestSchemaRejectsAdditionalProperties(t *testing.T) {
+	schema := map[string]interface{}{
+		"type":                 "object",
+		"properties":           map[string]interface{}{"id": map[string]interface{}{"type": "integer"}},
+		"required":             []interface{}{"id"},
+		"additionalProperties": false,
+	}
+	record(t)
+	Schema(response.New(200, jsonHeader("application/json"), []byte(`{"id":1}`), 0, false), schema)
+	mustFail(t, func() {
+		Schema(response.New(200, jsonHeader("application/json"), []byte(`{"id":1,"extra":true}`), 0, false), schema)
+	})
+}
+
+func TestSchemaEnforcesFormats(t *testing.T) {
+	schema := map[string]interface{}{
+		"type": "object",
+		"properties": map[string]interface{}{
+			"email": map[string]interface{}{"type": "string", "format": "email"},
+			"id":    map[string]interface{}{"type": "string", "format": "uuid"},
+		},
+		"required": []interface{}{"email", "id"},
+	}
+	record(t)
+	Schema(response.New(200, jsonHeader("application/json"),
+		[]byte(`{"email":"user@example.com","id":"123e4567-e89b-12d3-a456-426614174000"}`), 0, false), schema)
+	mustFail(t, func() {
+		Schema(response.New(200, jsonHeader("application/json"),
+			[]byte(`{"email":"not-an-email","id":"123e4567-e89b-12d3-a456-426614174000"}`), 0, false), schema)
+	})
+	mustFail(t, func() {
+		Schema(response.New(200, jsonHeader("application/json"),
+			[]byte(`{"email":"user@example.com","id":"not-a-uuid"}`), 0, false), schema)
+	})
+}
+
+func TestCompileSchemaCachesByContent(t *testing.T) {
+	first, err := compileSchema(map[string]interface{}{
+		"type": "object", "properties": map[string]interface{}{"a": map[string]interface{}{"type": "string"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := compileSchema(map[string]interface{}{
+		"properties": map[string]interface{}{"a": map[string]interface{}{"type": "string"}}, "type": "object",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Error("compiled schema was not reused for equal content")
+	}
+	if _, err := compileSchema(map[string]interface{}{"type": 42}); err == nil {
+		t.Fatal("invalid schema compiled")
+	}
+	if _, err := compileSchema(map[string]interface{}{"type": 42}); err == nil {
+		t.Fatal("invalid schema compiled on second call")
+	}
+}
+
+func jsonHeader(contentType string) http.Header {
+	return http.Header{"Content-Type": {contentType}}
 }
 
 func TestEventuallyConverges(t *testing.T) {
@@ -251,6 +367,75 @@ func TestEventuallyRecordsOnceWithoutWaiting(t *testing.T) {
 	}
 	if c := lastCheck(t, r); c.Kind != "eventually" || !c.Passed {
 		t.Errorf("check = %+v", c)
+	}
+}
+
+func TestJMESPathNotEmptyRejectsEmptyContainers(t *testing.T) {
+	data := map[string]interface{}{
+		"emptyString": "",
+		"emptyList":   []interface{}{},
+		"emptyMap":    map[string]interface{}{},
+		"zero":        0,
+		"false":       false,
+		"items":       []interface{}{1},
+	}
+	record(t)
+	mustFail(t, func() { JMESPathNotEmpty(data, "emptyString") })
+	mustFail(t, func() { JMESPathNotEmpty(data, "emptyList") })
+	mustFail(t, func() { JMESPathNotEmpty(data, "emptyMap") })
+	mustFail(t, func() { JMESPathNotEmpty(data, "missing") })
+	JMESPathNotEmpty(data, "zero")
+	JMESPathNotEmpty(data, "false")
+	JMESPathNotEmpty(data, "items")
+}
+
+func TestJMESPathGreaterThanRequiresNumber(t *testing.T) {
+	data := map[string]interface{}{
+		"title": "Item",
+		"flag":  true,
+		"total": 3,
+		"uint":  uint8(2),
+	}
+	record(t)
+	mustFail(t, func() { JMESPathGreaterThan(data, "title", -1) })
+	mustFail(t, func() { JMESPathGreaterThan(data, "flag", -1) })
+	mustFail(t, func() { JMESPathGreaterThan(data, "missing", -1) })
+	mustFail(t, func() { JMESPathGreaterThan(data, "total", 3) })
+	JMESPathGreaterThan(data, "total", 2)
+	JMESPathGreaterThan(data, "uint", 1)
+}
+
+func TestLengthRejectsUnsupportedTypes(t *testing.T) {
+	data := map[string]interface{}{
+		"items":  []interface{}{1, 2, 3},
+		"title":  "Item",
+		"total":  3,
+		"empty":  []interface{}{},
+		"mapped": map[string]interface{}{"a": 1},
+	}
+	record(t)
+	mustFail(t, func() { Length(data, "missing", 0) })
+	mustFail(t, func() { Length(data, "total", 0) })
+	mustFail(t, func() { Length(data, "title", 99) })
+	Length(data, "items", 3)
+	Length(data, "title", 4)
+	Length(data, "empty", 0)
+	Length(data, "mapped", 1)
+}
+
+func TestEventuallyLongIntervalStopsAtDeadline(t *testing.T) {
+	record(t)
+	start := time.Now()
+	mustFail(t, func() {
+		eventually(
+			func() *response.Response { return &response.Response{} },
+			20*time.Millisecond, time.Hour,
+			func(*response.Response) error { return errors.New("never") },
+			false,
+		)
+	})
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("Eventually with long interval slept %s past its deadline", elapsed)
 	}
 }
 

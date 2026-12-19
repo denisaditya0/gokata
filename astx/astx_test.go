@@ -148,7 +148,7 @@ func TestSharedAssertIsDedupedInRollup(t *testing.T) {
 
 import (
 	"github.com/denisaditya0/gokata/httpx/request"
-	"github.com/denisaditya0/gokata/httpx/validate"
+	"github.com/denisaditya0/gokata/validate"
 )
 
 func (s Steps) ExecuteThing(condition string) {
@@ -193,7 +193,7 @@ func (s Steps) ExecuteThing(string) {}
 func TestScanValidatePackageCalls(t *testing.T) {
 	dir := tempSteps(t, "x", `package x
 
-import "github.com/denisaditya0/gokata/httpx/validate"
+import "github.com/denisaditya0/gokata/validate"
 
 func (s Steps) ExecuteThing(condition string) {
 	resp := fetch()

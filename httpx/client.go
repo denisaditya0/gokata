@@ -148,7 +148,19 @@ func NewClient(cfg *config.Config) *Client {
 // NewTransport clones http.DefaultTransport and applies TLS and proxy. A nil
 // proxy keeps the environment proxy settings; nil tlsConfig keeps defaults.
 func NewTransport(tlsConfig *tls.Config, proxy func(*http.Request) (*url.URL, error)) *http.Transport {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          100,
+			IdleConnTimeout:       90 * time.Second,
+			TLSHandshakeTimeout:   10 * time.Second,
+			ExpectContinueTimeout: time.Second,
+		}
+	}
 	transport.MaxIdleConnsPerHost = 10
 	if tlsConfig != nil {
 		transport.TLSClientConfig = tlsConfig
@@ -219,7 +231,12 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	var reqBody interface{}
 	hasBody := req.Body != nil
 	if hasBody {
-		reqBodyBytes, _ = io.ReadAll(req.Body)
+		var readErr error
+		reqBodyBytes, readErr = io.ReadAll(req.Body)
+		_ = req.Body.Close()
+		if readErr != nil {
+			return &response.Response{Error: fmt.Errorf("httpx: read request body: %w", readErr)}
+		}
 		req.Body = io.NopCloser(bytes.NewBuffer(reqBodyBytes))
 		if len(reqBodyBytes) > 0 {
 			json.Unmarshal(reqBodyBytes, &reqBody)
