@@ -24,8 +24,8 @@ const (
 var next = map[State][]State{
 	Queued:       {Validating, Cancelled},
 	Validating:   {Provisioning, Failed, Error, Cancelled},
-	Provisioning: {Building, Error, Cancelled},
-	Building:     {Running, Error, Cancelled},
+	Provisioning: {Building, Error, TimedOut, Cancelled},
+	Building:     {Running, Error, TimedOut, Cancelled},
 	Running:      {Collecting, Passed, Failed, TimedOut, Error, Cancelled},
 	Collecting:   {Passed, Failed, Error, Cancelled},
 }

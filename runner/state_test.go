@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestTimedOutFromBuildPhases(t *testing.T) {
+	for _, steps := range [][]State{
+		{Validating, Provisioning, TimedOut},
+		{Validating, Provisioning, Building, TimedOut},
+	} {
+		m := New()
+		for _, step := range steps {
+			if err := m.Advance(step); err != nil {
+				t.Fatalf("%v: %v", steps, err)
+			}
+		}
+		if !m.State.Terminal() {
+			t.Errorf("%v: %s is not terminal", steps, m.State)
+		}
+	}
+}
+
 func TestMachineHappyPath(t *testing.T) {
 	m := New()
 	if m.State != Queued || m.State.Terminal() {

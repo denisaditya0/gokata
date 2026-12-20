@@ -23,6 +23,7 @@ import (
 type RunRequest struct {
 	Project        string              `json:"project,omitempty"`
 	Ref            string              `json:"ref"`
+	Timeout        string              `json:"timeout,omitempty"`
 	Mode           string              `json:"mode"`
 	Filter         string              `json:"filter"`
 	Labels         map[string][]string `json:"labels,omitempty"`
@@ -43,6 +44,9 @@ type Runner interface {
 type RequestValidator interface {
 	ValidateRequest(RunRequest) error
 }
+
+// errRunTimeout is the cancel cause when a run exceeds its deadline.
+var errRunTimeout = errors.New("serve: run deadline exceeded")
 
 // LocalRunner executes a compiled suite binary through the Executor port.
 type LocalRunner struct {
@@ -73,6 +77,13 @@ type LocalRunner struct {
 
 	// DefaultRef runs when a request omits ref; empty keeps ref required.
 	DefaultRef string
+	// RunTimeout bounds a run after validation; zero disables the deadline.
+	RunTimeout time.Duration
+	// MaxRunTimeout caps a request-supplied timeout; zero means no cap.
+	MaxRunTimeout time.Duration
+	// KillGrace is how long a stopped suite may take to exit before it is
+	// killed. Zero kills immediately.
+	KillGrace time.Duration
 
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
@@ -104,7 +115,35 @@ func (r *LocalRunner) ValidateRequest(req RunRequest) error {
 	if r.Workspace != nil && req.Ref == "" && r.DefaultRef == "" {
 		return fmt.Errorf("ref is required with the workspace runner")
 	}
-	return validateRef(req.Ref)
+	if err := validateRef(req.Ref); err != nil {
+		return err
+	}
+	return r.validateTimeout(req.Timeout)
+}
+
+func (r *LocalRunner) validateTimeout(value string) error {
+	if value == "" {
+		return nil
+	}
+	limit, err := time.ParseDuration(value)
+	if err != nil || limit <= 0 {
+		return fmt.Errorf("timeout must be a positive duration such as 30m")
+	}
+	if r.MaxRunTimeout > 0 && limit > r.MaxRunTimeout {
+		return fmt.Errorf("timeout %s exceeds the server maximum %s", limit, r.MaxRunTimeout)
+	}
+	return nil
+}
+
+// runLimit resolves the deadline: the request value, then the project/server
+// default. Zero means no deadline.
+func (r *LocalRunner) runLimit(req RunRequest) time.Duration {
+	if req.Timeout != "" {
+		if limit, err := time.ParseDuration(req.Timeout); err == nil && limit > 0 {
+			return limit
+		}
+	}
+	return r.RunTimeout
 }
 
 func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) error {
@@ -115,13 +154,13 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		run.Seed = req.Seed
 	}
 	// Register cancellation before any fetch/build work so a client can stop it.
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	runCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	r.mu.Lock()
 	if r.cancel == nil {
 		r.cancel = map[string]context.CancelFunc{}
 	}
-	r.cancel[run.ID] = cancel
+	r.cancel[run.ID] = func() { cancel(context.Canceled) }
 	r.mu.Unlock()
 	defer func() {
 		r.mu.Lock()
@@ -129,7 +168,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		r.mu.Unlock()
 	}()
 
-	storeCtx := context.WithoutCancel(ctx)
+	storeCtx := context.WithoutCancel(runCtx)
 	machine := runner.New()
 	opts := runOptions{
 		eventsOwner: r.EventsOwner, dataSource: r.DataSource,
@@ -152,18 +191,26 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	binary, dir := r.Binary, r.Dir
 	var templates report.Templates
 	if err := r.advance(storeCtx, &run, machine, runner.Validating); err != nil {
-		return r.finish(storeCtx, run, machine, "error", err)
+		return r.fail(storeCtx, runCtx, run, machine, err)
+	}
+	// The deadline starts after validation: queue wait and local validation are
+	// never charged to the suite.
+	if limit := r.runLimit(req); limit > 0 {
+		timer := time.AfterFunc(limit, func() {
+			cancel(fmt.Errorf("%w after %s", errRunTimeout, limit))
+		})
+		defer timer.Stop()
 	}
 	if r.Workspace != nil {
 		// Workspace runs always scope report templates to the checkout, even
 		// when it declares none, so server-startup templates cannot leak in.
 		templates = report.Templates{}
 		if err := r.advance(storeCtx, &run, machine, runner.Provisioning); err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, run.Ref, r.Auth)
 		if err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 		pkg := r.SuitePkg
 		if pkg == "" {
@@ -172,14 +219,14 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		run.SHA = sha // record the resolved commit even if the build fails
 		sourceDir := checkout
 		if err := r.advance(storeCtx, &run, machine, runner.Building); err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 		if r.Dev {
 			// Dev mode builds and runs from the live local repo, so uncommitted
 			// fixtures and config are visible too.
 			sourceDir = r.RepoURL
 			if head, headErr := workspace.Head(runCtx, sourceDir); headErr != nil {
-				return r.finish(storeCtx, run, machine, "error", headErr)
+				return r.fail(storeCtx, runCtx, run, machine, headErr)
 			} else {
 				run.SHA = head
 			}
@@ -188,7 +235,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			binary, err = r.Workspace.Binary(runCtx, r.RepoURL, checkout, sha, pkg)
 		}
 		if err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 		dir = sourceDir
 		// The suite being run decides its own ownership switches.
@@ -199,12 +246,12 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			}
 			cfg, err := config.Load(configPath)
 			if err != nil {
-				return r.finish(storeCtx, run, machine, "error", err)
+				return r.fail(storeCtx, runCtx, run, machine, err)
 			}
 			opts.applyConfig(cfg)
 			loaded, err := report.LoadTemplates(cfg.Plugins, sourceDir)
 			if err != nil {
-				return r.finish(storeCtx, run, machine, "error", err)
+				return r.fail(storeCtx, runCtx, run, machine, err)
 			}
 			if loaded != nil {
 				templates = loaded
@@ -215,29 +262,29 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		// A pre-built binary skips checkout/compile work but follows the same
 		// state machine so clients see a consistent lifecycle.
 		if err := r.advance(storeCtx, &run, machine, runner.Provisioning); err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 		if err := r.advance(storeCtx, &run, machine, runner.Building); err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 	}
 	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates, machine)
 }
 
-func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine) error {
-	storeCtx := context.WithoutCancel(ctx)
+func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine) error {
+	storeCtx := context.WithoutCancel(runCtx)
 	if templates != nil {
 		data, err := json.Marshal(templates)
 		if err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 		if err := r.Store.PutArtifact(storeCtx, run.ID, report.TemplatesArtifact, data); err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 	}
 	tmp, err := os.MkdirTemp("", "gokata-run-")
 	if err != nil {
-		return r.finish(storeCtx, run, machine, "error", err)
+		return r.fail(storeCtx, runCtx, run, machine, err)
 	}
 	defer os.RemoveAll(tmp)
 	eventsPath := filepath.Join(tmp, "events.jsonl")
@@ -287,20 +334,20 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 
 	if owner == "runner" {
 		if err := events.Truncate(eventsPath); err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 		if err := events.Append(eventsPath, events.EventSuiteStart, map[string]any{"mode": mode}); err != nil {
-			return r.finish(storeCtx, run, machine, "error", err)
+			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 	}
 	if err := r.advance(storeCtx, &run, machine, runner.Running); err != nil {
-		return r.finish(storeCtx, run, machine, "error", err)
+		return r.fail(storeCtx, runCtx, run, machine, err)
 	}
-	result, err := (executor.Cmd{}).Execute(ctx, executor.Request{
-		Binary: binary, Args: args, Env: env, Dir: dir,
+	result, err := (executor.Cmd{}).Execute(runCtx, executor.Request{
+		Binary: binary, Args: args, Env: env, Dir: dir, KillGrace: r.KillGrace,
 	})
 	if err := r.advance(storeCtx, &run, machine, runner.Collecting); err != nil {
-		return r.finish(storeCtx, run, machine, "error", err)
+		return r.fail(storeCtx, runCtx, run, machine, err)
 	}
 	if owner == "runner" {
 		if endErr := events.Append(eventsPath, events.EventSuiteEnd, nil); endErr != nil {
@@ -340,7 +387,28 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 			}
 		}
 	}
+	if errors.Is(context.Cause(runCtx), errRunTimeout) {
+		status = string(runner.TimedOut)
+		_ = r.Store.PutArtifact(storeCtx, run.ID, "timeout.txt", []byte(timeoutText(runCtx)))
+	}
 	return r.finish(storeCtx, run, machine, status, err)
+}
+
+// fail records an infrastructure failure; a fired deadline is its own outcome.
+func (r *LocalRunner) fail(ctx, runCtx context.Context, run store.Run, machine *runner.Machine, err error) error {
+	status := "error"
+	if errors.Is(err, errRunTimeout) || errors.Is(context.Cause(runCtx), errRunTimeout) {
+		status = string(runner.TimedOut)
+		_ = r.Store.PutArtifact(ctx, run.ID, "timeout.txt", []byte(timeoutText(runCtx)))
+	}
+	return r.finish(ctx, run, machine, status, err)
+}
+
+func timeoutText(ctx context.Context) string {
+	if cause := context.Cause(ctx); cause != nil {
+		return cause.Error()
+	}
+	return "run deadline exceeded"
 }
 
 // advance moves the machine and persists the intermediate status unless

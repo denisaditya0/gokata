@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/denisaditya0/gokata/astx"
 	"github.com/denisaditya0/gokata/config"
@@ -120,11 +121,22 @@ func runServe(args []string) int {
 	dataEnv := fs.String("data-env", "", "fixture environment passed to the suite (e.g. sit)")
 	dev := fs.Bool("dev", false, "dev mode: build cache keyed by working-tree content")
 	pprof := fs.Bool("pprof", false, "expose /debug/pprof/ on the API server")
+	runTimeout := fs.Duration("run-timeout", 30*time.Minute, "run deadline after validation (0 disables)")
+	maxRunTimeout := fs.Duration("max-run-timeout", 6*time.Hour, "cap for a request-supplied timeout (0 disables the cap)")
+	killGrace := fs.Duration("kill-grace", 10*time.Second, "how long a stopped suite may take to exit before it is killed")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if *binary != "" && *repo != "" {
 		fmt.Fprintln(os.Stderr, "serve: --binary and --repo are mutually exclusive")
+		return 2
+	}
+	if *runTimeout < 0 || *maxRunTimeout < 0 || *killGrace < 0 {
+		fmt.Fprintln(os.Stderr, "serve: --run-timeout, --max-run-timeout and --kill-grace must be non-negative")
+		return 2
+	}
+	if *maxRunTimeout > 0 && *runTimeout > *maxRunTimeout {
+		fmt.Fprintln(os.Stderr, "serve: --run-timeout must not exceed --max-run-timeout")
 		return 2
 	}
 	if *projects != "" {
@@ -228,6 +240,7 @@ func runServe(args []string) int {
 	case *binary != "":
 		srv.Runner = &serve.LocalRunner{
 			Binary: *binary, Store: st,
+			RunTimeout: *runTimeout, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace,
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 			DataEnv: *dataEnv, RunContext: cfg.RunContext,
 		}
@@ -252,7 +265,8 @@ func runServe(args []string) int {
 		}
 		runner := &serve.LocalRunner{
 			Store: st, Workspace: ws, RepoURL: repoURL, SuitePkg: *suitePkg,
-			Project:     "default",
+			Project:    "default",
+			RunTimeout: *runTimeout, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace,
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 			DataEnv: *dataEnv, RunContext: cfg.RunContext, Dev: *dev,
 		}
@@ -286,9 +300,14 @@ func runServe(args []string) int {
 		}
 		runners := make(map[string]serve.Runner, len(list))
 		for _, p := range list {
+			limit := p.Timeout
+			if limit == 0 {
+				limit = *runTimeout
+			}
 			runners[p.Name] = &serve.LocalRunner{
 				Store: st, Workspace: ws, RepoURL: p.Repo, SuitePkg: p.SuitePkg,
 				Project: p.Name, DefaultRef: p.Branch, Auth: p.Auth,
+				RunTimeout: limit, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace,
 				EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 				DataEnv: *dataEnv, RunContext: cfg.RunContext,
 			}

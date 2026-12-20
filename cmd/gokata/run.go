@@ -49,6 +49,7 @@ func runRun(args []string) int {
 	dataEnv := fs.String("data-env", "", "fixture environment passed to the suite (e.g. sit)")
 	seed := fs.Int64("seed", 0, "Ginkgo random seed (0 = random)")
 	flakeAttempts := fs.Int("flake-attempts", 0, "Ginkgo flake attempts per spec (0 = off)")
+	runTimeout := fs.Duration("run-timeout", 0, "run deadline (0 disables)")
 	if err := parseArgs(fs, args); err != nil {
 		return 2
 	}
@@ -56,8 +57,8 @@ func runRun(args []string) int {
 		fmt.Fprintln(os.Stderr, "run: --binary is required and --mode must be real, dry or scan")
 		return 2
 	}
-	if *seed < 0 || *flakeAttempts < 0 {
-		fmt.Fprintln(os.Stderr, "run: --seed and --flake-attempts must be non-negative")
+	if *seed < 0 || *flakeAttempts < 0 || *runTimeout < 0 {
+		fmt.Fprintln(os.Stderr, "run: --seed, --flake-attempts and --run-timeout must be non-negative")
 		return 2
 	}
 	cfg, err := config.Load(*configPath)
@@ -87,6 +88,7 @@ func runRun(args []string) int {
 	}
 	runner := &serve.LocalRunner{
 		Binary: *binary, Store: st,
+		RunTimeout: *runTimeout, KillGrace: 10 * time.Second,
 		EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 		DataEnv: *dataEnv, RunContext: cfg.RunContext,
 	}

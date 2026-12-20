@@ -831,6 +831,14 @@ Cancellation marks the run terminal and later transitions are ignored.
 | `passed` / `failed` | **test** outcome (from Ginkgo summary) | terminal |
 | `error` / `timed_out` / `cancelled` | **infra** outcome | terminal |
 
+**Deadlines (1.2.1).** `timed_out` is set by the run deadline, not by Ginkgo:
+`serve --run-timeout` (30m default, 0 disables), a project's `timeout:`, or a
+request's `timeout` (capped by `--max-run-timeout`). The clock starts after
+`validating`, so queue wait and local validation are never charged. It covers
+`provisioning`/`building`/`running`; a fired deadline is terminal immediately.
+Stopping sends SIGTERM to the suite's process group, waits `--kill-grace`, then
+SIGKILLs. On Windows the tree is ended with `taskkill /T /F`.
+
 **Test outcome ≠ infra outcome** — CI and the dashboard must treat them
 differently (a red build is not the same as a broken runner).
 
@@ -913,7 +921,7 @@ GET    /v1/source/status         dev checkout HEAD/key/dirty (0.6.17)
 POST   /v1/source/rebuild        prebuild the dev binary; no tests run (0.6.17)
 POST   /v1/lint                  {suite} → findings[]        (same engine as gokata lint)
 
-POST   /v1/runs                  {project?, ref?, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
+POST   /v1/runs                  {project?, ref?, timeout?, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
 GET    /v1/projects              configured project names, sorted (1.1.3)
 GET    /v1/projects/{p}/refs     branches, tags and the project's default branch (1.1.4); ?refresh=1 refetches
 GET    /v1/runs?status=&label=&project=&ref=&limit=&offset=
@@ -1023,7 +1031,7 @@ gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 # Emits are environment variables (GOKATA_EMIT), not a `scan` verb:
 #   GOKATA_MODE=scan GOKATA_EMIT=graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata gen    [--scenarios DIR] [--out FILE] [--package NAME]  # generate Ginkgo registrations
-gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL | --projects FILE] [--workspace DIR] [--suite-pkg PKG] [--data-env ENV] [--dev] [--pprof]
+gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL | --projects FILE] [--workspace DIR] [--suite-pkg PKG] [--data-env ENV] [--run-timeout DUR] [--max-run-timeout DUR] [--kill-grace DUR] [--dev] [--pprof]
 # --projects FILE: several repositories, each with suite_pkg and auth; --repo stays one project named "default"
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR

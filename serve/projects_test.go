@@ -35,6 +35,7 @@ projects:
     repo: git@github.com:org/core.git
     branch: develop
     suite_pkg: ./services/core/tests
+    timeout: 45m
 `)
 	list, err := LoadProjects(path)
 	if err != nil {
@@ -55,6 +56,9 @@ projects:
 	if list[1].Branch != "develop" {
 		t.Errorf("branch = %q, want develop", list[1].Branch)
 	}
+	if list[1].Timeout != 45*time.Minute {
+		t.Errorf("timeout = %s, want 45m", list[1].Timeout)
+	}
 }
 
 func TestLoadProjectsRejectsBadFiles(t *testing.T) {
@@ -69,6 +73,7 @@ func TestLoadProjectsRejectsBadFiles(t *testing.T) {
 		{"no repo", "projects:\n  core:\n    suite_pkg: x\n", "repo"},
 		{"branch is a commit", "projects:\n  core:\n    repo: host:r.git\n    branch: abcdef1\n", "branch"},
 		{"bad branch", "projects:\n  core:\n    repo: host:r.git\n    branch: a..b\n", "branch"},
+		{"bad timeout", "projects:\n  core:\n    repo: host:r.git\n    timeout: soon\n", "timeout"},
 	}
 	for _, tc := range cases {
 		_, err := LoadProjects(writeProjectsFile(t, tc.body))
@@ -320,6 +325,25 @@ func TestIdempotencyKeyIsNamespacedByProject(t *testing.T) {
 	}
 	if counts["a"] != 1 || counts["b"] != 1 {
 		t.Errorf("runs per project = %v", counts)
+	}
+}
+
+func TestRunRequestTimeoutValidation(t *testing.T) {
+	r := &LocalRunner{Workspace: &workspace.Workspace{}, MaxRunTimeout: time.Hour}
+	if err := r.ValidateRequest(RunRequest{Ref: "abcdef1", Timeout: "30m"}); err != nil {
+		t.Errorf("30m rejected: %v", err)
+	}
+	for _, bad := range []string{"3x", "-1m", "2h"} {
+		if err := r.ValidateRequest(RunRequest{Ref: "abcdef1", Timeout: bad}); err == nil {
+			t.Errorf("timeout %q accepted", bad)
+		}
+	}
+	if got := r.runLimit(RunRequest{Timeout: "45m"}); got != 45*time.Minute {
+		t.Errorf("request limit = %s", got)
+	}
+	fallback := &LocalRunner{RunTimeout: time.Minute}
+	if got := fallback.runLimit(RunRequest{}); got != time.Minute {
+		t.Errorf("default limit = %s", got)
 	}
 }
 

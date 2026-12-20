@@ -86,6 +86,27 @@ func helperRequest(mode string, timeout time.Duration) Request {
 	}
 }
 
+func TestExecuteTerminatesOnDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	result, err := (Cmd{}).Execute(ctx, Request{
+		Binary:    os.Args[0],
+		Args:      []string{"-test.run=^TestHelperProcess$", "--"},
+		Env:       []string{"GO_EXEC_HELPER=sleep"},
+		KillGrace: 100 * time.Millisecond,
+	})
+	if err == nil {
+		t.Fatal("a deadline must be an error")
+	}
+	if !result.Terminated {
+		t.Error("result.Terminated = false")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("termination took %s", elapsed)
+	}
+}
+
 func TestCmdExecute(t *testing.T) {
 	r, err := (Cmd{}).Execute(context.Background(), helperRequest("ok", 5*time.Second))
 	if err != nil {

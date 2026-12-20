@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/denisaditya0/gokata/secrets"
@@ -21,6 +23,9 @@ type Request struct {
 	Env     []string
 	Dir     string
 	Timeout time.Duration
+	// KillGrace is how long a terminate signal may take before the process
+	// tree is killed. Zero kills immediately.
+	KillGrace time.Duration
 }
 
 // Result keeps the test outcome (exit code) separate from executor errors.
@@ -29,6 +34,8 @@ type Result struct {
 	Stdout   []byte
 	Stderr   []byte
 	Duration time.Duration
+	// Terminated reports that the context ended and the process was stopped.
+	Terminated bool
 }
 
 // Executor spawns a suite binary and returns its outcome.
@@ -64,29 +71,104 @@ func (Cmd) Execute(ctx context.Context, req Request) (Result, error) {
 	}
 
 	start := time.Now()
-	cmd := exec.CommandContext(ctx, req.Binary, req.Args...)
+	cmd := exec.Command(req.Binary, req.Args...)
 	cmd.Dir = req.Dir
 	cmd.Env = append(inheritedEnv(), req.Env...)
+	// Own the pipes: with an io.Writer, Wait also waits for the copy goroutines,
+	// so a killed suite that leaked a handle would delay the run. Reading them
+	// ourselves keeps termination prompt and bounds output collection.
+	stdoutR, stdoutW, err := os.Pipe()
+	if err != nil {
+		return Result{}, fmt.Errorf("executor: %s: %w", req.Binary, err)
+	}
+	stderrR, stderrW, err := os.Pipe()
+	if err != nil {
+		_ = stdoutR.Close()
+		_ = stdoutW.Close()
+		return Result{}, fmt.Errorf("executor: %s: %w", req.Binary, err)
+	}
+	cmd.Stdout = stdoutW
+	cmd.Stderr = stderrW
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	var readers sync.WaitGroup
+	readers.Add(2)
+	go func() {
+		defer readers.Done()
+		_, _ = io.Copy(&stdout, stdoutR)
+	}()
+	go func() {
+		defer readers.Done()
+		_, _ = io.Copy(&stderr, stderrR)
+	}()
+	configureTermination(cmd)
 
-	err := cmd.Run()
+	if err := cmd.Start(); err != nil {
+		_ = stdoutW.Close()
+		_ = stderrW.Close()
+		_ = stdoutR.Close()
+		_ = stderrR.Close()
+		readers.Wait()
+		return Result{}, fmt.Errorf("executor: %s: %w", req.Binary, err)
+	}
+	_ = stdoutW.Close()
+	_ = stderrW.Close()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+
+	var waitErr error
+	terminated := false
+	select {
+	case waitErr = <-done:
+	case <-ctx.Done():
+		terminated = true
+		if gracefulStop(cmd) && req.KillGrace > 0 {
+			timer := time.NewTimer(req.KillGrace)
+			select {
+			case waitErr = <-done:
+				timer.Stop()
+			case <-timer.C:
+				forceStop(cmd)
+				waitErr = <-done
+			}
+		} else {
+			forceStop(cmd)
+			waitErr = <-done
+		}
+	}
+
+	collected := make(chan struct{})
+	go func() {
+		readers.Wait()
+		close(collected)
+	}()
+	select {
+	case <-collected:
+	case <-time.After(250 * time.Millisecond):
+		_ = stdoutR.Close()
+		_ = stderrR.Close()
+		<-collected
+	}
+
 	result := Result{
-		Stdout:   stdout.Bytes(),
-		Stderr:   stderr.Bytes(),
-		Duration: time.Since(start),
+		Stdout:     stdout.Bytes(),
+		Stderr:     stderr.Bytes(),
+		Duration:   time.Since(start),
+		Terminated: terminated,
 	}
-	if ctx.Err() != nil {
-		return result, fmt.Errorf("executor: %s: %w", req.Binary, ctx.Err())
+	if terminated {
+		cause := context.Cause(ctx)
+		if cause == nil {
+			cause = ctx.Err()
+		}
+		return result, fmt.Errorf("executor: %s: %w", req.Binary, cause)
 	}
-	if err == nil {
+	if waitErr == nil {
 		return result, nil
 	}
 	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if errors.As(waitErr, &exit) {
 		result.ExitCode = exit.ExitCode()
 		return result, nil
 	}
-	return Result{}, fmt.Errorf("executor: %s: %w", req.Binary, err)
+	return Result{}, fmt.Errorf("executor: %s: %w", req.Binary, waitErr)
 }

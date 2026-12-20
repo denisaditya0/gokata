@@ -167,6 +167,23 @@ Older suites can set `events.owner: hooks` and `data.source: hooks` to keep
 client hooks in charge. Pass a fixture environment with `--data-env` on the
 runner or via the `run_context` label on `POST /v1/runs`.
 
+## Deadlines and termination
+
+`serve --run-timeout 30m` bounds a run after validation; `0` disables it. A
+project may set `timeout:` in `projects.yml`, and a request may send
+`"timeout": "20m"` up to `--max-run-timeout` (6h default, `0` disables the cap).
+`gokata run` accepts `--run-timeout` too, defaulting to no deadline.
+
+When the deadline fires the run becomes `timed_out`. Its artifacts are kept
+(`events.jsonl`, any partial `ginkgo.json`) plus `timeout.txt`; a partial report
+never turns a timed-out run into `passed`. `POST /v1/runs/{id}/cancel` stops a
+run as `cancelled` instead.
+
+Stopping a suite sends SIGTERM to its process group on Unix, waits
+`--kill-grace` (10s default), then SIGKILLs. On Windows the tree is ended with
+`taskkill /T /F`. Size `--run-timeout` above your slowest legitimate suite: the
+same clock covers a hung fetch or build.
+
 ## Auth and TLS
 
 Basic auth is optional. Set both `GOKATA_AUTH_USER` and `GOKATA_AUTH_PASSWORD`

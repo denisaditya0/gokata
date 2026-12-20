@@ -6,9 +6,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/report"
@@ -18,6 +20,13 @@ import (
 )
 
 func gitSuiteFixture(t *testing.T) (string, string) {
+	t.Helper()
+	return gitSuiteFixtureSleeping(t, 0)
+}
+
+// gitSuiteFixtureSleeping builds a fixture suite whose one test sleeps, so a
+// deadline can fire while it runs.
+func gitSuiteFixtureSleeping(t *testing.T, sleep time.Duration) (string, string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -45,13 +54,18 @@ func gitSuiteFixture(t *testing.T) (string, string) {
 			t.Fatal(err)
 		}
 	}
+	suiteImport, suiteSleep := "", ""
+	if sleep > 0 {
+		suiteImport = "\n\t\"time\""
+		suiteSleep = "time.Sleep(" + strconv.FormatInt(int64(sleep), 10) + ")"
+	}
 	write("go.mod", "module example.com/fixture\n\ngo 1.27.5\n")
 	write(filepath.Join("tests", "scenarios", "suite_test.go"), `package scenarios
 
 import (
 	"flag"
 	"os"
-	"testing"
+	"testing"`+suiteImport+`
 )
 
 var report = flag.String("ginkgo.json-report", "", "")
@@ -64,7 +78,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestScenario(t *testing.T) {}
+func TestScenario(t *testing.T) { `+suiteSleep+` }
 `)
 	run("add", ".")
 	run("commit", "-q", "-m", "fixture")
@@ -284,6 +298,75 @@ func TestWorkspaceRunnerRunsDefaultBranch(t *testing.T) {
 	}
 	if stored.Status != "passed" || stored.SHA != sha || stored.Ref != branch {
 		t.Errorf("run = %+v, want passed at %s on %s", stored, sha, branch)
+	}
+}
+
+func TestWorkspaceRunnerTimesOut(t *testing.T) {
+	repo, sha := gitSuiteFixtureSleeping(t, 60*time.Second)
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{
+		Store: st, Workspace: ws, RepoURL: repo, SuitePkg: "./tests/scenarios",
+		Project: "core", RunTimeout: 4 * time.Second, KillGrace: 2 * time.Second,
+	}
+	run := store.Run{ID: "slow-1", Status: "queued"}
+	start := time.Now()
+	if err := runner.Start(context.Background(), run, RunRequest{Ref: sha, Mode: "real"}); err == nil {
+		t.Fatal("a deadline must surface an error")
+	}
+	if elapsed := time.Since(start); elapsed > 45*time.Second {
+		t.Errorf("timeout took %s", elapsed)
+	}
+	stored, err := st.Get(context.Background(), "slow-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != "timed_out" {
+		if raw, aerr := st.GetArtifact(context.Background(), "slow-1", "error.txt"); aerr == nil {
+			t.Logf("error artifact: %s", raw)
+		}
+		t.Errorf("status = %q, want timed_out", stored.Status)
+	}
+	if _, err := st.GetArtifact(context.Background(), "slow-1", "timeout.txt"); err != nil {
+		t.Errorf("timeout artifact missing: %v", err)
+	}
+}
+
+func TestWorkspaceRunnerCancelIsNotTimeout(t *testing.T) {
+	repo, sha := gitSuiteFixtureSleeping(t, 60*time.Second)
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{
+		Store: st, Workspace: ws, RepoURL: repo, SuitePkg: "./tests/scenarios",
+		Project: "core", KillGrace: time.Second,
+	}
+	run := store.Run{ID: "cancel-1", Status: "queued"}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		cancel()
+	}()
+	if err := runner.Start(ctx, run, RunRequest{Ref: sha, Mode: "real"}); err == nil {
+		t.Fatal("cancellation must surface an error")
+	}
+	stored, err := st.Get(context.Background(), "cancel-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status == "timed_out" || stored.Status == "passed" {
+		t.Errorf("status = %q, want neither timed_out nor passed", stored.Status)
 	}
 }
 
