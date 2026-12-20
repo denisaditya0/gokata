@@ -19,7 +19,7 @@ func runContract(t *testing.T, newStore func(*testing.T) store.Store) {
 		defer closer.Close()
 	}
 
-	older := store.Run{ID: "run-a", Seed: 99, Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
+	older := store.Run{ID: "run-a", Project: "core", Repo: "https://host/suite", Ref: "main", Seed: 99, Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
 	newer := store.Run{ID: "run-b", Status: "failed", CreatedAt: time.Now()}
 	for _, run := range []store.Run{newer, older} {
 		if err := s.Put(ctx, run); err != nil {
@@ -29,6 +29,9 @@ func runContract(t *testing.T, newStore func(*testing.T) store.Store) {
 	got, err := s.Get(ctx, "run-a")
 	if err != nil || got.Status != "passed" || got.Seed != 99 || got.Labels["stage"][0] != "sit" {
 		t.Fatalf("Get(run-a) = %+v, %v", got, err)
+	}
+	if got.Project != "core" || got.Repo != "https://host/suite" || got.Ref != "main" {
+		t.Errorf("identity = %q/%q/%q", got.Project, got.Repo, got.Ref)
 	}
 	runs, err := s.List(ctx)
 	if err != nil || len(runs) != 2 || runs[0].ID != "run-a" || runs[1].ID != "run-b" {
@@ -153,13 +156,20 @@ func TestSQLiteMigratesLegacyRunsTable(t *testing.T) {
 	if err != nil || run.Seed != 0 || run.Status != "passed" {
 		t.Fatalf("legacy run = %+v, %v", run, err)
 	}
+	if run.Project != "" || run.Repo != "" || run.Ref != "" {
+		t.Errorf("legacy run gained identity = %+v", run)
+	}
 	run.Seed = 123
+	run.Project, run.Repo, run.Ref = "legacy", "https://host/suite", "main"
 	if err := db.Put(ctx, run); err != nil {
 		t.Fatal(err)
 	}
 	run, err = db.Get(ctx, "run-old")
 	if err != nil || run.Seed != 123 {
 		t.Fatalf("migrated run = %+v, %v", run, err)
+	}
+	if run.Project != "legacy" || run.Repo != "https://host/suite" || run.Ref != "main" {
+		t.Errorf("migrated identity = %q/%q/%q", run.Project, run.Repo, run.Ref)
 	}
 }
 

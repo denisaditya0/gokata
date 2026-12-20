@@ -16,7 +16,7 @@ func runStoreContract(t *testing.T, newStore func(*testing.T) Store) {
 		defer closer.Close()
 	}
 
-	older := Run{ID: "run-a", Seed: 99, Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
+	older := Run{ID: "run-a", Project: "core", Repo: "https://host/suite", Ref: "main", Seed: 99, Status: "passed", CreatedAt: time.Now().Add(-time.Hour), Labels: map[string][]string{"stage": {"sit"}}}
 	newer := Run{ID: "run-b", Status: "failed", CreatedAt: time.Now()}
 	for _, run := range []Run{newer, older} {
 		if err := s.Put(ctx, run); err != nil {
@@ -26,6 +26,9 @@ func runStoreContract(t *testing.T, newStore func(*testing.T) Store) {
 	got, err := s.Get(ctx, "run-a")
 	if err != nil || got.Status != "passed" || got.Seed != 99 || got.Labels["stage"][0] != "sit" {
 		t.Fatalf("Get(run-a) = %+v, %v", got, err)
+	}
+	if got.Project != "core" || got.Repo != "https://host/suite" || got.Ref != "main" {
+		t.Errorf("identity = %q/%q/%q", got.Project, got.Repo, got.Ref)
 	}
 	runs, err := s.List(ctx)
 	if err != nil || len(runs) != 2 || runs[0].ID != "run-a" || runs[1].ID != "run-b" {
