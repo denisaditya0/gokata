@@ -92,6 +92,31 @@ func intParam(r *http.Request, name string, fallback, min, max int) (int, error)
 
 // collectPoints reads the latest terminal runs and maps them to trend points.
 // Only spec names and states leave the artifacts; messages never leave.
+// scopeToDefaultBranch keeps trend input comparable: with a project but no
+// explicit ref, only that project's default branch counts. Without a project
+// every run stays in play.
+func (s *Server) scopeToDefaultBranch(runs []store.Run, r *http.Request) []store.Run {
+	project := r.URL.Query().Get("project")
+	if project == "" || r.URL.Query().Get("ref") != "" {
+		return runs
+	}
+	defaults, ok := s.Runner.(ProjectDefaults)
+	if !ok {
+		return runs
+	}
+	def := defaults.DefaultBranch(project)
+	if def == "" {
+		return runs
+	}
+	out := runs[:0]
+	for _, run := range runs {
+		if run.Ref == def {
+			out = append(out, run)
+		}
+	}
+	return out
+}
+
 func (s *Server) collectPoints(r *http.Request, window int) ([]trend.Point, error) {
 	runs, err := s.Store.List(r.Context())
 	if err != nil {
@@ -101,6 +126,7 @@ func (s *Server) collectPoints(r *http.Request, window int) ([]trend.Point, erro
 	if err != nil {
 		return nil, err
 	}
+	runs = s.scopeToDefaultBranch(runs, r)
 	terminal := []store.Run{}
 	for _, run := range runs {
 		switch run.Status {

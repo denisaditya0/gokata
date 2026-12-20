@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -138,7 +139,7 @@ func TestProjectRefsEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := &LocalRunner{Store: st, Workspace: ws, RepoURL: repo, Project: "core", DefaultRef: "main"}
-	p, err := NewProjects(map[string]*LocalRunner{"core": runner})
+	p, err := NewProjects(map[string]Runner{"core": runner})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +159,167 @@ func TestProjectRefsEndpoint(t *testing.T) {
 	}
 	if rec := request(t, s.Handler(), "GET", "/v1/projects/nope/refs", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown project refs = %d, want 404", rec.Code)
+	}
+}
+
+func TestRunsFilterByProjectAndRef(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, run := range []store.Run{
+		{ID: "a-main", Project: "a", Ref: "main", Status: "passed"},
+		{ID: "a-feat", Project: "a", Ref: "feat/x", Status: "failed"},
+		{ID: "b-main", Project: "b", Ref: "main", Status: "passed"},
+		{ID: "legacy", Status: "passed"},
+	} {
+		run.CreatedAt = now
+		run.UpdatedAt = now
+		if err := st.Put(context.Background(), run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(st, suite.Model{})
+	h := s.Handler()
+
+	ids := func(query string) []string {
+		t.Helper()
+		rec := request(t, h, "GET", "/v1/runs"+query, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /v1/runs%s = %d %s", query, rec.Code, rec.Body.String())
+		}
+		var runs []store.Run
+		if err := json.Unmarshal(rec.Body.Bytes(), &runs); err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, run := range runs {
+			out = append(out, run.ID)
+		}
+		sort.Strings(out)
+		return out
+	}
+
+	if got := ids(""); len(got) != 4 {
+		t.Errorf("unfiltered = %v", got)
+	}
+	if got := ids("?project=a"); strings.Join(got, ",") != "a-feat,a-main" {
+		t.Errorf("project=a = %v", got)
+	}
+	if got := ids("?project=a&ref=main"); strings.Join(got, ",") != "a-main" {
+		t.Errorf("project=a&ref=main = %v", got)
+	}
+	if got := ids("?ref=main"); strings.Join(got, ",") != "a-main,b-main" {
+		t.Errorf("ref=main = %v", got)
+	}
+	if got := ids("?project=missing"); len(got) != 0 {
+		t.Errorf("unknown project = %v", got)
+	}
+
+	rec := request(t, h, "GET", "/v1/runs?project=a", "")
+	if got := rec.Header().Get("X-Total-Count"); got != "2" {
+		t.Errorf("X-Total-Count = %q, want 2", got)
+	}
+}
+
+func TestTrendScopesToProjectDefaultBranch(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, run := range []store.Run{
+		{ID: "a-main-1", Project: "a", Ref: "main", Status: "passed"},
+		{ID: "a-feat-1", Project: "a", Ref: "feat/x", Status: "failed"},
+		{ID: "a-main-2", Project: "a", Ref: "main", Status: "failed"},
+		{ID: "b-main-1", Project: "b", Ref: "main", Status: "passed"},
+	} {
+		run.CreatedAt = now
+		run.UpdatedAt = now
+		if err := st.Put(context.Background(), run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(st, suite.Model{})
+	s.Runner = &LocalRunner{Store: st, Project: "a", DefaultRef: "main"}
+	h := s.Handler()
+
+	total := func(path string) int {
+		t.Helper()
+		rec := request(t, h, "GET", path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", path, rec.Code, rec.Body.String())
+		}
+		var response trendResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		sum := 0
+		for _, bucket := range response.Buckets {
+			sum += bucket.Runs
+		}
+		return sum
+	}
+
+	if got := total("/v1/runs/trend?project=a&window=10&buckets=3"); got != 2 {
+		t.Errorf("project trend counted %d runs, want only the 2 default-branch runs", got)
+	}
+	if got := total("/v1/runs/trend?project=a&ref=feat/x&window=10&buckets=3"); got != 1 {
+		t.Errorf("explicit ref trend counted %d runs, want 1", got)
+	}
+	if got := total("/v1/runs/trend?window=10&buckets=3"); got != 4 {
+		t.Errorf("unscoped trend counted %d runs, want 4", got)
+	}
+}
+
+func TestIdempotencyKeyIsNamespacedByProject(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &fakeRunner{store: st}
+	b := &fakeRunner{store: st}
+	p, err := NewProjects(map[string]Runner{"a": a, "b": b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(st, suite.Model{})
+	s.Runner = p
+	h := s.Handler()
+
+	post := func(project string) string {
+		t.Helper()
+		body := `{"project":"` + project + `","ref":"abcdef1","idempotencyKey":"ci-retry-1"}`
+		rec := request(t, h, "POST", "/v1/runs", body)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("POST %s = %d %s", project, rec.Code, rec.Body.String())
+		}
+		var out map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out["runId"]
+	}
+
+	first := post("a")
+	if again := post("a"); again != first {
+		t.Errorf("same project key produced %q then %q", first, again)
+	}
+	other := post("b")
+	if other == first {
+		t.Errorf("the same key in another project reused run %q", first)
+	}
+	runs, err := st.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, run := range runs {
+		counts[run.Project]++
+	}
+	if counts["a"] != 1 || counts["b"] != 1 {
+		t.Errorf("runs per project = %v", counts)
 	}
 }
 
@@ -186,7 +348,7 @@ func TestCheckoutConfigTunesOnlyRunOptions(t *testing.T) {
 
 func TestProjectsResolveAndValidate(t *testing.T) {
 	a, b := newRunner(t, "a"), newRunner(t, "b")
-	p, err := NewProjects(map[string]*LocalRunner{"a": a, "b": b})
+	p, err := NewProjects(map[string]Runner{"a": a, "b": b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +373,7 @@ func TestProjectsResolveAndValidate(t *testing.T) {
 }
 
 func TestProjectsSingleProjectIsDefault(t *testing.T) {
-	p, err := NewProjects(map[string]*LocalRunner{"core": newRunner(t, "core")})
+	p, err := NewProjects(map[string]Runner{"core": newRunner(t, "core")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +396,7 @@ func TestProjectsCancelRoutesToOwner(t *testing.T) {
 		"run-1": func() { stopped = true },
 	}}
 	b := &LocalRunner{Store: st, Project: "b"}
-	p, err := NewProjects(map[string]*LocalRunner{"a": a, "b": b})
+	p, err := NewProjects(map[string]Runner{"a": a, "b": b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,9 +418,9 @@ func TestProjectsCancelWithoutOwnerStillMarksCancelled(t *testing.T) {
 	if err := st.Put(context.Background(), store.Run{ID: "run-2", Project: "b", Status: "running", CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	p, err := NewProjects(map[string]*LocalRunner{
-		"a": {Store: st, Project: "a"},
-		"b": {Store: st, Project: "b"},
+	p, err := NewProjects(map[string]Runner{
+		"a": &LocalRunner{Store: st, Project: "a"},
+		"b": &LocalRunner{Store: st, Project: "b"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +435,7 @@ func TestProjectsCancelWithoutOwnerStillMarksCancelled(t *testing.T) {
 }
 
 func TestProjectsEndpointListsNames(t *testing.T) {
-	p, err := NewProjects(map[string]*LocalRunner{
+	p, err := NewProjects(map[string]Runner{
 		"b": newRunner(t, "b"),
 		"a": newRunner(t, "a"),
 	})
@@ -307,7 +469,7 @@ func TestPostRunResolvesProject(t *testing.T) {
 	runner := func(name string) *LocalRunner {
 		return &LocalRunner{Store: st, Project: name, Binary: filepath.Join(t.TempDir(), "missing-suite")}
 	}
-	p, err := NewProjects(map[string]*LocalRunner{"a": runner("a"), "b": runner("b")})
+	p, err := NewProjects(map[string]Runner{"a": runner("a"), "b": runner("b")})
 	if err != nil {
 		t.Fatal(err)
 	}

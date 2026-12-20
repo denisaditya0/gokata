@@ -79,6 +79,8 @@ func filterRuns(runs []store.Run, r *http.Request) ([]store.Run, error) {
 			statuses[status] = true
 		}
 	}
+	project := r.URL.Query().Get("project")
+	ref := r.URL.Query().Get("ref")
 	labels, err := parseLabelFilters(r)
 	if err != nil {
 		return nil, err
@@ -86,6 +88,12 @@ func filterRuns(runs []store.Run, r *http.Request) ([]store.Run, error) {
 	filtered := []store.Run{}
 	for _, run := range runs {
 		if len(statuses) > 0 && !statuses[run.Status] {
+			continue
+		}
+		if project != "" && run.Project != project {
+			continue
+		}
+		if ref != "" && run.Ref != ref {
 			continue
 		}
 		match := true

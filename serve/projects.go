@@ -46,6 +46,11 @@ type ProjectRefs interface {
 	Refs(ctx context.Context, project string, refresh bool) (workspace.Refs, error)
 }
 
+// ProjectDefaults reports a project's configured default ref.
+type ProjectDefaults interface {
+	DefaultBranch(project string) string
+}
+
 var projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 type projectsFile struct {
@@ -155,19 +160,19 @@ func resolvePath(base, value string) string {
 
 // Projects routes runs to the runner that owns their project.
 type Projects struct {
-	byName map[string]*LocalRunner
+	byName map[string]Runner
 	order  []string
 
 	mu    sync.Mutex
-	owner map[string]*LocalRunner
+	owner map[string]Runner
 }
 
 // NewProjects builds a dispatcher over one runner per project.
-func NewProjects(runners map[string]*LocalRunner) (*Projects, error) {
+func NewProjects(runners map[string]Runner) (*Projects, error) {
 	if len(runners) == 0 {
 		return nil, fmt.Errorf("serve: no projects configured")
 	}
-	p := &Projects{byName: runners, owner: map[string]*LocalRunner{}}
+	p := &Projects{byName: runners, owner: map[string]Runner{}}
 	for name := range runners {
 		p.order = append(p.order, name)
 	}
@@ -196,7 +201,23 @@ func (p *Projects) Refs(ctx context.Context, project string, refresh bool) (work
 	if !ok {
 		return workspace.Refs{}, fmt.Errorf("%w %q", ErrUnknownProject, project)
 	}
-	return runner.Refs(ctx, project, refresh)
+	provider, ok := runner.(ProjectRefs)
+	if !ok {
+		return workspace.Refs{}, fmt.Errorf("serve: project %q has no repository", project)
+	}
+	return provider.Refs(ctx, project, refresh)
+}
+
+// DefaultBranch implements ProjectDefaults.
+func (p *Projects) DefaultBranch(project string) string {
+	runner, ok := p.byName[project]
+	if !ok {
+		return ""
+	}
+	if defaults, ok := runner.(ProjectDefaults); ok {
+		return defaults.DefaultBranch(project)
+	}
+	return ""
 }
 
 // Names implements ProjectLister.
@@ -207,7 +228,10 @@ func (p *Projects) ValidateRequest(req RunRequest) error {
 	if err != nil {
 		return err
 	}
-	return p.byName[name].ValidateRequest(req)
+	if validator, ok := p.byName[name].(RequestValidator); ok {
+		return validator.ValidateRequest(req)
+	}
+	return nil
 }
 
 func (p *Projects) Start(ctx context.Context, run store.Run, req RunRequest) error {

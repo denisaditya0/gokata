@@ -284,7 +284,7 @@ func runServe(args []string) int {
 			fmt.Fprintf(os.Stderr, "serve: %v\n", err)
 			return 1
 		}
-		runners := make(map[string]*serve.LocalRunner, len(list))
+		runners := make(map[string]serve.Runner, len(list))
 		for _, p := range list {
 			runners[p.Name] = &serve.LocalRunner{
 				Store: st, Workspace: ws, RepoURL: p.Repo, SuitePkg: p.SuitePkg,

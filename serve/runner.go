@@ -401,6 +401,14 @@ func (r *LocalRunner) Refs(ctx context.Context, project string, refresh bool) (w
 	return r.Workspace.Refs(ctx, r.RepoURL, r.Auth, r.DefaultRef, refresh)
 }
 
+// DefaultBranch implements ProjectDefaults.
+func (r *LocalRunner) DefaultBranch(project string) string {
+	if project != "" && r.Project != "" && project != r.Project {
+		return ""
+	}
+	return r.DefaultRef
+}
+
 func (r *LocalRunner) Cancel(ctx context.Context, id string) error {
 	r.mu.Lock()
 	cancel := r.cancel[id]

@@ -1,10 +1,11 @@
 # Design proposal — multi-repo runner and ref selection (v1.1.0)
 
 > **Status: accepted, in progress — 1.1.1 (run identity), 1.1.2 (repo-keyed
-> workspace), 1.1.3 (project registry + auth) and 1.1.4 (ref selection)
-> landed.** This is not a milestone handoff: per `docs/handoffs/README.md` the
-> `v1.1.0` handoff is written at the tag in its five-section form. This
-> document is the review artifact per DESIGN §13.
+> workspace), 1.1.3 (project registry + auth), 1.1.4 (ref selection) and 1.1.5
+> (store filters, idempotency, trend scoping) landed.** This is not a
+> milestone handoff: per `docs/handoffs/README.md` the `v1.1.0` handoff is
+> written at the tag in its five-section form. This document is the review
+> artifact per DESIGN §13.
 > Baseline: released `v1.0.0` (`7844a36`, phase 10 closed). Single Go module
 > `github.com/denisaditya0/gokata` at the repo root. `/v1` and the suite schema
 > are frozen (DESIGN §6, §4.2); additive fields and routes are allowed in v1.x.
@@ -142,17 +143,20 @@ its own config.
 
 ### 5. Store routing
 
-One `store.Store` per project, routed by name. Keeps `trend/`, history and
-flakes untouched — they stay per-project by construction, which is the honest
-default. Cross-project listing is a fan-out over N stores (N is small). Namespace
-idempotency keys as `project|key` (`serve/queue.go:31-63`), or the same CI retry
-key in two repos dedupes into one run.
+One `store.Store` for the whole server, filtered by `project` and `ref` in
+`filterRuns` — not one store per project. A run's id is global, so
+`GET /v1/runs/{id}` stays a single `Get`; retention, backup and the console's
+cross-project view stay single-copy. The `Store` port does not change.
 
-`GET /v1/runs/trend` and `/flakes` project over the store's runs filtered only by
-the label query (`serve/trend.go:30,100`); there is no repo, project or ref
-dimension to filter on today. Scope both to canonical repo and default branch by
-default, widenable with `?ref=` once `Ref` exists (unit 1.1.1). Without this,
-pass rate mixes `main` with every feature branch.
+`GET /v1/runs/trend` and `/flakes` take the store's runs and narrow them: with
+`?project=` and no `?ref=`, only that project's `branch` counts; with neither,
+every run counts, as before. Idempotency keys are namespaced as `project|key`
+(`serve/queue.go:31-63`), so the same CI retry key in two repositories creates
+two runs. Without this, pass rate mixes `main` with every feature branch and
+projects with each other.
+
+The SQLite backend stores `project`, `repo` and `ref` as columns, migrated in
+place for databases created before 1.1.1.
 
 ### 6. REST surface (additive, DESIGN §6)
 
@@ -160,6 +164,7 @@ pass rate mixes `main` with every feature branch.
 GET    /v1/projects                    configured projects (no URLs unless asked)
 GET    /v1/projects/{p}/refs           branches, tags, default branch (from the mirror)
 POST   /v1/runs                        body gains optional "project"
+GET    /v1/runs?project=&ref=          filters; omitted = all
 GET    /v1/runs?project=&ref=          filters; omitted = all
 GET    /v1/runs/trend?project=&ref=    scoped as above
 GET    /v1/runs/flakes?project=&ref=
@@ -178,7 +183,7 @@ server, so it must keep passing unmodified.
 | **1.1.2** | repo-keyed workspace, per-repo locks, wipe note | test: two repos, same SHA string, separate checkouts and binaries |
 | **1.1.3** | `--projects` registry with per-project `auth`; `--repo` as implicit `default` | tests: single-project behaviour byte-identical; checkout config cannot add a project; credential vars absent from build and suite env |
 | **1.1.4** | named refs: validation, always-fetch, `branch` default, `--end-of-options`, `/refs` | tests: branch advance is re-fetched, leading `-` rejected, tag resolves, default branch runs |
-| **1.1.5** | per-project stores, idempotency namespacing, scoped trend/flakes | tests: histories do not mix; same key in two projects = two runs |
+| **1.1.5** | store filters (`project`, `ref`), sqlite identity columns + migration, idempotency namespacing, scoped trend/flakes | tests: histories do not mix; sqlite round-trips identity; same key in two projects = two runs |
 | **1.1.6** | console project switcher, model per project, refs dropdown | `web/contract_test.go` green with one and with two projects |
 | **1.2.0** *(optional)* | `extra_repos` allowlist for fork/PR heads + attribution label | tests: allowlisted URL runs, non-allowlisted rejected, fork run excluded from canonical trend |
 

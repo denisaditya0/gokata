@@ -128,6 +128,10 @@ scoped to one repository.
 - `branch` is the default ref for runs that omit `ref`; any branch, tag or
   commit can be passed per run. `GET /v1/projects/{p}/refs?refresh=1` lists
   branches and tags from the mirror.
+- One store holds every project's runs. Filter reads with `?project=` and
+  `?ref=`; trend and flakes default to a project's `branch` unless `?ref=` is
+  given. Retention (`plugins.store`, `gokata report`) stays global, so export
+  per project with the filters if you need to hand history to a client.
 - `auth.ssh_key_file` adds that key to the project's git calls only.
 - `auth.token_file` (or `token_env`) answers git's credential prompt through
   `GIT_ASKPASS`, so the token never reaches the URL, the process arguments or

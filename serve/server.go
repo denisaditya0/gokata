@@ -264,7 +264,13 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	submitted, err := s.Queue.Submit(r.Context(), req.IdempotencyKey, func(ctx context.Context) (string, error) {
+	// Namespace the key by project: the same CI retry key in two repositories
+	// must not collapse into one run.
+	key := req.IdempotencyKey
+	if key != "" {
+		key = project + "|" + key
+	}
+	submitted, err := s.Queue.Submit(r.Context(), key, func(ctx context.Context) (string, error) {
 		// A successful retry must not start a second run.
 		if err := s.Runner.Start(ctx, run, req); err != nil {
 			return "", err

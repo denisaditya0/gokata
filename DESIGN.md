@@ -916,12 +916,12 @@ POST   /v1/lint                  {suite} → findings[]        (same engine as g
 POST   /v1/runs                  {project?, ref?, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
 GET    /v1/projects              configured project names, sorted (1.1.3)
 GET    /v1/projects/{p}/refs     branches, tags and the project's default branch (1.1.4); ?refresh=1 refetches
-GET    /v1/runs?status=&label=&limit=&offset=
+GET    /v1/runs?status=&label=&project=&ref=&limit=&offset=
                                  recent runs + states (filters/pagination; X-Total-Count)
-GET    /v1/runs/trend?window=&buckets=&label=
-                                 pass-rate buckets over recent runs (0.5.2)
-GET    /v1/runs/flakes?window=&minRuns=&label=
-                                 scenarios that both passed and failed (0.5.2)
+GET    /v1/runs/trend?window=&buckets=&label=&project=&ref=
+                                 pass-rate buckets over recent runs (0.5.2; project defaults to its branch, 1.1.5)
+GET    /v1/runs/flakes?window=&minRuns=&label=&project=&ref=
+                                 scenarios that both passed and failed (0.5.2; same scoping)
 GET    /v1/runs/{id}             state, outcome, ginkgo summary
 GET    /v1/runs/{id}/history     persisted, redacted event timeline (0.5.1)
 GET    /v1/runs/{id}/events      SSE live stream (NDJSON → text/event-stream)
