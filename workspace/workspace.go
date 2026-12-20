@@ -15,14 +15,43 @@ import (
 	"sync"
 )
 
-// Workspace owns one git mirror, worktrees cut from it and a build cache.
+// Workspace owns one git mirror per repository, worktrees cut from it and a
+// build cache.
 type Workspace struct {
 	Root string
 
-	// Git's mirror and worktree registry are shared state; checkouts are
-	// serialized so concurrent runs cannot race on init or add.
-	mu      sync.Mutex
-	buildMu sync.Mutex
+	// Git's mirror and worktree registry are shared state per repository, and
+	// builds share one cache directory per key; both are serialized by key so
+	// unrelated repositories and packages never wait on each other.
+	repos  keyedMutex
+	builds keyedMutex
+}
+
+type keyedMutex struct {
+	mu sync.Mutex
+	m  map[string]*sync.Mutex
+}
+
+func (k *keyedMutex) get(key string) *sync.Mutex {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.m == nil {
+		k.m = map[string]*sync.Mutex{}
+	}
+	m := k.m[key]
+	if m == nil {
+		m = &sync.Mutex{}
+		k.m[key] = m
+	}
+	return m
+}
+
+func (w *Workspace) repoID(url string) string {
+	return shortHash(NormalizeRepo(url))
+}
+
+func (w *Workspace) mirror(repoID string) string {
+	return filepath.Join(w.Root, "mirror", repoID+".git")
 }
 
 func New(root string) (*Workspace, error) {
@@ -35,10 +64,14 @@ func New(root string) (*Workspace, error) {
 	return &Workspace{Root: root}, nil
 }
 
+// credentialWords matches query parameter names that carry secrets.
+const credentialWords = `token|key|secret|password|passwd|credential`
+
 var (
 	shaPattern      = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 	credentialURL   = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^/@\s]+)@`)
-	credentialQuery = regexp.MustCompile(`(?i)([?&][a-z0-9_-]*(?:token|key|secret|password|passwd|api[_-]?key|apikey|credential)[a-z0-9_-]*=)[^&\s"']+`)
+	credentialQuery = regexp.MustCompile(`(?i)([?&][a-z0-9_-]*(?:` + credentialWords + `)[a-z0-9_-]*=)[^&\s"']+`)
+	credentialParam = regexp.MustCompile(`(?i)(?:` + credentialWords + `)`)
 )
 
 func shortHash(value string) string {
@@ -46,51 +79,44 @@ func shortHash(value string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// NormalizeRepo returns a repo URL without userinfo or a trailing .git, so it
-// can be stored and compared. Local paths are returned unchanged.
+// NormalizeRepo returns a repo URL without userinfo, credential query
+// parameters or a trailing .git, so it can be stored and compared. Local paths
+// are returned unchanged.
 func NormalizeRepo(value string) string {
 	if strings.Contains(value, "://") {
 		if parsed, err := url.Parse(value); err == nil {
 			parsed.User = nil
+			query := parsed.Query()
+			for name := range query {
+				if credentialParam.MatchString(name) {
+					query.Del(name)
+				}
+			}
+			parsed.RawQuery = query.Encode()
 			value = parsed.String()
 		}
 	}
 	return strings.TrimSuffix(strings.TrimRight(value, "/"), ".git")
 }
 
-func (w *Workspace) bindRepo(value string) error {
-	marker := filepath.Join(w.Root, "repo")
-	want := shortHash(NormalizeRepo(value))
-	data, err := os.ReadFile(marker)
-	if os.IsNotExist(err) {
-		if err := os.WriteFile(marker, []byte(want), 0644); err != nil {
-			return fmt.Errorf("workspace: bind repo: %w", err)
-		}
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("workspace: bind repo: %w", err)
-	}
-	if strings.TrimSpace(string(data)) != want {
-		return fmt.Errorf("workspace: root is bound to a different repository; use a new workspace directory")
-	}
-	return nil
-}
-
 // Checkout fetches url if needed, resolves ref to a full commit SHA and cuts a
-// detached worktree at that SHA. An existing worktree is reused.
+// detached worktree at that SHA. An existing worktree is reused. Each
+// repository gets its own mirror and checkout tree, so one workspace root can
+// serve several repositories.
 func (w *Workspace) Checkout(ctx context.Context, url, ref string) (string, string, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-
 	if !shaPattern.MatchString(ref) {
 		return "", "", fmt.Errorf("workspace: invalid sha %q", ref)
 	}
-	if err := w.bindRepo(url); err != nil {
-		return "", "", err
-	}
-	mirror := filepath.Join(w.Root, "mirror.git")
+	id := w.repoID(url)
+	mu := w.repos.get(id)
+	mu.Lock()
+	defer mu.Unlock()
+
+	mirror := w.mirror(id)
 	if _, err := os.Stat(mirror); os.IsNotExist(err) {
+		if err := os.MkdirAll(filepath.Dir(mirror), 0755); err != nil {
+			return "", "", fmt.Errorf("workspace: create mirror dir: %w", err)
+		}
 		if err := git(ctx, w.Root, "init", "--bare", mirror); err != nil {
 			return "", "", fmt.Errorf("workspace: init mirror: %w", err)
 		}
@@ -109,7 +135,7 @@ func (w *Workspace) Checkout(ctx context.Context, url, ref string) (string, stri
 		return "", "", fmt.Errorf("workspace: invalid resolved sha %q", sha)
 	}
 
-	path := filepath.Join(w.Root, "checkouts", sha)
+	path := filepath.Join(w.Root, "checkouts", id, sha)
 	if _, err := os.Stat(path); err == nil {
 		head, headErr := gitOut(ctx, path, "rev-parse", "HEAD")
 		top, topErr := gitOut(ctx, path, "rev-parse", "--show-toplevel")
@@ -141,12 +167,13 @@ func Head(ctx context.Context, repo string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// Binary compiles the suite package in checkout once per SHA and package.
-func (w *Workspace) Binary(ctx context.Context, checkout, sha, pkg string) (string, error) {
+// Binary compiles the suite package in a repository checkout once per SHA and
+// package.
+func (w *Workspace) Binary(ctx context.Context, repo, checkout, sha, pkg string) (string, error) {
 	if !shaPattern.MatchString(sha) || len(sha) != 40 {
 		return "", fmt.Errorf("workspace: invalid sha %q", sha)
 	}
-	return w.build(ctx, checkout, sha, pkg)
+	return w.build(ctx, repo, checkout, sha, pkg)
 }
 
 const (
@@ -216,23 +243,25 @@ func (w *Workspace) Dirty(ctx context.Context, checkout string) (bool, error) {
 }
 
 // DevBinary compiles a dirty checkout under a content-derived cache key.
-func (w *Workspace) DevBinary(ctx context.Context, checkout, pkg string) (string, error) {
+func (w *Workspace) DevBinary(ctx context.Context, repo, checkout, pkg string) (string, error) {
 	key, err := w.SourceKey(ctx, checkout)
 	if err != nil {
 		return "", err
 	}
-	return w.build(ctx, checkout, "dev-"+shortHash(key), pkg)
+	return w.build(ctx, repo, checkout, "dev-"+shortHash(key), pkg)
 }
 
-func (w *Workspace) build(ctx context.Context, checkout, cacheID, pkg string) (string, error) {
-	cacheKey := pkg + "|" + runtime.Version() + "|" + runtime.GOOS + "/" + runtime.GOARCH
-	dir := filepath.Join(w.Root, "bin", cacheID, shortHash(cacheKey))
+func (w *Workspace) build(ctx context.Context, repo, checkout, cacheID, pkg string) (string, error) {
+	id := w.repoID(repo)
+	cacheKey := id + "|" + pkg + "|" + runtime.Version() + "|" + runtime.GOOS + "/" + runtime.GOARCH
+	dir := filepath.Join(w.Root, "bin", id, cacheID, shortHash(cacheKey))
 	bin := filepath.Join(dir, "suite")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
-	w.buildMu.Lock()
-	defer w.buildMu.Unlock()
+	mu := w.builds.get(cacheKey)
+	mu.Lock()
+	defer mu.Unlock()
 	if _, err := os.Stat(bin); err == nil {
 		return bin, nil
 	}

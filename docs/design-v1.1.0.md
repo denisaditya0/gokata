@@ -1,9 +1,9 @@
 # Design proposal — multi-repo runner and ref selection (v1.1.0)
 
-> **Status: accepted, in progress — 1.1.1 (run identity) landed.** This is not a
-> milestone handoff: per `docs/handoffs/README.md` the `v1.1.0` handoff is
-> written at the tag in its five-section form. This document is the review
-> artifact per DESIGN §13.
+> **Status: accepted, in progress — 1.1.1 (run identity) and 1.1.2 (repo-keyed
+> workspace) landed.** This is not a milestone handoff: per
+> `docs/handoffs/README.md` the `v1.1.0` handoff is written at the tag in its
+> five-section form. This document is the review artifact per DESIGN §13.
 > Baseline: released `v1.0.0` (`7844a36`, phase 10 closed). Single Go module
 > `github.com/denisaditya0/gokata` at the repo root. `/v1` and the suite schema
 > are frozen (DESIGN §6, §4.2); additive fields and routes are allowed in v1.x.
@@ -57,7 +57,7 @@ resolved nothing distinguishes the request from the result. Add to `store.Run`:
 | `SHA` | resolved full commit, written after `Checkout` |
 
 Never persist a URL with userinfo or credential query parameters — use the
-normalized form (`workspace/workspace.go:49-55`), never the raw registry value.
+normalized form (`workspace.NormalizeRepo`), never the raw registry value.
 
 ### 2. Project registry — separate file, startup only
 

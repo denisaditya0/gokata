@@ -107,7 +107,7 @@ func TestBinaryBuildsOncePerSHA(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	bin, err := w.Binary(context.Background(), checkout, full, "./...")
+	bin, err := w.Binary(context.Background(), repo, checkout, full, "./...")
 	if err != nil {
 		t.Fatalf("Binary: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestBinaryBuildsOncePerSHA(t *testing.T) {
 	if err := os.Remove(filepath.Join(checkout, "go.mod")); err != nil {
 		t.Fatal(err)
 	}
-	cached, err := w.Binary(context.Background(), checkout, full, "./...")
+	cached, err := w.Binary(context.Background(), repo, checkout, full, "./...")
 	if err != nil || cached != bin {
 		t.Errorf("cached binary = %q, %v; want %q", cached, err, bin)
 	}
@@ -161,11 +161,11 @@ func TestDevBinaryCachesBySourceKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := w.DevBinary(context.Background(), checkout, "./...")
+	first, err := w.DevBinary(context.Background(), repo, checkout, "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := w.DevBinary(context.Background(), checkout, "./...")
+	again, err := w.DevBinary(context.Background(), repo, checkout, "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +175,7 @@ func TestDevBinaryCachesBySourceKey(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(checkout, "dev-note.txt"), []byte("edit"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := w.DevBinary(context.Background(), checkout, "./...")
+	changed, err := w.DevBinary(context.Background(), repo, checkout, "./...")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,22 +238,61 @@ func TestRedactEmbeddedCredentials(t *testing.T) {
 	}
 }
 
-func TestRepoBindingAndShortRef(t *testing.T) {
+func TestWorkspaceKeepsRepositoriesApart(t *testing.T) {
 	repo, sha := fixture(t)
 	w, err := New(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, full, err := w.Checkout(context.Background(), repo, sha[:12])
+	first, full, err := w.Checkout(context.Background(), repo, sha[:12])
 	if err != nil {
 		t.Fatal(err)
 	}
 	if full != strings.TrimSpace(sha) {
 		t.Errorf("full = %q, want %q", full, sha)
 	}
-	other, _ := fixture(t)
-	if _, _, err := w.Checkout(context.Background(), other, sha); err == nil {
-		t.Error("workspace must reject a second repository")
+
+	// A bare clone shares the commit, so both repositories resolve to the same
+	// SHA and only the repository key keeps their checkouts and builds apart.
+	other := filepath.Join(t.TempDir(), "other.git")
+	gitFixtureOut(t, t.TempDir(), "clone", "--bare", repo, other)
+	second, otherFull, err := w.Checkout(context.Background(), other, sha)
+	if err != nil {
+		t.Fatalf("second repository: %v", err)
+	}
+	if otherFull != full {
+		t.Fatalf("clone resolved %q, want the shared commit %q", otherFull, full)
+	}
+	if first == second {
+		t.Errorf("two repositories share the checkout %q", first)
+	}
+	firstBin, err := w.Binary(context.Background(), repo, first, full, "./...")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondBin, err := w.Binary(context.Background(), other, second, otherFull, "./...")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstBin == secondBin {
+		t.Errorf("two repositories share the binary %q", firstBin)
+	}
+}
+
+func TestNormalizeRepoDropsCredentials(t *testing.T) {
+	cases := map[string]string{
+		"https://user:pass@host/org/suite.git":                   "https://host/org/suite",
+		"https://host/org/suite?access_token=secret":             "https://host/org/suite",
+		"https://host/org/suite?ref=main&private_token=x&keep=1": "https://host/org/suite?keep=1&ref=main",
+		"ssh://git@host/org/suite.git":                           "ssh://host/org/suite",
+		"git@host:org/suite.git":                                 "git@host:org/suite",
+		`C:\work\suite`:                                          `C:\work\suite`,
+		"/var/lib/suite/":                                        "/var/lib/suite",
+	}
+	for in, want := range cases {
+		if got := NormalizeRepo(in); got != want {
+			t.Errorf("NormalizeRepo(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

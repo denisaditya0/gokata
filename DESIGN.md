@@ -825,7 +825,7 @@ Cancellation marks the run terminal and later transitions are ignored.
 | `queued` | accepted, waiting for a slot | — |
 | `validating` | `mode=validate` on the suite model (ms, no process) | **test** failure (bad spec) |
 | `provisioning` | git fetch + worktree @ SHA | infra `ERROR` |
-| `building` | `go test -c` if `bin/<sha>/<pkg>` absent | infra `ERROR` |
+| `building` | `go test -c` if `bin/<repo>/<sha>/<pkg>` absent | infra `ERROR` |
 | `running` | subprocess alive, events streaming | see outcome |
 | `collecting` | parse exit code + report + events → artifacts | infra `ERROR` |
 | `passed` / `failed` | **test** outcome (from Ginkgo summary) | terminal |
@@ -942,7 +942,7 @@ applies §5.3 redaction (0.6.14).
 Runner pipeline behind `POST /runs`:
 
 ```
-validate(§4.3) → workspace(git fetch + worktree@full SHA, 0.6.11) → build(bin/<sha>/<pkg>, cached)
+validate(§4.3) → workspace(git fetch + worktree@full SHA, 0.6.11) → build(bin/<repo>/<sha>/<pkg>, cached)
   → spawn(subprocess in checkout: EVENTS_FILE + GOKATA_EVENTS_FILE, GOKATA_MODE,
            GOKATA_EVENTS_OWNER, GOKATA_DATA_SOURCE, optional DATA_ENV,
            GOKATA_DATA_FILE cleared, --ginkgo.json-report, --ginkgo.label-filter,

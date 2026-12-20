@@ -175,9 +175,9 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			} else {
 				run.SHA = head
 			}
-			binary, err = r.Workspace.DevBinary(runCtx, sourceDir, pkg)
+			binary, err = r.Workspace.DevBinary(runCtx, r.RepoURL, sourceDir, pkg)
 		} else {
-			binary, err = r.Workspace.Binary(runCtx, checkout, sha, pkg)
+			binary, err = r.Workspace.Binary(runCtx, r.RepoURL, checkout, sha, pkg)
 		}
 		if err != nil {
 			return r.finish(storeCtx, run, machine, "error", err)

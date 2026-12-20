@@ -53,7 +53,7 @@ DESIGN.md §13.
 | `lint/` | static K/E/W findings over model + keyword scan |
 | `secrets/` | `${VAR}` interpolation from env / mounted files |
 | `runner/`, `executor/` | run state machine and compiled-suite subprocess port |
-| `workspace/` | git mirror/worktree and per-SHA or working-tree build cache |
+| `workspace/` | git mirror/worktree per repository and per-SHA or working-tree build cache |
 | `config/` | `gokata.yml` loader, client transport/TLS/proxy policy, label namespaces, run context |
 | `httpx/` | HTTP client, base URL resolution, redaction; `httpx/request` pure request builder; `httpx/response` pure response value |
 | `validate/` | response assertions: Gomega via `checks` + strict JSON Schema |

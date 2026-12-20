@@ -48,7 +48,7 @@ func (s *SourceService) status(ctx context.Context) (SourceStatus, error) {
 }
 
 func (s *SourceService) rebuild(ctx context.Context) error {
-	_, err := s.Workspace.DevBinary(ctx, s.Repo, s.SuitePkg)
+	_, err := s.Workspace.DevBinary(ctx, s.Repo, s.Repo, s.SuitePkg)
 	return err
 }
 

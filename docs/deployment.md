@@ -79,9 +79,12 @@ while runs still execute checkout code.
 
 Mount a passphrase-less deploy key at `/var/lib/gokata/.ssh/id_ed25519` and a
 pre-populated `known_hosts` beside it (or forward an SSH agent socket). Never
-put credentials in the URL. One workspace root is bound to one repository and
-must not be shared between server processes. Checkouts and binaries are keyed
-by full SHA and grow without bound; prune them while the server is idle.
+put credentials in the URL. One workspace root can serve several repositories:
+each gets its own mirror, checkout tree and build cache, keyed by a hash of the
+normalized URL. Do not share a root between server processes. A root created
+before v1.1.0 used flat `<sha>` paths; point `--workspace` at a fresh directory
+and let it refetch. Checkouts and binaries grow without bound; prune them while
+the server is idle.
 
 The `--binary` path stays available for pre-built suites:
 
