@@ -913,8 +913,9 @@ GET    /v1/source/status         dev checkout HEAD/key/dirty (0.6.17)
 POST   /v1/source/rebuild        prebuild the dev binary; no tests run (0.6.17)
 POST   /v1/lint                  {suite} → findings[]        (same engine as gokata lint)
 
-POST   /v1/runs                  {project?, ref, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
+POST   /v1/runs                  {project?, ref?, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
 GET    /v1/projects              configured project names, sorted (1.1.3)
+GET    /v1/projects/{p}/refs     branches, tags and the project's default branch (1.1.4); ?refresh=1 refetches
 GET    /v1/runs?status=&label=&limit=&offset=
                                  recent runs + states (filters/pagination; X-Total-Count)
 GET    /v1/runs/trend?window=&buckets=&label=
@@ -954,17 +955,22 @@ The runner writes suite_start/suite_end and merges per-process files (0.6.15).
 ```
 
 Run records carry `project`, `repo` (normalized, never credentials), `ref` (as
-requested) and `sha` (the resolved commit), so a queued run names its branch
-before the fetch (1.1.1). `ref` and `sha` are separate fields; nothing is
-overwritten on resolution. `--repo` runs report project `default`; `--projects`
-runs name the configured project (1.1.3), and a request may omit `project` only
-while exactly one is configured.
+requested: branch, tag or commit) and `sha` (the resolved commit), so a queued
+run names its branch before the fetch (1.1.1). `ref` and `sha` are separate
+fields; nothing is overwritten on resolution. `--repo` runs report project
+`default`; `--projects` runs name the configured project (1.1.3), and a request
+may omit `project` only while exactly one is configured.
+
+A named ref is always refetched and resolved to its commit, so a branch run is
+never a stale tip; `ref` may be omitted only when the project sets `branch`.
+A commit ref is fetched only when the mirror lacks it (1.1.4).
 
 Concurrency = a semaphore around `spawn`. Isolation = separate OS process per
 run (package-level globals in `state/` are process-wide, not cross-run persistent).
 
-**Security surface (0.8.6).** `ref` on `POST /v1/runs` is validated as 7-40
-lowercase hex characters in the request validator and again by the runner;
+**Security surface (0.8.6).** `ref` on `POST /v1/runs` is validated as a commit,
+branch or tag name (git ref rules, no option-like values) in the request
+validator and again by the runner;
 writes (`POST /v1/runs`, `POST /v1/source/rebuild`, and both console POST forms)
 reject cross-origin browser requests. Console POST forms also carry a
 per-process `csrf_token` hidden field checked in constant time. `POST /v1/runs`

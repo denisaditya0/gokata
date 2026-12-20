@@ -23,6 +23,7 @@ import (
 	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
+	"github.com/denisaditya0/gokata/workspace"
 )
 
 // Server holds only immutable config plus ports. Every mutable run fact is
@@ -61,6 +62,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/suite/mindmap", s.getMindmap)
 	mux.HandleFunc("GET /v1/suite/keywords", s.getKeywords)
 	mux.HandleFunc("GET /v1/projects", s.listProjects)
+	mux.HandleFunc("GET /v1/projects/{p}/refs", s.listProjectRefs)
 	mux.HandleFunc("GET /v1/scenarios", s.listScenarios)
 	mux.HandleFunc("POST /v1/scenarios", s.writeScenario)
 	mux.HandleFunc("POST /v1/lint", s.postLint)
@@ -506,11 +508,30 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, names)
 }
 
-func validateRef(ref string) error {
-	if ref != "" && !shaPattern.MatchString(ref) {
-		return fmt.Errorf("ref must be 7-40 lowercase hex characters")
+func (s *Server) listProjectRefs(w http.ResponseWriter, r *http.Request) {
+	provider, ok := s.Runner.(ProjectRefs)
+	if !ok {
+		http.NotFound(w, r)
+		return
 	}
-	return nil
+	refs, err := provider.Refs(r.Context(), r.PathValue("p"), r.URL.Query().Get("refresh") == "1")
+	if err != nil {
+		if errors.Is(err, ErrUnknownProject) {
+			http.NotFound(w, r)
+			return
+		}
+		writeInternalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, refs)
+}
+
+func validateRef(ref string) error {
+	if ref == "" {
+		return nil
+	}
+	_, err := workspace.ParseRef(ref)
+	return err
 }
 
 func validateRunRequest(req RunRequest) error {

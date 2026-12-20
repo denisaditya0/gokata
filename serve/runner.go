@@ -71,6 +71,9 @@ type LocalRunner struct {
 	// rebuild; production stays pinned to the commit SHA.
 	Dev bool
 
+	// DefaultRef runs when a request omits ref; empty keeps ref required.
+	DefaultRef string
+
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
 }
@@ -96,10 +99,9 @@ func (o *runOptions) applyConfig(cfg *config.Config) {
 	}
 }
 
-// ValidateRequest requires a valid ref and requires one when the workspace
-// runner is active.
+// ValidateRequest requires a valid ref, or a configured default branch.
 func (r *LocalRunner) ValidateRequest(req RunRequest) error {
-	if r.Workspace != nil && req.Ref == "" {
+	if r.Workspace != nil && req.Ref == "" && r.DefaultRef == "" {
 		return fmt.Errorf("ref is required with the workspace runner")
 	}
 	return validateRef(req.Ref)
@@ -141,6 +143,9 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	if run.Ref == "" {
 		run.Ref = req.Ref
 	}
+	if run.Ref == "" {
+		run.Ref = r.DefaultRef
+	}
 	if run.Repo == "" && r.Workspace != nil {
 		run.Repo = workspace.NormalizeRepo(r.RepoURL)
 	}
@@ -156,7 +161,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		if err := r.advance(storeCtx, &run, machine, runner.Provisioning); err != nil {
 			return r.finish(storeCtx, run, machine, "error", err)
 		}
-		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, req.Ref, r.Auth)
+		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, run.Ref, r.Auth)
 		if err != nil {
 			return r.finish(storeCtx, run, machine, "error", err)
 		}
@@ -383,6 +388,17 @@ func (r *LocalRunner) Names() []string {
 		return nil
 	}
 	return []string{r.Project}
+}
+
+// Refs implements ProjectRefs.
+func (r *LocalRunner) Refs(ctx context.Context, project string, refresh bool) (workspace.Refs, error) {
+	if project != "" && r.Project != "" && project != r.Project {
+		return workspace.Refs{}, fmt.Errorf("%w %q", ErrUnknownProject, project)
+	}
+	if r.Workspace == nil || r.RepoURL == "" {
+		return workspace.Refs{}, fmt.Errorf("serve: this runner has no repository")
+	}
+	return r.Workspace.Refs(ctx, r.RepoURL, r.Auth, r.DefaultRef, refresh)
 }
 
 func (r *LocalRunner) Cancel(ctx context.Context, id string) error {

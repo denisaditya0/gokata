@@ -288,7 +288,7 @@ func runServe(args []string) int {
 		for _, p := range list {
 			runners[p.Name] = &serve.LocalRunner{
 				Store: st, Workspace: ws, RepoURL: p.Repo, SuitePkg: p.SuitePkg,
-				Project: p.Name, Auth: p.Auth,
+				Project: p.Name, DefaultRef: p.Branch, Auth: p.Auth,
 				EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 				DataEnv: *dataEnv, RunContext: cfg.RunContext,
 			}

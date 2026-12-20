@@ -1,10 +1,10 @@
 # Design proposal — multi-repo runner and ref selection (v1.1.0)
 
 > **Status: accepted, in progress — 1.1.1 (run identity), 1.1.2 (repo-keyed
-> workspace) and 1.1.3 (project registry + auth) landed.** This is not a
-> milestone handoff: per `docs/handoffs/README.md` the `v1.1.0` handoff is
-> written at the tag in its five-section form. This document is the review
-> artifact per DESIGN §13.
+> workspace), 1.1.3 (project registry + auth) and 1.1.4 (ref selection)
+> landed.** This is not a milestone handoff: per `docs/handoffs/README.md` the
+> `v1.1.0` handoff is written at the tag in its five-section form. This
+> document is the review artifact per DESIGN §13.
 > Baseline: released `v1.0.0` (`7844a36`, phase 10 closed). Single Go module
 > `github.com/denisaditya0/gokata` at the repo root. `/v1` and the suite schema
 > are frozen (DESIGN §6, §4.2); additive fields and routes are allowed in v1.x.
@@ -68,6 +68,7 @@ normalized form (`workspace.NormalizeRepo`), never the raw registry value.
 projects:
   core:
     repo: git@github.com:org/suite-core.git
+    branch: main                    # default ref when a run omits ref
     suite_pkg: ./tests/scenarios
     auth:
       ssh_key_file: /run/secrets/core_deploy_key
@@ -126,18 +127,18 @@ its own config.
 
 ### 4. Ref resolution
 
-- Fast path unchanged: a 7-40 hex ref hits `cat-file -e` and skips the fetch.
-- Named refs: validate against `git check-ref-format` rules (no leading `-`,
-  `..`, `~^:?*[\`, `@{`, trailing `/`, `.lock`, control characters), then
-  **always fetch** — a cached SHA test is correct, a cached branch test is a
-  stale tip.
-- Resolve with explicit candidates and no option ambiguity:
-  `git rev-parse --verify --end-of-options refs/remotes/origin/<name>^{commit}`,
-  then `refs/tags/<name>^{commit}`.
-- Fetch `+HEAD:refs/remotes/origin/HEAD` so an empty `ref` can default to the
-  remote's default branch.
-- `RunRequest.Ref` stays optional for the prebuilt-binary path; it stays
-  required when a workspace is configured (`serve/runner.go:95-100`).
+- A commit ref keeps the fast path: `cat-file -e` in the mirror, fetching only
+  when the object is missing.
+- A branch or tag name is validated, **always refetched**, then resolved in
+  order: `refs/remotes/origin/<name>^{commit}`, `refs/tags/<name>^{commit}`.
+  Refetching every time is the point — a cached branch is a stale tip.
+- Names are normalized (`refs/heads/x` and `origin/x` become `x`) and rejected
+  when git would reject them: leading `-`, `..`, `@{`, `//`, a `.`-prefixed or
+  `.lock` component, `HEAD`, whitespace, control characters, or more than 255
+  bytes. Resolution passes `--end-of-options`.
+- Fetch covers heads and tags, so a tag ref resolves in the same call.
+- `ref` may be omitted when the project sets `branch`; without both, a workspace
+  run requires one. The prebuilt-binary path never needs a ref.
 
 ### 5. Store routing
 
@@ -176,7 +177,7 @@ server, so it must keep passing unmodified.
 | **1.1.1** | `Project`/`Repo`/`Ref` fields; stop overloading `SHA`; project label on runs | all existing tests green; run JSON additive |
 | **1.1.2** | repo-keyed workspace, per-repo locks, wipe note | test: two repos, same SHA string, separate checkouts and binaries |
 | **1.1.3** | `--projects` registry with per-project `auth`; `--repo` as implicit `default` | tests: single-project behaviour byte-identical; checkout config cannot add a project; credential vars absent from build and suite env |
-| **1.1.4** | named refs: validation, always-fetch, `origin/HEAD`, `--end-of-options` | tests: branch advance is re-fetched, leading `-` rejected, tag resolves |
+| **1.1.4** | named refs: validation, always-fetch, `branch` default, `--end-of-options`, `/refs` | tests: branch advance is re-fetched, leading `-` rejected, tag resolves, default branch runs |
 | **1.1.5** | per-project stores, idempotency namespacing, scoped trend/flakes | tests: histories do not mix; same key in two projects = two runs |
 | **1.1.6** | console project switcher, model per project, refs dropdown | `web/contract_test.go` green with one and with two projects |
 | **1.2.0** *(optional)* | `extra_repos` allowlist for fork/PR heads + attribution label | tests: allowlisted URL runs, non-allowlisted rejected, fork run excluded from canonical trend |
@@ -186,7 +187,7 @@ closer.
 
 ## Files
 
-Expected: `store/store.go`, `workspace/{workspace,auth,workspace_test}.go`,
+Expected: `store/store.go`, `workspace/{workspace,auth,refs,workspace_test}.go`,
 `serve/{runner,server,projects,queue,trend,source,contract_test,workspace_runner_test}*.go`,
 `cmd/gokata/{main,run}.go`, `config/config.go` (new registry loader or a small
 `projcfg` file), `web/{app.go,templ/*,contract_test.go}`, new

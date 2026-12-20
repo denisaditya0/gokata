@@ -23,9 +23,13 @@ import (
 type Project struct {
 	Name     string
 	Repo     string
+	Branch   string
 	SuitePkg string
 	Auth     workspace.Auth
 }
+
+// ErrUnknownProject reports a request for a project the server does not have.
+var ErrUnknownProject = errors.New("serve: unknown project")
 
 // ProjectResolver maps a request's project to its canonical name.
 type ProjectResolver interface {
@@ -37,6 +41,11 @@ type ProjectLister interface {
 	Names() []string
 }
 
+// ProjectRefs lists a project's branches and tags.
+type ProjectRefs interface {
+	Refs(ctx context.Context, project string, refresh bool) (workspace.Refs, error)
+}
+
 var projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 type projectsFile struct {
@@ -45,6 +54,7 @@ type projectsFile struct {
 
 type projectConfig struct {
 	Repo     string     `yaml:"repo"`
+	Branch   string     `yaml:"branch"`
 	SuitePkg string     `yaml:"suite_pkg"`
 	Auth     authConfig `yaml:"auth"`
 }
@@ -96,6 +106,13 @@ func LoadProjects(path string) ([]Project, error) {
 		if pkg == "" {
 			pkg = "./tests/scenarios"
 		}
+		branch := ""
+		if entry.Branch != "" {
+			branch, err = workspace.ParseBranch(entry.Branch)
+			if err != nil {
+				return nil, fmt.Errorf("%s: project %q: %w", path, name, err)
+			}
+		}
 		auth := workspace.Auth{
 			SSHKeyFile: resolvePath(base, entry.Auth.SSHKeyFile),
 			TokenFile:  resolvePath(base, entry.Auth.TokenFile),
@@ -108,7 +125,7 @@ func LoadProjects(path string) ([]Project, error) {
 		if err := checkSecrets(auth); err != nil {
 			return nil, fmt.Errorf("%s: project %q: %w", path, name, err)
 		}
-		out = append(out, Project{Name: name, Repo: entry.Repo, SuitePkg: pkg, Auth: auth})
+		out = append(out, Project{Name: name, Repo: entry.Repo, Branch: branch, SuitePkg: pkg, Auth: auth})
 	}
 	return out, nil
 }
@@ -168,9 +185,18 @@ func (p *Projects) ResolveProject(name string) (string, error) {
 		return "", fmt.Errorf("project is required when several are configured")
 	}
 	if _, ok := p.byName[name]; !ok {
-		return "", fmt.Errorf("unknown project %q", name)
+		return "", fmt.Errorf("%w %q", ErrUnknownProject, name)
 	}
 	return name, nil
+}
+
+// Refs implements ProjectRefs.
+func (p *Projects) Refs(ctx context.Context, project string, refresh bool) (workspace.Refs, error) {
+	runner, ok := p.byName[project]
+	if !ok {
+		return workspace.Refs{}, fmt.Errorf("%w %q", ErrUnknownProject, project)
+	}
+	return runner.Refs(ctx, project, refresh)
 }
 
 // Names implements ProjectLister.

@@ -106,18 +106,11 @@ func NormalizeRepo(value string) string {
 // repository gets its own mirror and checkout tree, so one workspace root can
 // serve several repositories.
 func (w *Workspace) Checkout(ctx context.Context, url, ref string, auth Auth) (string, string, error) {
-	if !shaPattern.MatchString(ref) {
-		return "", "", fmt.Errorf("workspace: invalid sha %q", ref)
+	name, err := ParseRef(ref)
+	if err != nil {
+		return "", "", err
 	}
-	var authEnv []string
-	if auth != (Auth{}) {
-		self, _ := os.Executable()
-		env, err := auth.env(self)
-		if err != nil {
-			return "", "", err
-		}
-		authEnv = env
-	}
+	isCommit := shaPattern.MatchString(name)
 	id := w.repoID(url)
 	mu := w.repos.get(id)
 	mu.Lock()
@@ -132,18 +125,19 @@ func (w *Workspace) Checkout(ctx context.Context, url, ref string, auth Auth) (s
 			return "", "", fmt.Errorf("workspace: init mirror: %w", err)
 		}
 	}
-	if err := git(ctx, w.Root, "-C", mirror, "cat-file", "-e", ref+"^{commit}"); err != nil {
-		if _, err := gitOutEnv(ctx, w.Root, authEnv, "-C", mirror, "fetch", "--quiet", url, "+refs/heads/*:refs/remotes/origin/*"); err != nil {
-			return "", "", fmt.Errorf("workspace: fetch: %w", err)
+	// A commit only needs the object; a branch or tag must be the current tip.
+	needFetch := !isCommit
+	if isCommit {
+		needFetch = git(ctx, w.Root, "-C", mirror, "cat-file", "-e", name+"^{commit}") != nil
+	}
+	if needFetch {
+		if err := w.fetch(ctx, mirror, url, auth); err != nil {
+			return "", "", err
 		}
 	}
-	full, err := gitOut(ctx, w.Root, "-C", mirror, "rev-parse", ref+"^{commit}")
+	sha, err := w.resolveRef(ctx, mirror, name, isCommit)
 	if err != nil {
-		return "", "", fmt.Errorf("workspace: resolve %s: %w", ref, err)
-	}
-	sha := strings.TrimSpace(full)
-	if !shaPattern.MatchString(sha) || len(sha) != 40 {
-		return "", "", fmt.Errorf("workspace: invalid resolved sha %q", sha)
+		return "", "", err
 	}
 
 	path := filepath.Join(w.Root, "checkouts", id, sha)
@@ -330,6 +324,53 @@ func dropEnv(env []string, names ...string) []string {
 		}
 	}
 	return out
+}
+
+// fetch updates the mirror from url, applying the project's auth.
+func (w *Workspace) fetch(ctx context.Context, mirror, url string, auth Auth) error {
+	var env []string
+	if auth != (Auth{}) {
+		self, _ := os.Executable()
+		overrides, err := auth.env(self)
+		if err != nil {
+			return err
+		}
+		env = overrides
+	}
+	_, err := gitOutEnv(ctx, w.Root, env, "-C", mirror, "fetch", "--quiet", url,
+		"+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*")
+	if err != nil {
+		return fmt.Errorf("workspace: fetch: %w", err)
+	}
+	return nil
+}
+
+// resolveRef maps a commit, branch or tag to a full commit SHA.
+func (w *Workspace) resolveRef(ctx context.Context, mirror, name string, isCommit bool) (string, error) {
+	if isCommit {
+		out, err := gitOut(ctx, w.Root, "-C", mirror, "rev-parse", "--verify", "--end-of-options", name+"^{commit}")
+		if err != nil {
+			return "", fmt.Errorf("workspace: resolve %s: %w", name, err)
+		}
+		return fullSHA(strings.TrimSpace(out))
+	}
+	for _, spec := range []string{
+		"refs/remotes/origin/" + name + "^{commit}",
+		"refs/tags/" + name + "^{commit}",
+	} {
+		out, err := gitOut(ctx, w.Root, "-C", mirror, "rev-parse", "--verify", "--end-of-options", spec)
+		if err == nil {
+			return fullSHA(strings.TrimSpace(out))
+		}
+	}
+	return "", fmt.Errorf("workspace: %q is not a branch or tag of the repository", name)
+}
+
+func fullSHA(sha string) (string, error) {
+	if !shaPattern.MatchString(sha) || len(sha) != 40 {
+		return "", fmt.Errorf("workspace: invalid resolved sha %q", sha)
+	}
+	return sha, nil
 }
 
 func git(ctx context.Context, dir string, args ...string) error {

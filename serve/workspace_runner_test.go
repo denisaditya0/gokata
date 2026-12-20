@@ -252,6 +252,41 @@ func TestDevRunnerUsesLiveRepo(t *testing.T) {
 	}
 }
 
+func TestWorkspaceRunnerRunsDefaultBranch(t *testing.T) {
+	repo, sha := gitSuiteFixture(t)
+	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
+	cmd.Dir = repo
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch := strings.TrimSpace(string(out))
+
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{
+		Store: st, Workspace: ws, RepoURL: repo, SuitePkg: "./tests/scenarios",
+		Project: "core", DefaultRef: branch,
+	}
+	run := store.Run{ID: "default-1", Status: "queued"}
+	if err := runner.Start(context.Background(), run, RunRequest{Mode: "real"}); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	stored, err := st.Get(context.Background(), "default-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != "passed" || stored.SHA != sha || stored.Ref != branch {
+		t.Errorf("run = %+v, want passed at %s on %s", stored, sha, branch)
+	}
+}
+
 func TestWorkspaceRunnerRequiresRef(t *testing.T) {
 	runner := &LocalRunner{Workspace: &workspace.Workspace{}, Store: nil}
 	if err := runner.ValidateRequest(RunRequest{}); err == nil {

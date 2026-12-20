@@ -117,22 +117,39 @@ func TestSecurityHeadersOnAPIResponses(t *testing.T) {
 
 func TestRefValidation(t *testing.T) {
 	s, runner := testServer(t)
-	for _, ref := range []string{"main", "abc123", "ABCDEF1", "abcdef1\n", strings.Repeat("a", 41)} {
+	for _, ref := range []string{
+		"-main", "a..b", "a b", "a?b", "a[b", "x.lock", "a/b.lock", "HEAD",
+		"a@{1}", "a//b", ".hidden", "a/b/", "refs/heads/", "origin/",
+		strings.Repeat("a", 256),
+	} {
 		body := fmt.Sprintf(`{"ref":%q,"mode":"scan"}`, ref)
 		rec := request(t, s.Handler(), "POST", "/v1/runs", body)
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "ref must be") {
+		if rec.Code != http.StatusBadRequest {
 			t.Errorf("ref %q = %d %s", ref, rec.Code, rec.Body.String())
 		}
 	}
 	if runner.starts != 0 {
 		t.Errorf("invalid refs started the runner %d times", runner.starts)
 	}
+
+	for _, ref := range []string{
+		"main", "feat/PAY-42", "v1.4.0", "refs/heads/main", "origin/main",
+	} {
+		body := fmt.Sprintf(`{"ref":%q,"mode":"scan"}`, ref)
+		rec := request(t, s.Handler(), "POST", "/v1/runs", body)
+		if rec.Code != http.StatusAccepted {
+			t.Errorf("ref %q = %d %s", ref, rec.Code, rec.Body.String())
+		}
+	}
+
 	local := &LocalRunner{}
-	if err := local.ValidateRequest(RunRequest{Ref: "not-a-sha"}); err == nil {
+	if err := local.ValidateRequest(RunRequest{Ref: "not a ref"}); err == nil {
 		t.Error("LocalRunner.ValidateRequest accepted an invalid ref")
 	}
-	if err := local.ValidateRequest(RunRequest{Ref: "abcdef1"}); err != nil {
-		t.Errorf("LocalRunner.ValidateRequest rejected a valid ref: %v", err)
+	for _, ref := range []string{"feat/x", "abcdef1", strings.Repeat("a", 40)} {
+		if err := local.ValidateRequest(RunRequest{Ref: ref}); err != nil {
+			t.Errorf("LocalRunner.ValidateRequest rejected a valid ref %q: %v", ref, err)
+		}
 	}
 }
 

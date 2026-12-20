@@ -13,6 +13,7 @@ import (
 	"github.com/denisaditya0/gokata/config"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
+	"github.com/denisaditya0/gokata/workspace"
 )
 
 func writeProjectsFile(t *testing.T, body string) string {
@@ -31,6 +32,7 @@ projects:
     repo: https://git.example.com/org/billing.git
   core:
     repo: git@github.com:org/core.git
+    branch: develop
     suite_pkg: ./services/core/tests
 `)
 	list, err := LoadProjects(path)
@@ -49,6 +51,9 @@ projects:
 	if list[1].SuitePkg != "./services/core/tests" {
 		t.Errorf("suite_pkg = %q", list[1].SuitePkg)
 	}
+	if list[1].Branch != "develop" {
+		t.Errorf("branch = %q, want develop", list[1].Branch)
+	}
 }
 
 func TestLoadProjectsRejectsBadFiles(t *testing.T) {
@@ -61,6 +66,8 @@ func TestLoadProjectsRejectsBadFiles(t *testing.T) {
 		{"missing token file", "projects:\n  core:\n    repo: host:r.git\n    auth:\n      token_file: does-not-exist\n", "auth"},
 		{"bad name", "projects:\n  Core:\n    repo: host:r.git\n", "name"},
 		{"no repo", "projects:\n  core:\n    suite_pkg: x\n", "repo"},
+		{"branch is a commit", "projects:\n  core:\n    repo: host:r.git\n    branch: abcdef1\n", "branch"},
+		{"bad branch", "projects:\n  core:\n    repo: host:r.git\n    branch: a..b\n", "branch"},
 	}
 	for _, tc := range cases {
 		_, err := LoadProjects(writeProjectsFile(t, tc.body))
@@ -107,6 +114,51 @@ func newRunner(t *testing.T, project string) *LocalRunner {
 		t.Fatal(err)
 	}
 	return &LocalRunner{Store: st, Project: project, Binary: "missing-suite"}
+}
+
+func TestDefaultBranchSatisfiesRefRequirement(t *testing.T) {
+	withDefault := &LocalRunner{Workspace: &workspace.Workspace{}, DefaultRef: "main"}
+	if err := withDefault.ValidateRequest(RunRequest{}); err != nil {
+		t.Errorf("default branch must satisfy the ref requirement: %v", err)
+	}
+	without := &LocalRunner{Workspace: &workspace.Workspace{}}
+	if err := without.ValidateRequest(RunRequest{}); err == nil {
+		t.Error("a workspace runner without a default must require ref")
+	}
+}
+
+func TestProjectRefsEndpoint(t *testing.T) {
+	repo, _ := gitSuiteFixture(t)
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{Store: st, Workspace: ws, RepoURL: repo, Project: "core", DefaultRef: "main"}
+	p, err := NewProjects(map[string]*LocalRunner{"core": runner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(st, suite.Model{})
+	s.Runner = p
+
+	rec := request(t, s.Handler(), "GET", "/v1/projects/core/refs?refresh=1", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("refs = %d %s", rec.Code, rec.Body.String())
+	}
+	var refs workspace.Refs
+	if err := json.Unmarshal(rec.Body.Bytes(), &refs); err != nil {
+		t.Fatal(err)
+	}
+	if refs.Default != "main" || len(refs.Branches) == 0 {
+		t.Errorf("refs = %+v", refs)
+	}
+	if rec := request(t, s.Handler(), "GET", "/v1/projects/nope/refs", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown project refs = %d, want 404", rec.Code)
+	}
 }
 
 func TestCheckoutConfigCannotDeclareProjects(t *testing.T) {

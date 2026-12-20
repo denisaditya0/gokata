@@ -45,7 +45,7 @@ Trigger a run with a commit SHA reachable from a branch in the mounted repo:
 ```bash
 curl -X POST http://127.0.0.1:8080/v1/runs \
   -H 'Content-Type: application/json' \
-  -d '{"ref":"<7-40 hex sha>","mode":"scan"}'
+  -d '{"ref":"<branch|tag|commit>","mode":"scan"}'
 ```
 
 The first run fetches the commit and compiles the suite; later runs reuse the
@@ -101,6 +101,7 @@ projects:
       ssh_key_file: /run/secrets/core_deploy_key
   billing:
     repo: https://git.example.com/org/suite-billing.git
+    branch: main
     suite_pkg: ./services/billing/tests
     auth:
       token_file: /run/secrets/billing_token
@@ -124,6 +125,9 @@ services:
 Each project needs its own credential: deploy keys and fine-grained tokens are
 scoped to one repository.
 
+- `branch` is the default ref for runs that omit `ref`; any branch, tag or
+  commit can be passed per run. `GET /v1/projects/{p}/refs?refresh=1` lists
+  branches and tags from the mirror.
 - `auth.ssh_key_file` adds that key to the project's git calls only.
 - `auth.token_file` (or `token_env`) answers git's credential prompt through
   `GIT_ASKPASS`, so the token never reaches the URL, the process arguments or
