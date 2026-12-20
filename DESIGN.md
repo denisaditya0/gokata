@@ -952,6 +952,11 @@ The runner writes suite_start/suite_end and merges per-process files (0.6.15).
 `serve --binary PATH` keeps the pre-built path; `--repo` enables ref-based runs.
 ```
 
+Run records carry `project`, `repo` (normalized, never credentials), `ref` (as
+requested) and `sha` (the resolved commit), so a queued run names its branch
+before the fetch (1.1.1). `ref` and `sha` are separate fields; nothing is
+overwritten on resolution.
+
 Concurrency = a semaphore around `spawn`. Isolation = separate OS process per
 run (package-level globals in `state/` are process-wide, not cross-run persistent).
 

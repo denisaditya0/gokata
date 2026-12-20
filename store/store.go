@@ -22,9 +22,13 @@ func CheckArtifactSize(id, name string, size int64) error {
 }
 
 // Run is one recorded execution. Status is a terminal or intermediate state
-// name from the runner; the store does not interpret it.
+// name from the runner; the store does not interpret it. Ref is what the client
+// asked for; SHA is the commit that ref resolved to.
 type Run struct {
 	ID        string              `json:"id"`
+	Project   string              `json:"project,omitempty"`
+	Repo      string              `json:"repo,omitempty"`
+	Ref       string              `json:"ref,omitempty"`
 	SHA       string              `json:"sha,omitempty"`
 	Seed      int64               `json:"seed,omitempty"`
 	Status    string              `json:"status"`

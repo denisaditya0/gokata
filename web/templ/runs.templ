@@ -83,7 +83,7 @@ templ RunsPage(runs []store.Run, total, limit, offset int, status, labelValue st
 								@StatusBadge(run.Status)
 							}
 							@table.Cell() {
-								<code>{ run.SHA }</code>
+								<code>{ runCommit(run) }</code>
 							}
 							@table.Cell() {
 								<span class="text-muted-foreground">{ run.CreatedAt.Format("2006-01-02 15:04") }</span>

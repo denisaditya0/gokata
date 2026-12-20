@@ -247,7 +247,7 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run := store.Run{
-		ID: id, SHA: req.Ref, Seed: req.Seed, Status: "queued", Labels: req.Labels,
+		ID: id, Ref: req.Ref, Seed: req.Seed, Status: "queued", Labels: req.Labels,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 	if err := s.Store.Put(r.Context(), run); err != nil {

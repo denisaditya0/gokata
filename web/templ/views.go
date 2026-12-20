@@ -11,6 +11,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/denisaditya0/gokata/graph"
+	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
 	"github.com/denisaditya0/gokata/web/components/icon"
 )
@@ -792,6 +793,14 @@ func shorten(text string, limit int) string {
 }
 
 func intStr(v int) string { return fmt.Sprintf("%d", v) }
+
+// runCommit shows the resolved commit once known, else the requested ref.
+func runCommit(r store.Run) string {
+	if r.SHA != "" {
+		return r.SHA
+	}
+	return r.Ref
+}
 
 func flowRoute(sc graph.Scenario) string {
 	parts := make([]string, 0, len(sc.Steps))

@@ -28,7 +28,8 @@ func TestPutGetListRemove(t *testing.T) {
 
 	for i, id := range []string{"run-b", "run-a"} {
 		run := Run{
-			ID: id, SHA: "abc1234", Status: "passed",
+			ID: id, Project: "core", Repo: "https://host/suite", Ref: "main",
+			SHA: "abc1234", Status: "passed",
 			CreatedAt: base.Add(time.Duration(i) * time.Second),
 			Labels:    map[string][]string{"stage": {"sit"}},
 		}
@@ -40,6 +41,9 @@ func TestPutGetListRemove(t *testing.T) {
 	got, err := f.Get(ctx, "run-a")
 	if err != nil || got.SHA != "abc1234" || got.Status != "passed" {
 		t.Fatalf("Get = %+v, %v", got, err)
+	}
+	if got.Project != "core" || got.Repo != "https://host/suite" || got.Ref != "main" {
+		t.Errorf("identity = %q/%q/%q, want core/https://host/suite/main", got.Project, got.Repo, got.Ref)
 	}
 
 	runs, err := f.List(ctx)

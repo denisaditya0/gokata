@@ -52,6 +52,9 @@ type LocalRunner struct {
 	Workspace *workspace.Workspace
 	RepoURL   string
 	SuitePkg  string
+	// Project names the run's history bucket; empty means the server runs one
+	// unnamed project.
+	Project string
 
 	// Event and fixture ownership. Empty means runner-owned events and auto
 	// fixture loading; "hooks" preserves the older client-hook behavior.
@@ -126,6 +129,17 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	opts := runOptions{
 		eventsOwner: r.EventsOwner, dataSource: r.DataSource,
 		dataEnv: r.DataEnv, runContext: r.RunContext,
+	}
+	// Identity is recorded before any step can fail; Ref stays the request and
+	// SHA becomes the resolved commit.
+	if run.Project == "" {
+		run.Project = r.Project
+	}
+	if run.Ref == "" {
+		run.Ref = req.Ref
+	}
+	if run.Repo == "" && r.Workspace != nil {
+		run.Repo = workspace.NormalizeRepo(r.RepoURL)
 	}
 	binary, dir := r.Binary, r.Dir
 	var templates report.Templates

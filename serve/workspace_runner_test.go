@@ -103,6 +103,7 @@ func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	}
 	runner := &LocalRunner{
 		Store: st, Workspace: ws, RepoURL: repo, SuitePkg: "./tests/scenarios",
+		Project: "core",
 	}
 
 	run := store.Run{ID: "run-1", Status: "queued"}
@@ -119,6 +120,10 @@ func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	}
 	if stored.Status != "passed" || stored.SHA != sha {
 		t.Errorf("run = %+v, want passed at %s", stored, sha)
+	}
+	if stored.Ref != sha || stored.Project != "core" || stored.Repo != workspace.NormalizeRepo(repo) {
+		t.Errorf("identity = %q/%q/%q, want %q/core/%q",
+			stored.Ref, stored.Project, stored.Repo, sha, workspace.NormalizeRepo(repo))
 	}
 	if _, err := st.GetArtifact(context.Background(), "run-1", "ginkgo.json"); err != nil {
 		t.Errorf("ginkgo artifact missing: %v", err)

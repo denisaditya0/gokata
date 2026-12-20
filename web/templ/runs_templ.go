@@ -543,9 +543,9 @@ func RunsPage(runs []store.Run, total, limit, offset int, status, labelValue str
 										return templ_7745c5c3_Err
 									}
 									var templ_7745c5c3_Var28 string
-									templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(run.SHA)
+									templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(runCommit(run))
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templ/runs.templ`, Line: 86, Col: 23}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templ/runs.templ`, Line: 86, Col: 30}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 									if templ_7745c5c3_Err != nil {

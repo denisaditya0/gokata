@@ -46,17 +46,21 @@ func shortHash(value string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-func normalizeRepo(value string) string {
-	if parsed, err := url.Parse(value); err == nil && parsed.Scheme != "" {
-		parsed.User = nil
-		value = parsed.String()
+// NormalizeRepo returns a repo URL without userinfo or a trailing .git, so it
+// can be stored and compared. Local paths are returned unchanged.
+func NormalizeRepo(value string) string {
+	if strings.Contains(value, "://") {
+		if parsed, err := url.Parse(value); err == nil {
+			parsed.User = nil
+			value = parsed.String()
+		}
 	}
 	return strings.TrimSuffix(strings.TrimRight(value, "/"), ".git")
 }
 
 func (w *Workspace) bindRepo(value string) error {
 	marker := filepath.Join(w.Root, "repo")
-	want := shortHash(normalizeRepo(value))
+	want := shortHash(NormalizeRepo(value))
 	data, err := os.ReadFile(marker)
 	if os.IsNotExist(err) {
 		if err := os.WriteFile(marker, []byte(want), 0644); err != nil {

@@ -240,6 +240,9 @@ func TestRunsAreIdempotent(t *testing.T) {
 	if len(listed) != 1 {
 		t.Errorf("idempotent retry left %d runs, want 1: %s", len(listed), rec.Body.String())
 	}
+	if listed[0].Ref != "abc1234" || listed[0].SHA != "" {
+		t.Errorf("queued run kept ref %q / sha %q, want the ref and no resolved sha", listed[0].Ref, listed[0].SHA)
+	}
 	rec = request(t, h, "GET", "/v1/runs/"+id, "")
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "passed") {
 		t.Errorf("get = %d %s", rec.Code, rec.Body.String())
