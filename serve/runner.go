@@ -21,6 +21,7 @@ import (
 
 // RunRequest is the POST /runs body.
 type RunRequest struct {
+	Project        string              `json:"project,omitempty"`
 	Ref            string              `json:"ref"`
 	Mode           string              `json:"mode"`
 	Filter         string              `json:"filter"`
@@ -55,6 +56,8 @@ type LocalRunner struct {
 	// Project names the run's history bucket; empty means the server runs one
 	// unnamed project.
 	Project string
+	// Auth is how git reaches RepoURL; the zero value uses ambient auth.
+	Auth workspace.Auth
 
 	// Event and fixture ownership. Empty means runner-owned events and auto
 	// fixture loading; "hooks" preserves the older client-hook behavior.
@@ -153,7 +156,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		if err := r.advance(storeCtx, &run, machine, runner.Provisioning); err != nil {
 			return r.finish(storeCtx, run, machine, "error", err)
 		}
-		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, req.Ref)
+		checkout, sha, err := r.Workspace.Checkout(runCtx, r.RepoURL, req.Ref, r.Auth)
 		if err != nil {
 			return r.finish(storeCtx, run, machine, "error", err)
 		}
@@ -372,6 +375,14 @@ func (r *LocalRunner) finish(ctx context.Context, run store.Run, machine *runner
 		return putErr
 	}
 	return err
+}
+
+// Names implements ProjectLister.
+func (r *LocalRunner) Names() []string {
+	if r.Project == "" {
+		return nil
+	}
+	return []string{r.Project}
 }
 
 func (r *LocalRunner) Cancel(ctx context.Context, id string) error {

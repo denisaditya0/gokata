@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/denisaditya0/gokata/secrets"
 )
 
 // Workspace owns one git mirror per repository, worktrees cut from it and a
@@ -103,9 +105,18 @@ func NormalizeRepo(value string) string {
 // detached worktree at that SHA. An existing worktree is reused. Each
 // repository gets its own mirror and checkout tree, so one workspace root can
 // serve several repositories.
-func (w *Workspace) Checkout(ctx context.Context, url, ref string) (string, string, error) {
+func (w *Workspace) Checkout(ctx context.Context, url, ref string, auth Auth) (string, string, error) {
 	if !shaPattern.MatchString(ref) {
 		return "", "", fmt.Errorf("workspace: invalid sha %q", ref)
+	}
+	var authEnv []string
+	if auth != (Auth{}) {
+		self, _ := os.Executable()
+		env, err := auth.env(self)
+		if err != nil {
+			return "", "", err
+		}
+		authEnv = env
 	}
 	id := w.repoID(url)
 	mu := w.repos.get(id)
@@ -122,7 +133,7 @@ func (w *Workspace) Checkout(ctx context.Context, url, ref string) (string, stri
 		}
 	}
 	if err := git(ctx, w.Root, "-C", mirror, "cat-file", "-e", ref+"^{commit}"); err != nil {
-		if err := git(ctx, w.Root, "-C", mirror, "fetch", "--quiet", url, "+refs/heads/*:refs/remotes/origin/*"); err != nil {
+		if _, err := gitOutEnv(ctx, w.Root, authEnv, "-C", mirror, "fetch", "--quiet", url, "+refs/heads/*:refs/remotes/origin/*"); err != nil {
 			return "", "", fmt.Errorf("workspace: fetch: %w", err)
 		}
 	}
@@ -295,12 +306,28 @@ func withoutAuthEnv(env []string) []string {
 	out := []string{}
 	for _, entry := range env {
 		name, _, _ := strings.Cut(entry, "=")
-		if strings.EqualFold(name, "GOKATA_AUTH_USER") ||
-			strings.EqualFold(name, "GOKATA_AUTH_PASSWORD") ||
-			strings.EqualFold(name, "GOKATA_AUTH_PASSWORD_FILE") {
+		if secrets.ReservedEnv(name) {
 			continue
 		}
 		out = append(out, entry)
+	}
+	return out
+}
+
+func dropEnv(env []string, names ...string) []string {
+	out := env[:0]
+	for _, entry := range env {
+		name, _, _ := strings.Cut(entry, "=")
+		drop := false
+		for _, want := range names {
+			if strings.EqualFold(name, want) {
+				drop = true
+				break
+			}
+		}
+		if !drop {
+			out = append(out, entry)
+		}
 	}
 	return out
 }
@@ -311,10 +338,21 @@ func git(ctx context.Context, dir string, args ...string) error {
 }
 
 func gitOut(ctx context.Context, dir string, args ...string) (string, error) {
+	return gitOutEnv(ctx, dir, nil, args...)
+}
+
+// gitOutEnv runs git with per-project auth overrides, replacing ambient
+// credential variables so the configured method always wins.
+func gitOutEnv(ctx context.Context, dir string, extra []string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	cmd.Env = append(withoutAuthEnv(os.Environ()),
+	env := append(withoutAuthEnv(os.Environ()),
 		"GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=")
+	for _, entry := range extra {
+		name, _, _ := strings.Cut(entry, "=")
+		env = append(dropEnv(env, name), entry)
+	}
+	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("git %v: %w: %s", redactArgs(args), err, redactSecrets(string(out)))

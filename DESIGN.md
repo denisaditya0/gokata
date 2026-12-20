@@ -913,7 +913,8 @@ GET    /v1/source/status         dev checkout HEAD/key/dirty (0.6.17)
 POST   /v1/source/rebuild        prebuild the dev binary; no tests run (0.6.17)
 POST   /v1/lint                  {suite} → findings[]        (same engine as gokata lint)
 
-POST   /v1/runs                  {ref, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
+POST   /v1/runs                  {project?, ref, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
+GET    /v1/projects              configured project names, sorted (1.1.3)
 GET    /v1/runs?status=&label=&limit=&offset=
                                  recent runs + states (filters/pagination; X-Total-Count)
 GET    /v1/runs/trend?window=&buckets=&label=
@@ -955,7 +956,9 @@ The runner writes suite_start/suite_end and merges per-process files (0.6.15).
 Run records carry `project`, `repo` (normalized, never credentials), `ref` (as
 requested) and `sha` (the resolved commit), so a queued run names its branch
 before the fetch (1.1.1). `ref` and `sha` are separate fields; nothing is
-overwritten on resolution.
+overwritten on resolution. `--repo` runs report project `default`; `--projects`
+runs name the configured project (1.1.3), and a request may omit `project` only
+while exactly one is configured.
 
 Concurrency = a semaphore around `spawn`. Isolation = separate OS process per
 run (package-level globals in `state/` are process-wide, not cross-run persistent).
@@ -1014,7 +1017,8 @@ gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 # Emits are environment variables (GOKATA_EMIT), not a `scan` verb:
 #   GOKATA_MODE=scan GOKATA_EMIT=graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata gen    [--scenarios DIR] [--out FILE] [--package NAME]  # generate Ginkgo registrations
-gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL --workspace DIR --suite-pkg PKG] [--data-env ENV] [--dev] [--pprof]
+gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL | --projects FILE] [--workspace DIR] [--suite-pkg PKG] [--data-env ENV] [--dev] [--pprof]
+# --projects FILE: several repositories, each with suite_pkg and auth; --repo stays one project named "default"
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]

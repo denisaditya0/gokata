@@ -76,6 +76,9 @@ func main() {
 		os.Exit(runReport(args[1:]))
 	case "demo":
 		os.Exit(runDemo(args[1:]))
+	case "askpass":
+		// Internal: git runs this as GIT_ASKPASS. Not listed in usage.
+		os.Exit(runAskpass(args[1:]))
 	case "--help", "-h", "help":
 		usage(os.Stdout)
 	default:
@@ -94,7 +97,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (--json --scenarios DIR --steps DIR --config FILE)")
 	fmt.Fprintln(w, "  gen               YAML-authoritative suites only: render Go registrations (--scenarios DIR --out FILE --package NAME)")
-	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL --workspace DIR --suite-pkg PKG --data-env ENV --dev --pprof)")
+	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL | --projects FILE --workspace DIR --suite-pkg PKG --data-env ENV --dev --pprof)")
 	fmt.Fprintln(w, "  run               execute a suite binary (--binary PATH --mode real|dry|scan --filter F --seed N --flake-attempts N --data-env ENV --store DIR --config FILE)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (--format json|junit|markdown|html --out FILE --store DIR --id ID --config FILE)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
@@ -111,6 +114,7 @@ func runServe(args []string) int {
 	steps := fs.String("steps", "tests/steps", "keyword source dir")
 	binary := fs.String("binary", "", "compiled suite binary (enables POST /v1/runs)")
 	repo := fs.String("repo", "", "client suite git URL/path (enables ref-based runs)")
+	projects := fs.String("projects", "", "YAML registry of repositories (mutually exclusive with --repo, --binary and --dev)")
 	workspaceDir := fs.String("workspace", ".gokata/workspace", "workspace root for mirror, checkouts and build cache")
 	suitePkg := fs.String("suite-pkg", "./tests/scenarios", "Go package compiled by go test -c")
 	dataEnv := fs.String("data-env", "", "fixture environment passed to the suite (e.g. sit)")
@@ -122,6 +126,29 @@ func runServe(args []string) int {
 	if *binary != "" && *repo != "" {
 		fmt.Fprintln(os.Stderr, "serve: --binary and --repo are mutually exclusive")
 		return 2
+	}
+	if *projects != "" {
+		switch {
+		case *binary != "":
+			fmt.Fprintln(os.Stderr, "serve: --projects and --binary are mutually exclusive")
+			return 2
+		case *repo != "":
+			fmt.Fprintln(os.Stderr, "serve: --projects and --repo are mutually exclusive")
+			return 2
+		case *dev:
+			fmt.Fprintln(os.Stderr, "serve: --projects does not support --dev")
+			return 2
+		}
+		suitePkgSet := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "suite-pkg" {
+				suitePkgSet = true
+			}
+		})
+		if suitePkgSet {
+			fmt.Fprintln(os.Stderr, "serve: --suite-pkg belongs in each project's suite_pkg")
+			return 2
+		}
 	}
 	if *dev {
 		if *repo == "" || strings.Contains(*repo, "://") || scpLike(*repo) {
@@ -165,7 +192,7 @@ func runServe(args []string) int {
 				fmt.Fprintf(os.Stderr, "✗ %v\n", err)
 				return 1
 			}
-		} else if *repo == "" {
+		} else if *repo == "" && *projects == "" {
 			fmt.Fprintf(os.Stderr, "serve: %v\n", statErr)
 			return 1
 		}
@@ -225,6 +252,7 @@ func runServe(args []string) int {
 		}
 		runner := &serve.LocalRunner{
 			Store: st, Workspace: ws, RepoURL: repoURL, SuitePkg: *suitePkg,
+			Project:     "default",
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 			DataEnv: *dataEnv, RunContext: cfg.RunContext, Dev: *dev,
 		}
@@ -240,6 +268,37 @@ func runServe(args []string) int {
 				Salt: hex.EncodeToString(salt),
 			}
 		}
+	case *projects != "":
+		wsRoot, err := filepath.Abs(*workspaceDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "serve: workspace: %v\n", err)
+			return 1
+		}
+		ws, err := workspace.New(wsRoot)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "serve: workspace: %v\n", err)
+			return 1
+		}
+		list, err := serve.LoadProjects(*projects)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+			return 1
+		}
+		runners := make(map[string]*serve.LocalRunner, len(list))
+		for _, p := range list {
+			runners[p.Name] = &serve.LocalRunner{
+				Store: st, Workspace: ws, RepoURL: p.Repo, SuitePkg: p.SuitePkg,
+				Project: p.Name, Auth: p.Auth,
+				EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
+				DataEnv: *dataEnv, RunContext: cfg.RunContext,
+			}
+		}
+		group, err := serve.NewProjects(runners)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+			return 1
+		}
+		srv.Runner = group
 	}
 	// Optional auth: set GOKATA_AUTH_USER plus a password (or password file).
 	auth, err := serve.BasicAuthFromEnv()

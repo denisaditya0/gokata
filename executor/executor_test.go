@@ -28,8 +28,10 @@ func TestHelperProcess(t *testing.T) {
 		fmt.Println("before timeout")
 		time.Sleep(3 * time.Second)
 	case "envcheck":
-		if os.Getenv("GOKATA_AUTH_PASSWORD") != "" {
-			fmt.Println("LEAK")
+		for _, name := range []string{"GOKATA_AUTH_PASSWORD", "GOKATA_GIT_TOKEN_FILE", "GIT_ASKPASS", "GIT_SSH_COMMAND"} {
+			if os.Getenv(name) != "" {
+				fmt.Println("LEAK")
+			}
 		}
 	}
 	os.Exit(0)
@@ -49,10 +51,18 @@ func TestInheritedEnvDropsAuthVars(t *testing.T) {
 	if !strings.Contains(joined, "gokata_keep=yes") {
 		t.Error("unrelated environment lost")
 	}
+	for _, name := range []string{"gokata_git_token_file", "git_askpass", "git_ssh_command"} {
+		if strings.Contains(joined, name+"=") {
+			t.Errorf("credential variable %s passed to suite", name)
+		}
+	}
 }
 
 func TestExecuteDropsAuthVars(t *testing.T) {
 	t.Setenv("GOKATA_AUTH_PASSWORD", "secretvalue")
+	t.Setenv("GOKATA_GIT_TOKEN_FILE", "/run/secrets/token")
+	t.Setenv("GIT_ASKPASS", "/usr/local/bin/gokata")
+	t.Setenv("GIT_SSH_COMMAND", "ssh -i /run/secrets/key")
 	req := Request{
 		Binary: os.Args[0],
 		Args:   []string{"-test.run=^TestHelperProcess$", "--"},
@@ -63,7 +73,7 @@ func TestExecuteDropsAuthVars(t *testing.T) {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(result.Stdout), "LEAK") {
-		t.Error("child inherited GOKATA_AUTH_PASSWORD")
+		t.Error("child inherited a credential variable")
 	}
 }
 

@@ -1,9 +1,10 @@
 # Design proposal — multi-repo runner and ref selection (v1.1.0)
 
-> **Status: accepted, in progress — 1.1.1 (run identity) and 1.1.2 (repo-keyed
-> workspace) landed.** This is not a milestone handoff: per
-> `docs/handoffs/README.md` the `v1.1.0` handoff is written at the tag in its
-> five-section form. This document is the review artifact per DESIGN §13.
+> **Status: accepted, in progress — 1.1.1 (run identity), 1.1.2 (repo-keyed
+> workspace) and 1.1.3 (project registry + auth) landed.** This is not a
+> milestone handoff: per `docs/handoffs/README.md` the `v1.1.0` handoff is
+> written at the tag in its five-section form. This document is the review
+> artifact per DESIGN §13.
 > Baseline: released `v1.0.0` (`7844a36`, phase 10 closed). Single Go module
 > `github.com/denisaditya0/gokata` at the repo root. `/v1` and the suite schema
 > are frozen (DESIGN §6, §4.2); additive fields and routes are allowed in v1.x.
@@ -67,13 +68,37 @@ normalized form (`workspace.NormalizeRepo`), never the raw registry value.
 projects:
   core:
     repo: git@github.com:org/suite-core.git
-    suitePkg: ./tests/scenarios
+    suite_pkg: ./tests/scenarios
+    auth:
+      ssh_key_file: /run/secrets/core_deploy_key
   billing:
-    repo: https://github.com/org/suite-billing.git
-    suitePkg: ./tests/scenarios
+    repo: https://git.example.com/org/suite-billing.git
+    suite_pkg: ./services/billing/tests
+    auth:
+      token_file: /run/secrets/billing_token
+      username: x-access-token        # optional; this is the default
 ```
 
-- `--repo` remains valid and becomes one implicit project named `default`.
+Keys follow `gokata.yml`'s snake_case; `suite_pkg` defaults to
+`./tests/scenarios`. `auth` references a secret; the secret itself stays outside
+the file.
+
+- `ssh_key_file` sets `GIT_SSH_COMMAND=ssh -i <file> -o IdentitiesOnly=yes` for
+  that project's git calls only. The path may be public; the key is not.
+- `token_file` (or `token_env`) answers git's credential prompt through a
+  `GIT_ASKPASS` helper, so the token never enters argv, the URL, the mirror
+  config or the run record. It is read on each fetch, so rotation needs no
+  restart.
+- A `repo` carrying userinfo or credential query parameters is rejected at
+  boot: use `auth` instead. `NormalizeRepo` strips them anyway, so a bypassed
+  value still cannot reach the run record.
+- Credential variables are stripped before the checkout build and the suite
+  subprocess. `executor.inheritedEnv` and `workspace.withoutAuthEnv` drop only
+  `GOKATA_AUTH_*` today; they must drop `GOKATA_GIT_*` and `GIT_ASKPASS` too, or
+  a client suite can read the runner's git credential from its own process env.
+
+- `--repo` remains valid and becomes one implicit project named `default`, and
+  keeps its current single-key/agent behaviour.
 - A project's `repo` is part of its identity. Changing it is a new project; run
   history never carries over silently. This is a stronger, clearer version of
   today's `bindRepo` marker.
@@ -150,19 +175,19 @@ server, so it must keep passing unmodified.
 |---|---|---|
 | **1.1.1** | `Project`/`Repo`/`Ref` fields; stop overloading `SHA`; project label on runs | all existing tests green; run JSON additive |
 | **1.1.2** | repo-keyed workspace, per-repo locks, wipe note | test: two repos, same SHA string, separate checkouts and binaries |
-| **1.1.3** | `--projects` registry; `--repo` as implicit `default` | test: single-project behaviour byte-identical; checkout config cannot add a project |
+| **1.1.3** | `--projects` registry with per-project `auth`; `--repo` as implicit `default` | tests: single-project behaviour byte-identical; checkout config cannot add a project; credential vars absent from build and suite env |
 | **1.1.4** | named refs: validation, always-fetch, `origin/HEAD`, `--end-of-options` | tests: branch advance is re-fetched, leading `-` rejected, tag resolves |
 | **1.1.5** | per-project stores, idempotency namespacing, scoped trend/flakes | tests: histories do not mix; same key in two projects = two runs |
 | **1.1.6** | console project switcher, model per project, refs dropdown | `web/contract_test.go` green with one and with two projects |
-| **1.2.0** *(optional)* | `extraRepos` allowlist for fork/PR heads + attribution label | tests: allowlisted URL runs, non-allowlisted rejected, fork run excluded from canonical trend |
+| **1.2.0** *(optional)* | `extra_repos` allowlist for fork/PR heads + attribution label | tests: allowlisted URL runs, non-allowlisted rejected, fork run excluded from canonical trend |
 
 The pre-release train applies: `v1.1.0-rc.N` per unit, plain `v1.1.0` at the
 closer.
 
 ## Files
 
-Expected: `store/store.go`, `workspace/{workspace,workspace_test}.go`,
-`serve/{runner,server,queue,trend,source,contract_test,workspace_runner_test}*.go`,
+Expected: `store/store.go`, `workspace/{workspace,auth,workspace_test}.go`,
+`serve/{runner,server,projects,queue,trend,source,contract_test,workspace_runner_test}*.go`,
 `cmd/gokata/{main,run}.go`, `config/config.go` (new registry loader or a small
 `projcfg` file), `web/{app.go,templ/*,contract_test.go}`, new
 `docs/deployment.md` section, `DESIGN.md` §6/§9/§10/§5.1 pipeline line, this
@@ -170,11 +195,12 @@ proposal.
 
 ## Risks
 
-1. **Deploy keys are per repo.** GitHub/GitLab deploy keys grant one repo.
-   One runner for N repos needs a machine user or per-project
-   `GIT_SSH_COMMAND` with distinct identity files; `workspace.gitOut`
-   (`workspace.go:280-290`) currently strips only `GOKATA_AUTH_*` and sets
-   `GIT_TERMINAL_PROMPT=0`, so per-project git env is a change, not a flag.
+1. **Deploy keys are per repo.** Handled by the `auth` block: one key or token
+   per project, injected into that project's git calls only. A machine user with
+   access to every repository remains the simpler alternative when the client
+   allows it. `workspace.gitOut` strips only `GOKATA_AUTH_*` today
+   (`workspace.go:280-290`) and sets `GIT_TERMINAL_PROMPT=0`, so per-project git
+   env is a change, not a flag.
 2. **Concurrency is already 1.** `NewQueue(1)` (`serve/server.go:47`) makes every
    run process-wide serial. N repos queue behind each other. Decide: keep 1 for
    1.1.0, or add `--concurrency` plus a per-project cap so one busy repo cannot
@@ -215,11 +241,14 @@ Closed before unit 1.1.1 landed. No external broker: the queue stays the
 in-process Go semaphore in `serve/queue.go`, and concurrency is a local knob.
 A Redis/SQS adapter stays deferred (DESIGN §11) until a deployment needs it.
 
-1. Fork/PR allowlist (`extraRepos`) ships in 1.2.0, not 1.1.0.
+1. Fork/PR allowlist (`extra_repos`) ships in 1.2.0, not 1.1.0.
 2. Trend/flake default scope is canonical repo + default branch; `?ref=` widens.
 3. Concurrency stays 1 for 1.1.0; `--concurrency` with a per-project cap is a
    later 1.1.x unit, still in-process and still Go channels.
 4. Public field name is `project`.
+5. Credentials are per-project references (`auth.ssh_key_file`, `auth.token_file`
+   or `auth.token_env`), never inline in `repo` and never in the run record.
+   Token auth goes through `GIT_ASKPASS`, not argv or the URL.
 
 ## Next
 

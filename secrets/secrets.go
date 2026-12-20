@@ -20,6 +20,21 @@ type Missing struct {
 	Var string
 }
 
+// ReservedEnv reports environment variables that carry credentials. A child
+// process that runs client code must not inherit them.
+func ReservedEnv(name string) bool {
+	upper := strings.ToUpper(name)
+	if strings.HasPrefix(upper, "GOKATA_GIT_") {
+		return true
+	}
+	switch upper {
+	case "GOKATA_AUTH_USER", "GOKATA_AUTH_PASSWORD", "GOKATA_AUTH_PASSWORD_FILE",
+		"GIT_ASKPASS", "GIT_ASKPASS_REQUIRE", "SSH_ASKPASS":
+		return true
+	}
+	return false
+}
+
 func (e *Missing) Error() string {
 	return fmt.Sprintf("secrets: ${%s} is not set (E007)", e.Var)
 }

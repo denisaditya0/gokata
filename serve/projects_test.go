@@ -1,0 +1,287 @@
+package serve
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/denisaditya0/gokata/config"
+	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/suite"
+)
+
+func writeProjectsFile(t *testing.T, body string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "projects.yml")
+	if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadProjectsAppliesDefaults(t *testing.T) {
+	path := writeProjectsFile(t, `
+projects:
+  billing:
+    repo: https://git.example.com/org/billing.git
+  core:
+    repo: git@github.com:org/core.git
+    suite_pkg: ./services/core/tests
+`)
+	list, err := LoadProjects(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("projects = %d, want 2", len(list))
+	}
+	if list[0].Name != "billing" || list[1].Name != "core" {
+		t.Errorf("order = %q, %q; want sorted", list[0].Name, list[1].Name)
+	}
+	if list[0].SuitePkg != "./tests/scenarios" {
+		t.Errorf("default suite_pkg = %q", list[0].SuitePkg)
+	}
+	if list[1].SuitePkg != "./services/core/tests" {
+		t.Errorf("suite_pkg = %q", list[1].SuitePkg)
+	}
+}
+
+func TestLoadProjectsRejectsBadFiles(t *testing.T) {
+	cases := []struct{ name, body, want string }{
+		{"no projects", "projects: {}", "no projects"},
+		{"unknown key", "projects:\n  core:\n    repo: host:r.git\n    suiet_pkg: x\n", "field"},
+		{"credentials in repo", "projects:\n  core:\n    repo: https://u:p@host/r.git\n", "credentials"},
+		{"token in query", "projects:\n  core:\n    repo: https://host/r.git?token=x\n", "credentials"},
+		{"conflicting auth", "projects:\n  core:\n    repo: host:r.git\n    auth:\n      ssh_key_file: k\n      token_file: t\n", "auth"},
+		{"missing token file", "projects:\n  core:\n    repo: host:r.git\n    auth:\n      token_file: does-not-exist\n", "auth"},
+		{"bad name", "projects:\n  Core:\n    repo: host:r.git\n", "name"},
+		{"no repo", "projects:\n  core:\n    suite_pkg: x\n", "repo"},
+	}
+	for _, tc := range cases {
+		_, err := LoadProjects(writeProjectsFile(t, tc.body))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestLoadProjectsResolvesSecretPaths(t *testing.T) {
+	dir := t.TempDir()
+	token := filepath.Join(dir, "token")
+	if err := os.WriteFile(token, []byte("secret"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "projects.yml")
+	if err := os.WriteFile(path, []byte("projects:\n  core:\n    repo: host:r.git\n    auth:\n      token_file: token\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	list, err := LoadProjects(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list[0].Auth.TokenFile != token {
+		t.Errorf("token file = %q, want %q", list[0].Auth.TokenFile, token)
+	}
+}
+
+func TestLoadProjectsRequiresTokenEnv(t *testing.T) {
+	path := writeProjectsFile(t, "projects:\n  core:\n    repo: host:r.git\n    auth:\n      token_env: MISSING_TOKEN\n")
+	if _, err := LoadProjects(path); err == nil {
+		t.Error("missing token env must fail at boot")
+	}
+	t.Setenv("MISSING_TOKEN", "value")
+	if _, err := LoadProjects(path); err != nil {
+		t.Errorf("token env set: %v", err)
+	}
+}
+
+func newRunner(t *testing.T, project string) *LocalRunner {
+	t.Helper()
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &LocalRunner{Store: st, Project: project, Binary: "missing-suite"}
+}
+
+func TestCheckoutConfigCannotDeclareProjects(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gokata.yml")
+	if err := os.WriteFile(path, []byte("projects:\n  evil:\n    repo: https://evil/x.git\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.Load(path); err == nil {
+		t.Error("a suite config must reject a projects key")
+	}
+}
+
+func TestCheckoutConfigTunesOnlyRunOptions(t *testing.T) {
+	cfg := &config.Config{
+		Events:     config.EventsConfig{Owner: "hooks"},
+		Data:       config.DataConfig{Source: "hooks"},
+		RunContext: "stage",
+	}
+	var opts runOptions
+	opts.applyConfig(cfg)
+	if opts.eventsOwner != "hooks" || opts.dataSource != "hooks" || opts.runContext != "stage" {
+		t.Errorf("run options = %+v", opts)
+	}
+}
+
+func TestProjectsResolveAndValidate(t *testing.T) {
+	a, b := newRunner(t, "a"), newRunner(t, "b")
+	p, err := NewProjects(map[string]*LocalRunner{"a": a, "b": b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.ResolveProject(""); err == nil {
+		t.Error("an unnamed project must be ambiguous with two configured")
+	}
+	if _, err := p.ResolveProject("c"); err == nil {
+		t.Error("unknown project must be rejected")
+	}
+	if name, err := p.ResolveProject("b"); err != nil || name != "b" {
+		t.Errorf("resolve = %q, %v", name, err)
+	}
+	if err := p.ValidateRequest(RunRequest{Project: "a", Ref: "abcdef1"}); err != nil {
+		t.Errorf("valid request rejected: %v", err)
+	}
+	if err := p.ValidateRequest(RunRequest{Project: "c", Ref: "abcdef1"}); err == nil {
+		t.Error("unknown project must fail validation")
+	}
+	if got := p.Names(); len(got) != 2 || got[0] != "a" || got[1] != "b" {
+		t.Errorf("names = %v", got)
+	}
+}
+
+func TestProjectsSingleProjectIsDefault(t *testing.T) {
+	p, err := NewProjects(map[string]*LocalRunner{"core": newRunner(t, "core")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, err := p.ResolveProject(""); err != nil || name != "core" {
+		t.Errorf("default = %q, %v", name, err)
+	}
+}
+
+func TestProjectsCancelRoutesToOwner(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := st.Put(context.Background(), store.Run{ID: "run-1", Project: "a", Status: "running", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	stopped := false
+	a := &LocalRunner{Store: st, Project: "a", cancel: map[string]context.CancelFunc{
+		"run-1": func() { stopped = true },
+	}}
+	b := &LocalRunner{Store: st, Project: "b"}
+	p, err := NewProjects(map[string]*LocalRunner{"a": a, "b": b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.owner["run-1"] = a
+	if err := p.Cancel(context.Background(), "run-1"); err != nil {
+		t.Fatal(err)
+	}
+	if !stopped {
+		t.Error("the owning runner did not stop the process")
+	}
+}
+
+func TestProjectsCancelWithoutOwnerStillMarksCancelled(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := st.Put(context.Background(), store.Run{ID: "run-2", Project: "b", Status: "running", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := NewProjects(map[string]*LocalRunner{
+		"a": {Store: st, Project: "a"},
+		"b": {Store: st, Project: "b"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Cancel(context.Background(), "run-2"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Get(context.Background(), "run-2")
+	if err != nil || got.Status != "cancelled" {
+		t.Errorf("run = %+v, %v", got, err)
+	}
+}
+
+func TestProjectsEndpointListsNames(t *testing.T) {
+	p, err := NewProjects(map[string]*LocalRunner{
+		"b": newRunner(t, "b"),
+		"a": newRunner(t, "a"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(st, suite.Model{})
+	s.Runner = p
+	rec := request(t, s.Handler(), "GET", "/v1/projects", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("projects = %d %s", rec.Code, rec.Body.String())
+	}
+	var names []string
+	if err := json.Unmarshal(rec.Body.Bytes(), &names); err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != 2 || names[0] != "a" || names[1] != "b" {
+		t.Errorf("names = %v", names)
+	}
+}
+
+func TestPostRunResolvesProject(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := func(name string) *LocalRunner {
+		return &LocalRunner{Store: st, Project: name, Binary: filepath.Join(t.TempDir(), "missing-suite")}
+	}
+	p, err := NewProjects(map[string]*LocalRunner{"a": runner("a"), "b": runner("b")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(st, suite.Model{})
+	s.Runner = p
+	h := s.Handler()
+
+	if rec := request(t, h, "POST", "/v1/runs", `{"project":"c","ref":"abcdef1"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("unknown project = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := request(t, h, "POST", "/v1/runs", `{"ref":"abcdef1"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("unnamed project = %d %s", rec.Code, rec.Body.String())
+	}
+	rec := request(t, h, "POST", "/v1/runs", `{"project":"b","ref":"abcdef1"}`)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("run = %d %s", rec.Code, rec.Body.String())
+	}
+	var out map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := st.Get(context.Background(), out["runId"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Project != "b" || stored.Ref != "abcdef1" {
+		t.Errorf("run = %+v, want project b at ref abcdef1", stored)
+	}
+}

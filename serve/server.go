@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"time"
 
@@ -59,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/source/rebuild", s.postSourceRebuild)
 	mux.HandleFunc("GET /v1/suite/mindmap", s.getMindmap)
 	mux.HandleFunc("GET /v1/suite/keywords", s.getKeywords)
+	mux.HandleFunc("GET /v1/projects", s.listProjects)
 	mux.HandleFunc("GET /v1/scenarios", s.listScenarios)
 	mux.HandleFunc("POST /v1/scenarios", s.writeScenario)
 	mux.HandleFunc("POST /v1/lint", s.postLint)
@@ -237,6 +239,11 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	project, err := resolvedProject(s.Runner, req.Project)
+	if err != nil {
+		http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 	if ok, wait := s.limits.allowRun(); !ok {
 		writeRateLimited(w, wait, "runs: rate limit exceeded")
 		return
@@ -247,7 +254,7 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run := store.Run{
-		ID: id, Ref: req.Ref, Seed: req.Seed, Status: "queued", Labels: req.Labels,
+		ID: id, Project: project, Ref: req.Ref, Seed: req.Seed, Status: "queued", Labels: req.Labels,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 	if err := s.Store.Put(r.Context(), run); err != nil {
@@ -481,6 +488,23 @@ func completeLines(data []byte, from int) ([]string, int) {
 }
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+
+// resolvedProject names the project a run belongs to before it is stored.
+func resolvedProject(r Runner, requested string) (string, error) {
+	if resolver, ok := r.(ProjectResolver); ok {
+		return resolver.ResolveProject(requested)
+	}
+	return requested, nil
+}
+
+func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
+	names := []string{}
+	if lister, ok := s.Runner.(ProjectLister); ok {
+		names = lister.Names()
+	}
+	sort.Strings(names)
+	writeJSON(w, http.StatusOK, names)
+}
 
 func validateRef(ref string) error {
 	if ref != "" && !shaPattern.MatchString(ref) {

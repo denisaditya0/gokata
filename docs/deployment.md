@@ -86,6 +86,59 @@ before v1.1.0 used flat `<sha>` paths; point `--workspace` at a fresh directory
 and let it refetch. Checkouts and binaries grow without bound; prune them while
 the server is idle.
 
+## Several repositories
+
+One server can run against many repositories: mount a registry and point `serve`
+at it.
+
+```yaml
+# projects.yml - server-side, strict: an unknown key fails at boot
+projects:
+  core:
+    repo: git@github.com:org/suite-core.git
+    suite_pkg: ./tests/scenarios
+    auth:
+      ssh_key_file: /run/secrets/core_deploy_key
+  billing:
+    repo: https://git.example.com/org/suite-billing.git
+    suite_pkg: ./services/billing/tests
+    auth:
+      token_file: /run/secrets/billing_token
+```
+
+```yaml
+services:
+  gokata:
+    command:
+      - serve
+      - --addr
+      - :8080
+      - --projects
+      - /run/gokata/projects.yml
+      - --workspace
+      - /var/lib/gokata/workspace
+      - --store
+      - /var/lib/gokata/reports
+```
+
+Each project needs its own credential: deploy keys and fine-grained tokens are
+scoped to one repository.
+
+- `auth.ssh_key_file` adds that key to the project's git calls only.
+- `auth.token_file` (or `token_env`) answers git's credential prompt through
+  `GIT_ASKPASS`, so the token never reaches the URL, the process arguments or
+  the run record. `username` defaults to `x-access-token`.
+- Secret paths may be relative to the registry file. A missing file or an unset
+  `token_env` fails at boot, not on the first run.
+- Rotate by replacing the mounted secret: the token is read on each fetch and
+  the key on each ssh call, so no restart is needed.
+- Git credentials are stripped from the suite subprocess and the checkout build,
+  so client test code cannot read them.
+- A project's `repo` is its identity. Changing it means a new project name;
+  history does not follow.
+- `--repo` still works for one repository (implicit project `default`) and keeps
+  using the ambient key or agent. `--dev` remains single-repository.
+
 The `--binary` path stays available for pre-built suites:
 
 ```bash

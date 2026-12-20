@@ -48,7 +48,7 @@ func TestCheckoutIsCachedAndValidatesSHA(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	path, full, err := w.Checkout(context.Background(), repo, sha)
+	path, full, err := w.Checkout(context.Background(), repo, sha, Auth{})
 	if err != nil {
 		t.Fatalf("Checkout: %v", err)
 	}
@@ -58,11 +58,11 @@ func TestCheckoutIsCachedAndValidatesSHA(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(path, "go.mod")); err != nil {
 		t.Errorf("checkout missing go.mod: %v", err)
 	}
-	again, same, err := w.Checkout(context.Background(), repo, sha)
+	again, same, err := w.Checkout(context.Background(), repo, sha, Auth{})
 	if err != nil || again != path || same != full {
 		t.Errorf("cached checkout = %q/%q, %v; want %q", again, same, err, path)
 	}
-	if _, _, err := w.Checkout(context.Background(), repo, "not-a-sha"); err == nil {
+	if _, _, err := w.Checkout(context.Background(), repo, "not-a-sha", Auth{}); err == nil {
 		t.Error("invalid sha must be rejected")
 	}
 }
@@ -81,7 +81,7 @@ func TestConcurrentCheckoutSameSHA(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			paths[i], _, errs[i] = w.Checkout(context.Background(), repo, sha)
+			paths[i], _, errs[i] = w.Checkout(context.Background(), repo, sha, Auth{})
 		}(i)
 	}
 	wg.Wait()
@@ -102,7 +102,7 @@ func TestBinaryBuildsOncePerSHA(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout, full, err := w.Checkout(context.Background(), repo, sha)
+	checkout, full, err := w.Checkout(context.Background(), repo, sha, Auth{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestSourceKeyChangesWhenTrackedFileDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout, _, err := w.Checkout(context.Background(), repo, sha)
+	checkout, _, err := w.Checkout(context.Background(), repo, sha, Auth{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestDevBinaryCachesBySourceKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout, _, err := w.Checkout(context.Background(), repo, sha)
+	checkout, _, err := w.Checkout(context.Background(), repo, sha, Auth{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestDevSourceKeyChangesWithEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkout, _, err := w.Checkout(context.Background(), repo, sha)
+	checkout, _, err := w.Checkout(context.Background(), repo, sha, Auth{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestWorkspaceKeepsRepositoriesApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, full, err := w.Checkout(context.Background(), repo, sha[:12])
+	first, full, err := w.Checkout(context.Background(), repo, sha[:12], Auth{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestWorkspaceKeepsRepositoriesApart(t *testing.T) {
 	// SHA and only the repository key keeps their checkouts and builds apart.
 	other := filepath.Join(t.TempDir(), "other.git")
 	gitFixtureOut(t, t.TempDir(), "clone", "--bare", repo, other)
-	second, otherFull, err := w.Checkout(context.Background(), other, sha)
+	second, otherFull, err := w.Checkout(context.Background(), other, sha, Auth{})
 	if err != nil {
 		t.Fatalf("second repository: %v", err)
 	}

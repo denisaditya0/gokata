@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/denisaditya0/gokata/secrets"
 )
 
 // Request describes one suite process. Args are passed as-is; no shell is
@@ -34,14 +36,13 @@ type Executor interface {
 	Execute(context.Context, Request) (Result, error)
 }
 
-// inheritedEnv drops the REST server's own credentials before a suite subprocess.
+// inheritedEnv drops credentials before a suite subprocess: the REST server's
+// own auth, git tokens and the ssh command that points at a project key.
 func inheritedEnv() []string {
 	out := []string{}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
-		if strings.EqualFold(name, "GOKATA_AUTH_USER") ||
-			strings.EqualFold(name, "GOKATA_AUTH_PASSWORD") ||
-			strings.EqualFold(name, "GOKATA_AUTH_PASSWORD_FILE") {
+		if secrets.ReservedEnv(name) || strings.EqualFold(name, "GIT_SSH_COMMAND") {
 			continue
 		}
 		out = append(out, entry)
