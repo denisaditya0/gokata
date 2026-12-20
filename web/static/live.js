@@ -31,11 +31,19 @@
       cleared = true;
     }
     var row = document.createElement("tr");
+    row.setAttribute("data-slot", "table-row");
+    row.className = "hover:bg-muted/50 data-[state=selected]:bg-muted border-b transition-colors has-aria-expanded:bg-muted/50";
     var time = document.createElement("td");
+    time.setAttribute("data-slot", "table-cell");
+    time.className = "p-2 align-middle whitespace-nowrap font-mono text-xs text-muted-foreground";
     time.textContent = record.timestamp || "";
     var type = document.createElement("td");
+    type.setAttribute("data-slot", "table-cell");
+    type.className = "p-2 align-middle whitespace-nowrap";
     type.textContent = record.type || "";
     var data = document.createElement("td");
+    data.setAttribute("data-slot", "table-cell");
+    data.className = "p-2 align-middle";
     var code = document.createElement("code");
     code.textContent = record.data === undefined ? "" : JSON.stringify(record.data);
     data.appendChild(code);

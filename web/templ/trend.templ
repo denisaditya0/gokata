@@ -4,56 +4,99 @@ import (
 	"fmt"
 
 	"github.com/denisaditya0/gokata/trend"
+	"github.com/denisaditya0/gokata/web/components/button"
+	"github.com/denisaditya0/gokata/web/components/card"
+	"github.com/denisaditya0/gokata/web/components/input"
+	"github.com/denisaditya0/gokata/web/components/label"
+	"github.com/denisaditya0/gokata/web/components/table"
 )
 
-templ TrendPage(buckets []trend.Bucket, window, count int, label string) {
+templ TrendPage(buckets []trend.Bucket, window, count int, labelValue string) {
 	@PageHeader("Trend", "Pass-rate buckets over recent terminal runs.")
-	<form method="get" action="/trend" class="toolbar filters">
-		<label>
-			Window
-			<input name="window" type="number" min="1" max="1000" value={ fmt.Sprint(window) }/>
-		</label>
-		<label>
-			Buckets
-			<input name="buckets" type="number" min="1" max="50" value={ fmt.Sprint(count) }/>
-		</label>
-		<label>
-			Label
-			<input name="label" value={ label } placeholder="namespace:value"/>
-		</label>
-		<div class="toolbar-actions">
-			<button type="submit">Filter</button>
-			<a class="btn btn-ghost" href="/trend">Reset</a>
+	<form method="get" action="/trend" class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Window</span>
+			@input.Input(input.Props{Name: "window", Type: "number", Value: fmt.Sprint(window), Class: "w-24", Attributes: templ.Attributes{"min": "1", "max": "1000"}})
+		}
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Buckets</span>
+			@input.Input(input.Props{Name: "buckets", Type: "number", Value: fmt.Sprint(count), Class: "w-24", Attributes: templ.Attributes{"min": "1", "max": "50"}})
+		}
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Label</span>
+			@input.Input(input.Props{Name: "label", Value: labelValue, Placeholder: "namespace:value", Class: "w-48"})
+		}
+		<div class="ml-auto flex items-center gap-2">
+			@button.Button(button.Props{Type: button.TypeSubmit, Size: button.SizeSm}) {
+				Filter
+			}
+			@button.Button(button.Props{Href: "/trend", Variant: button.VariantGhost, Size: button.SizeSm}) {
+				Reset
+			}
 		</div>
 	</form>
 	if len(buckets) == 0 {
 		@EmptyState("No trend buckets", "Run the suite to populate pass-rate history.")
 	} else {
-		<div class="card table-card">
-			<table>
-				<thead>
-					<tr><th>From</th><th>To</th><th>Runs</th><th>Passed</th><th>Failed</th><th>Run pass rate</th><th>Spec pass rate</th></tr>
-				</thead>
-				<tbody>
+		@card.Card(card.Props{Size: card.SizeSm, Class: "py-0"}) {
+			@table.Table() {
+				@table.Header() {
+					@table.Row() {
+						@table.Head() {
+							From
+						}
+						@table.Head() {
+							To
+						}
+						@table.Head() {
+							Runs
+						}
+						@table.Head() {
+							Passed
+						}
+						@table.Head() {
+							Failed
+						}
+						@table.Head() {
+							Run pass rate
+						}
+						@table.Head() {
+							Spec pass rate
+						}
+					}
+				}
+				@table.Body() {
 					for _, b := range buckets {
-						<tr>
-							<td class="muted">{ b.From.Format("01-02 15:04") }</td>
-							<td class="muted">{ b.To.Format("01-02 15:04") }</td>
-							<td>{ b.Runs }</td>
-							<td class="text-success">{ b.RunPassed }</td>
-							<td class="text-danger">{ b.RunFailed }</td>
-							<td>
-								<div class="rate">
-									<progress max="1" value={ fmt.Sprintf("%.3f", b.RunPassRate) }></progress>
+						@table.Row() {
+							@table.Cell() {
+								<span class="text-muted-foreground">{ b.From.Format("01-02 15:04") }</span>
+							}
+							@table.Cell() {
+								<span class="text-muted-foreground">{ b.To.Format("01-02 15:04") }</span>
+							}
+							@table.Cell() {
+								{ b.Runs }
+							}
+							@table.Cell() {
+								<span class="text-emerald-400">{ b.RunPassed }</span>
+							}
+							@table.Cell() {
+								<span class="text-red-400">{ b.RunFailed }</span>
+							}
+							@table.Cell() {
+								<div class="flex items-center gap-2">
+									<progress class="h-1.5 w-28 accent-primary" max="1" value={ fmt.Sprintf("%.3f", b.RunPassRate) }></progress>
 									<span>{ pct(b.RunPassRate) }</span>
 								</div>
-							</td>
-							<td>{ pct(b.SpecPassRate) }</td>
-						</tr>
+							}
+							@table.Cell() {
+								{ pct(b.SpecPassRate) }
+							}
+						}
 					}
-				</tbody>
-			</table>
-		</div>
+				}
+			}
+		}
 	}
-	<p class="count">{ len(buckets) } buckets from the latest { window } terminal runs.</p>
+	<p class="mt-3 text-xs text-muted-foreground">{ len(buckets) } buckets from the latest { window } terminal runs.</p>
 }

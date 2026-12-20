@@ -48,7 +48,7 @@ func TestWebAgainstRealServe(t *testing.T) {
 
 	cases := []struct{ path, want string }{
 		{"/", "/login"},
-		{"/?tier=smoke", `<option value="smoke" selected>`},
+		{"/?tier=smoke", `value="smoke" selected`},
 		{"/runs", "run-1"},
 		{"/runs/run-1", "Event timeline"},
 		{"/runs/run-1/report?format=html", "S"},

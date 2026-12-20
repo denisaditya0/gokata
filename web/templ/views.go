@@ -9,9 +9,18 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/a-h/templ"
 	"github.com/denisaditya0/gokata/graph"
 	"github.com/denisaditya0/gokata/suite"
+	"github.com/denisaditya0/gokata/web/components/icon"
 )
+
+func navIcon(name string) templ.Component {
+	return icon.Icon(name)(icon.Props{
+		Class:      "size-4",
+		Attributes: templ.Attributes{"aria-hidden": "true"},
+	})
+}
 
 // JourneyView is the rendered dashboard state: filtered flows, a simple
 // layered flow map, and suite-only coverage gaps.
@@ -794,13 +803,6 @@ func flowRoute(sc graph.Scenario) string {
 
 func gapKindClass(g GapItem) string { return "kind-" + g.Kind }
 
-func journeyLayoutClass(v JourneyView) string {
-	if v.SelectedID != "" {
-		return "journey-layout has-detail"
-	}
-	return "journey-layout"
-}
-
 func nodeClass(v JourneyView, n JourneyNode) string {
 	class := "flow-node"
 	if n.Gap {
@@ -991,10 +993,6 @@ func sortedLabels(labels map[string][]string) []string {
 	}
 	sort.Strings(parts)
 	return parts
-}
-
-func formatLabels(labels map[string][]string) string {
-	return formatList(sortedLabels(labels))
 }
 
 func statusTone(status string) string {

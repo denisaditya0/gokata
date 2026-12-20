@@ -1,125 +1,172 @@
 package views
 
-import "github.com/denisaditya0/gokata/graph"
+import (
+	"github.com/denisaditya0/gokata/graph"
+	"github.com/denisaditya0/gokata/web/components/badge"
+	"github.com/denisaditya0/gokata/web/components/breadcrumb"
+	"github.com/denisaditya0/gokata/web/components/button"
+	"github.com/denisaditya0/gokata/web/components/card"
+	"github.com/denisaditya0/gokata/web/components/input"
+	"github.com/denisaditya0/gokata/web/components/label"
+	"github.com/denisaditya0/gokata/web/components/nativeselect"
+)
 
 templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map[string]string, search, selectedNode string) {
 	{{ v := buildJourneyView(j, cov, service, filters, search, selectedNode) }}
-	<section class="journey">
-		<header class="page-header">
+	<section class="flex flex-col">
+		<header class="mb-4 flex flex-wrap items-start justify-between gap-4">
 			<div>
-				<nav class="crumbs" aria-label="Breadcrumb">
-					<span>Tests</span><span class="sep">/</span><span>Journey maps</span><span class="sep">/</span><strong>Coverage gap</strong>
-				</nav>
-				<h2>Coverage gap</h2>
-				<p class="page-description">Suite model only - no live traffic. Map flows, services and uncovered declarations.</p>
-			</div>
-			<div class="header-meta">
-				<span class="badge badge-outline">{ contextLabel(v.Service) }</span>
-				<span class="badge badge-outline">TEST SUITE</span>
-			</div>
-		</header>
-		<div class="stat-grid">
-			<div class="card stat-card">
-				<span class="stat-label">Flows</span>
-				<strong>{ intStr(v.FlowCount) }</strong>
-			</div>
-			<div class="card stat-card">
-				<span class="stat-label">Pages</span>
-				<strong>{ intStr(v.PageCount) }</strong>
-			</div>
-			<div class="card stat-card">
-				<span class="stat-label">Actions</span>
-				<strong>{ intStr(v.ActionCount) }</strong>
-			</div>
-			<div class="card stat-card stat-warning">
-				<span class="stat-label">Uncovered</span>
-				<strong>{ intStr(v.GapCount) }</strong>
-			</div>
-		</div>
-		<form class="toolbar" method="get" action="/">
-			<label>
-				Service
-				<select name="service">
-					<option value="">all</option>
-					for _, s := range j.Services {
-						if s == v.Service {
-							<option value={ s } selected>{ s }</option>
-						} else {
-							<option value={ s }>{ s }</option>
+				@breadcrumb.Breadcrumb(breadcrumb.Props{Class: "mb-1.5"}) {
+					@breadcrumb.List() {
+						@breadcrumb.Item() {
+							<span>Tests</span>
 						}
-					}
-				</select>
-			</label>
-			for _, name := range v.Namespaces {
-				<label>
-					{ name }
-					<select name={ name }>
-						<option value="">all</option>
-						for _, value := range v.Buckets[name] {
-							if v.Filters[name] == value {
-								<option value={ value } selected>{ value }</option>
-							} else {
-								<option value={ value }>{ value }</option>
+						@breadcrumb.Separator()
+						@breadcrumb.Item() {
+							<span>Journey maps</span>
+						}
+						@breadcrumb.Separator()
+						@breadcrumb.Item() {
+							@breadcrumb.Page() {
+								Coverage gap
 							}
 						}
-					</select>
-				</label>
+					}
+				}
+				<h1 class="text-2xl font-semibold tracking-tight">Coverage gap</h1>
+				<p class="mt-1 max-w-[72ch] text-sm text-muted-foreground">Suite model only - no live traffic. Map flows, services and uncovered declarations.</p>
+			</div>
+			<div class="flex flex-wrap items-center gap-1.5">
+				@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
+					{ contextLabel(v.Service) }
+				}
+				@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
+					TEST SUITE
+				}
+			</div>
+		</header>
+		<div class="mb-4 grid grid-cols-4 gap-3 max-[900px]:grid-cols-2">
+			@card.Card(card.Props{Size: card.SizeSm, Class: "gap-0 py-3"}) {
+				@card.Content(card.ContentProps{Class: "flex flex-col gap-1"}) {
+					<span class="text-xs font-medium text-muted-foreground">Flows</span>
+					<strong class="text-2xl leading-none font-semibold tracking-tight">{ intStr(v.FlowCount) }</strong>
+				}
 			}
-			<label>
-				Search
-				<input type="search" name="q" value={ v.Query } placeholder="flows, endpoints"/>
-			</label>
-			<div class="toolbar-actions">
-				<button type="submit">Apply</button>
-				<a class="btn btn-ghost" href="/">Reset</a>
+			@card.Card(card.Props{Size: card.SizeSm, Class: "gap-0 py-3"}) {
+				@card.Content(card.ContentProps{Class: "flex flex-col gap-1"}) {
+					<span class="text-xs font-medium text-muted-foreground">Pages</span>
+					<strong class="text-2xl leading-none font-semibold tracking-tight">{ intStr(v.PageCount) }</strong>
+				}
+			}
+			@card.Card(card.Props{Size: card.SizeSm, Class: "gap-0 py-3"}) {
+				@card.Content(card.ContentProps{Class: "flex flex-col gap-1"}) {
+					<span class="text-xs font-medium text-muted-foreground">Actions</span>
+					<strong class="text-2xl leading-none font-semibold tracking-tight">{ intStr(v.ActionCount) }</strong>
+				}
+			}
+			@card.Card(card.Props{Size: card.SizeSm, Class: "gap-0 py-3"}) {
+				@card.Content(card.ContentProps{Class: "flex flex-col gap-1"}) {
+					<span class="text-xs font-medium text-muted-foreground">Uncovered</span>
+					<strong class="text-2xl leading-none font-semibold tracking-tight text-yellow-300">{ intStr(v.GapCount) }</strong>
+				}
+			}
+		</div>
+		<form class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4" method="get" action="/">
+			@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+				<span>Service</span>
+				@nativeselect.NativeSelect(nativeselect.Props{Name: "service", Class: "w-36"}) {
+					@nativeselect.Option(nativeselect.OptionProps{Value: "", Selected: v.Service == ""}) {
+						all
+					}
+					for _, s := range j.Services {
+						@nativeselect.Option(nativeselect.OptionProps{Value: s, Selected: s == v.Service}) {
+							{ s }
+						}
+					}
+				}
+			}
+			for _, name := range v.Namespaces {
+				@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+					<span>{ name }</span>
+					@nativeselect.NativeSelect(nativeselect.Props{Name: name, Class: "w-32"}) {
+						@nativeselect.Option(nativeselect.OptionProps{Value: "", Selected: v.Filters[name] == ""}) {
+							all
+						}
+						for _, value := range v.Buckets[name] {
+							@nativeselect.Option(nativeselect.OptionProps{Value: value, Selected: v.Filters[name] == value}) {
+								{ value }
+							}
+						}
+					}
+				}
+			}
+			@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+				<span>Search</span>
+				@input.Input(input.Props{Type: "search", Name: "q", Value: v.Query, Placeholder: "flows, endpoints", Class: "w-48"})
+			}
+			<div class="ml-auto flex items-center gap-2">
+				@button.Button(button.Props{Type: button.TypeSubmit, Size: button.SizeSm}) {
+					Apply
+				}
+				@button.Button(button.Props{Href: "/", Variant: button.VariantGhost, Size: button.SizeSm}) {
+					Reset
+				}
 			</div>
 		</form>
 		<div class="journey-layout">
-			<aside class="card gap-panel">
-				<div class="gap-head">
-					<div>
-						<span class="eyebrow">Suite coverage</span>
-						<strong>Uncovered</strong>
+			@card.Card(card.Props{Class: "min-h-[320px]"}) {
+				@card.Content(card.ContentProps{Class: "flex flex-col gap-3"}) {
+					<div class="gap-head">
+						<div>
+							<span class="eyebrow">Suite coverage</span>
+							<strong class="text-sm font-semibold">Uncovered</strong>
+						</div>
+						<span class="counter">{ intStr(v.GapCount) }</span>
 					</div>
-					<span class="counter">{ intStr(v.GapCount) }</span>
-				</div>
-				<form class="search" method="get" action="/">
-					if v.Service != "" {
-						<input type="hidden" name="service" value={ v.Service }/>
-					}
-					for key, value := range v.Filters {
-						<input type="hidden" name={ key } value={ value }/>
-					}
-					if v.SelectedID != "" {
-						<input type="hidden" name="node" value={ v.SelectedID }/>
-					}
-					<input type="search" name="q" value={ v.Query } placeholder="Search flows and gaps" aria-label="Search flows and gaps"/>
-				</form>
-				if len(v.Gaps) == 0 {
-					<p class="note">No uncovered declarations for this view.</p>
-				} else {
-					<ol class="gap-list">
-						for i, gap := range v.Gaps {
-							<li class={ "gap-item " + gapKindClass(gap) }>
-								<a class="gap-index" href={ searchLink(v, gap.Where) }>{ intStr(i + 1) }</a>
-								<div>
-									<strong>{ gap.Where }</strong>
-									<span>{ gap.Detail }</span>
-								</div>
-							</li>
+					<form method="get" action="/">
+						if v.Service != "" {
+							@input.Input(input.Props{Type: "hidden", Name: "service", Value: v.Service})
 						}
-					</ol>
+						for key, value := range v.Filters {
+							@input.Input(input.Props{Type: "hidden", Name: key, Value: value})
+						}
+						if v.SelectedID != "" {
+							@input.Input(input.Props{Type: "hidden", Name: "node", Value: v.SelectedID})
+						}
+						@input.Input(input.Props{Type: "search", Name: "q", Value: v.Query, Placeholder: "Search flows and gaps", Attributes: templ.Attributes{"aria-label": "Search flows and gaps"}})
+					</form>
+					if len(v.Gaps) == 0 {
+						<p class="text-xs text-muted-foreground">No uncovered declarations for this view.</p>
+					} else {
+						<ol class="gap-list">
+							for i, gap := range v.Gaps {
+								<li class={ "gap-item " + gapKindClass(gap) }>
+									<a class="gap-index" href={ searchLink(v, gap.Where) }>{ intStr(i + 1) }</a>
+									<div>
+										<strong>{ gap.Where }</strong>
+										<span>{ gap.Detail }</span>
+									</div>
+								</li>
+							}
+						</ol>
+					}
 				}
-			</aside>
+			}
 			<div class="flow-canvas">
 				if len(v.Nodes) == 0 {
 					@EmptyState("No flows match this filter", "Clear a service, label or search filter to see the journey map.")
 				} else {
 					<div class="flow-viewport" id="flow-viewport">
 						<div class="flow-controls" aria-label="Canvas controls">
-							<button type="button" data-flow-zoom="in" aria-label="Zoom in">+</button>
-							<button type="button" data-flow-zoom="out" aria-label="Zoom out">-</button>
-							<button type="button" data-flow-zoom="fit" aria-label="Fit to view">Fit</button>
+							@button.Button(button.Props{Variant: button.VariantSecondary, Size: button.SizeXs, Attributes: templ.Attributes{"data-flow-zoom": "in", "aria-label": "Zoom in"}}) {
+								+
+							}
+							@button.Button(button.Props{Variant: button.VariantSecondary, Size: button.SizeXs, Attributes: templ.Attributes{"data-flow-zoom": "out", "aria-label": "Zoom out"}}) {
+								-
+							}
+							@button.Button(button.Props{Variant: button.VariantSecondary, Size: button.SizeXs, Attributes: templ.Attributes{"data-flow-zoom": "fit", "aria-label": "Fit to view"}}) {
+								Fit
+							}
 						</div>
 						<div class="flow-stage" id="flow-stage">
 							<svg class="flow-map" width={ intStr(v.Width) } height={ intStr(v.Height) } viewBox={ svgViewBox(v) } role="img" aria-label="Scenario flow map">
@@ -158,12 +205,14 @@ templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map
 					<span class="hint">Drag to pan - wheel or buttons to zoom - click a step for details.</span>
 				</div>
 				if v.SelectedID != "" {
-					<aside class="node-detail" role="dialog" aria-label="Step details">
+					@card.Card(card.Props{Class: "node-detail", Attributes: templ.Attributes{"role": "dialog", "aria-label": "Step details"}}) {
 						<div class="node-detail-head">
 							<h3>{ v.SelectedSvc }/{ v.SelectedEP }</h3>
-							<a class="btn btn-ghost btn-sm" href={ nodeLink(v, "") }>Close</a>
+							@button.Button(button.Props{Href: nodeLink(v, ""), Variant: button.VariantGhost, Size: button.SizeSm}) {
+								Close
+							}
 						</div>
-						<p class="note">condition <strong>{ v.SelectedCond }</strong> - used by { intStr(len(v.SelectedFlows)) } flow(s)</p>
+						<p class="text-xs text-muted-foreground">condition <strong>{ v.SelectedCond }</strong> - used by { intStr(len(v.SelectedFlows)) } flow(s)</p>
 						<ul class="dialog-flows">
 							for _, sc := range v.SelectedFlows {
 								<li>
@@ -172,7 +221,7 @@ templ Dashboard(j graph.Journey, cov graph.Coverage, service string, filters map
 								</li>
 							}
 						</ul>
-					</aside>
+					}
 				}
 			</div>
 		</div>

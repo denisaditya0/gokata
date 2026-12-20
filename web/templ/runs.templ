@@ -5,68 +5,108 @@ import (
 	"net/url"
 
 	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/web/components/button"
+	"github.com/denisaditya0/gokata/web/components/card"
+	"github.com/denisaditya0/gokata/web/components/input"
+	"github.com/denisaditya0/gokata/web/components/label"
+	"github.com/denisaditya0/gokata/web/components/nativeselect"
+	"github.com/denisaditya0/gokata/web/components/table"
 )
 
-templ RunsPage(runs []store.Run, total, limit, offset int, status, label string) {
+templ RunsPage(runs []store.Run, total, limit, offset int, status, labelValue string) {
 	@PageHeader("Runs", "Recent suite runs persisted by the Gokata API.")
-	<form method="get" action="/runs" class="toolbar filters">
-		<label>
-			Status
-			<select name="status">
-				<option value="">any</option>
+	<form method="get" action="/runs" class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Status</span>
+			@nativeselect.NativeSelect(nativeselect.Props{Name: "status", Class: "w-36"}) {
+				@nativeselect.Option(nativeselect.OptionProps{Value: "", Selected: status == ""}) {
+					any
+				}
 				for _, value := range statusValues() {
-					if value == status {
-						<option value={ value } selected>{ value }</option>
-					} else {
-						<option value={ value }>{ value }</option>
+					@nativeselect.Option(nativeselect.OptionProps{Value: value, Selected: value == status}) {
+						{ value }
 					}
 				}
-			</select>
-		</label>
-		<label>
-			Label
-			<input name="label" value={ label } placeholder="namespace:value"/>
-		</label>
-		<label>
-			Limit
-			<input name="limit" type="number" min="1" max="200" value={ fmt.Sprint(limit) }/>
-		</label>
-		<div class="toolbar-actions">
-			<button type="submit">Filter</button>
-			<a class="btn btn-ghost" href="/runs">Reset</a>
+			}
+		}
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Label</span>
+			@input.Input(input.Props{Name: "label", Value: labelValue, Placeholder: "namespace:value", Class: "w-48"})
+		}
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Limit</span>
+			@input.Input(input.Props{Name: "limit", Type: "number", Value: fmt.Sprint(limit), Class: "w-24", Attributes: templ.Attributes{"min": "1", "max": "200"}})
+		}
+		<div class="ml-auto flex items-center gap-2">
+			@button.Button(button.Props{Type: button.TypeSubmit, Size: button.SizeSm}) {
+				Filter
+			}
+			@button.Button(button.Props{Href: "/runs", Variant: button.VariantGhost, Size: button.SizeSm}) {
+				Reset
+			}
 		</div>
 	</form>
-	<div class="table-meta">
-		<span class="count">{ total } runs</span>
+	<div class="mb-1.5 flex items-center justify-between">
+		<span class="text-xs text-muted-foreground">{ total } runs</span>
 	</div>
 	if len(runs) == 0 {
 		@EmptyState("No runs found", "Adjust the filters or trigger a run through the Gokata API.")
 	} else {
-		<div class="card table-card">
-			<table>
-				<thead>
-					<tr><th>ID</th><th>Status</th><th>SHA</th><th>Created</th><th>Labels</th></tr>
-				</thead>
-				<tbody>
-					for _, run := range runs {
-						<tr>
-							<td><a class="mono" href={ "/runs/" + url.PathEscape(run.ID) }>{ run.ID }</a></td>
-							<td>@StatusBadge(run.Status)</td>
-							<td><code>{ run.SHA }</code></td>
-							<td class="muted">{ run.CreatedAt.Format("2006-01-02 15:04") }</td>
-							<td>@LabelBadges(run.Labels)</td>
-						</tr>
+		@card.Card(card.Props{Size: card.SizeSm, Class: "py-0"}) {
+			@table.Table() {
+				@table.Header() {
+					@table.Row() {
+						@table.Head() {
+							ID
+						}
+						@table.Head() {
+							Status
+						}
+						@table.Head() {
+							SHA
+						}
+						@table.Head() {
+							Created
+						}
+						@table.Head() {
+							Labels
+						}
 					}
-				</tbody>
-			</table>
-		</div>
+				}
+				@table.Body() {
+					for _, run := range runs {
+						@table.Row() {
+							@table.Cell() {
+								<a class="font-mono text-xs" href={ "/runs/" + url.PathEscape(run.ID) }>{ run.ID }</a>
+							}
+							@table.Cell() {
+								@StatusBadge(run.Status)
+							}
+							@table.Cell() {
+								<code>{ run.SHA }</code>
+							}
+							@table.Cell() {
+								<span class="text-muted-foreground">{ run.CreatedAt.Format("2006-01-02 15:04") }</span>
+							}
+							@table.Cell() {
+								@LabelBadges(run.Labels)
+							}
+						}
+					}
+				}
+			}
+		}
 	}
-	<nav class="pager" aria-label="Run pages">
+	<nav class="mt-4 flex flex-wrap items-center gap-2" aria-label="Run pages">
 		if offset > 0 {
-			<a class="btn btn-outline btn-sm" href={ runsLink(status, label, limit, offset-limit) }>Previous</a>
+			@button.Button(button.Props{Href: runsLink(status, labelValue, limit, offset-limit), Variant: button.VariantOutline, Size: button.SizeSm}) {
+				Previous
+			}
 		}
 		if offset+len(runs) < total {
-			<a class="btn btn-outline btn-sm" href={ runsLink(status, label, limit, offset+limit) }>Next</a>
+			@button.Button(button.Props{Href: runsLink(status, labelValue, limit, offset+limit), Variant: button.VariantOutline, Size: button.SizeSm}) {
+				Next
+			}
 		}
 	</nav>
 }

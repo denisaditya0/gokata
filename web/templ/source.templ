@@ -1,26 +1,42 @@
 package views
 
-import "github.com/denisaditya0/gokata/graph"
+import (
+	"github.com/denisaditya0/gokata/graph"
+	"github.com/denisaditya0/gokata/web/components/badge"
+	"github.com/denisaditya0/gokata/web/components/button"
+	"github.com/denisaditya0/gokata/web/components/card"
+	"github.com/denisaditya0/gokata/web/components/input"
+)
 
 templ SourcePanel(head string, dirty bool, csrf string) {
 	if head != "" {
-		<section class="card source">
-			<div class="section-head">
-				<div>
-					<h3>Dev source</h3>
-					<p class="note">HEAD <code>{ head }</code></p>
-				</div>
-				if dirty {
-					<span class="badge status-warning">dirty</span>
-				} else {
-					<span class="badge status-success">clean</span>
+		<section class="mt-4">
+			@card.Card(card.Props{}) {
+				@card.Content(card.ContentProps{Class: "flex flex-col gap-3"}) {
+					<div class="flex items-start justify-between gap-4">
+						<div>
+							<h2 class="text-base font-medium">Dev source</h2>
+							<p class="mt-1 text-xs text-muted-foreground">HEAD <code>{ head }</code></p>
+						</div>
+						if dirty {
+							@badge.Badge(badge.Props{Variant: badge.VariantOutline, Class: "status-warning"}) {
+								dirty
+							}
+						} else {
+							@badge.Badge(badge.Props{Variant: badge.VariantOutline, Class: "status-success"}) {
+								clean
+							}
+						}
+					</div>
+					<form method="post" action="/source/rebuild">
+						@input.Input(input.Props{Type: "hidden", Name: "csrf_token", Value: csrf})
+						@button.Button(button.Props{Type: button.TypeSubmit, Size: button.SizeSm}) {
+							Rebuild suite binary
+						}
+					</form>
+					<p class="m-0 text-xs text-muted-foreground">Rebuilding does not run tests. Trigger a run explicitly.</p>
 				}
-			</div>
-			<form method="post" action="/source/rebuild">
-				<input type="hidden" name="csrf_token" value={ csrf }/>
-				<button type="submit">Rebuild suite binary</button>
-			</form>
-			<p class="note">Rebuilding does not run tests. Trigger a run explicitly.</p>
+			}
 		</section>
 	}
 }

@@ -5,62 +5,101 @@ import (
 
 	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/web/components/badge"
+	"github.com/denisaditya0/gokata/web/components/button"
+	"github.com/denisaditya0/gokata/web/components/card"
+	"github.com/denisaditya0/gokata/web/components/table"
 )
 
 templ RunPage(run store.Run, history []events.Record) {
-	<header class="page-header">
+	<header class="mb-5 flex flex-wrap items-start justify-between gap-4">
 		<div>
-			<h2>Run { run.ID }</h2>
-			<p class="page-description">Run details, report links and the persisted event timeline.</p>
+			<h1 class="text-2xl font-semibold tracking-tight">Run { run.ID }</h1>
+			<p class="mt-1 max-w-[72ch] text-sm text-muted-foreground">Run details, report links and the persisted event timeline.</p>
 		</div>
 		@StatusBadge(run.Status)
 	</header>
-	<div class="detail-grid">
-		<section class="card">
-			<dl class="facts">
-				<dt>Status</dt>
-				<dd>{ run.Status }</dd>
-				<dt>SHA</dt>
-				<dd><code>{ run.SHA }</code></dd>
-				<dt>Created</dt>
-				<dd>{ run.CreatedAt.Format("2006-01-02 15:04:05") }</dd>
-				<dt>Updated</dt>
-				<dd>{ run.UpdatedAt.Format("2006-01-02 15:04:05") }</dd>
-				<dt>Labels</dt>
-				<dd>@LabelBadges(run.Labels)</dd>
-			</dl>
-		</section>
-		<section class="card">
-			<h3>Reports</h3>
-			<nav class="actions" aria-label="Report formats">
-				<a class="btn btn-primary btn-sm" href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=html" }>HTML report</a>
-				<a class="btn btn-outline btn-sm" href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=json" }>JSON</a>
-				<a class="btn btn-outline btn-sm" href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=junit" }>JUnit</a>
-				<a class="btn btn-outline btn-sm" href={ "/runs/" + url.PathEscape(run.ID) + "/report?format=markdown" }>Markdown</a>
-			</nav>
-		</section>
-	</div>
-	<section class="timeline">
-		<div class="section-head">
-			<h3>Event timeline</h3>
-			<span class="badge badge-outline">{ len(history) } events</span>
-		</div>
-		<div class="card table-card">
-			<table id="event-timeline" data-live={ liveAttr(run.Status) } data-events-url={ "/runs/" + url.PathEscape(run.ID) + "/events" }>
-				<thead>
-					<tr><th>Time</th><th>Type</th><th>Data</th></tr>
-				</thead>
-				<tbody>
-					for _, record := range history {
-						<tr>
-							<td class="muted mono">{ record.Timestamp }</td>
-							<td><span class="badge badge-secondary">{ record.Type }</span></td>
-							<td><code>{ jsonText(record.Data) }</code></td>
-						</tr>
+	<div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+		@card.Card(card.Props{}) {
+			@card.Content(card.ContentProps{}) {
+				<dl class="m-0 grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-2 text-sm">
+					<dt class="text-xs text-muted-foreground">Status</dt>
+					<dd class="m-0 min-w-0 break-words">{ run.Status }</dd>
+					<dt class="text-xs text-muted-foreground">SHA</dt>
+					<dd class="m-0 min-w-0 break-words"><code>{ run.SHA }</code></dd>
+					<dt class="text-xs text-muted-foreground">Created</dt>
+					<dd class="m-0 min-w-0 break-words">{ run.CreatedAt.Format("2006-01-02 15:04:05") }</dd>
+					<dt class="text-xs text-muted-foreground">Updated</dt>
+					<dd class="m-0 min-w-0 break-words">{ run.UpdatedAt.Format("2006-01-02 15:04:05") }</dd>
+					<dt class="text-xs text-muted-foreground">Labels</dt>
+					<dd class="m-0 min-w-0 break-words">@LabelBadges(run.Labels)</dd>
+				</dl>
+			}
+		}
+		@card.Card(card.Props{}) {
+			@card.Content(card.ContentProps{Class: "flex flex-col gap-3"}) {
+				<h2 class="m-0 text-base font-medium">Reports</h2>
+				<nav class="flex flex-wrap items-center gap-2" aria-label="Report formats">
+					@button.Button(button.Props{Href: "/runs/" + url.PathEscape(run.ID) + "/report?format=html", Size: button.SizeSm}) {
+						HTML report
 					}
-				</tbody>
-			</table>
+					@button.Button(button.Props{Href: "/runs/" + url.PathEscape(run.ID) + "/report?format=json", Variant: button.VariantOutline, Size: button.SizeSm}) {
+						JSON
+					}
+					@button.Button(button.Props{Href: "/runs/" + url.PathEscape(run.ID) + "/report?format=junit", Variant: button.VariantOutline, Size: button.SizeSm}) {
+						JUnit
+					}
+					@button.Button(button.Props{Href: "/runs/" + url.PathEscape(run.ID) + "/report?format=markdown", Variant: button.VariantOutline, Size: button.SizeSm}) {
+						Markdown
+					}
+				</nav>
+			}
+		}
+	</div>
+	<section>
+		<div class="mt-5 mb-2.5 flex items-center justify-between gap-4">
+			<h2 class="m-0 text-base font-medium">Event timeline</h2>
+			@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
+				{ len(history) } events
+			}
 		</div>
+		@card.Card(card.Props{Size: card.SizeSm, Class: "py-0"}) {
+			@table.Table(table.Props{ID: "event-timeline", Attributes: templ.Attributes{
+				"data-live":       liveAttr(run.Status),
+				"data-events-url": "/runs/" + url.PathEscape(run.ID) + "/events",
+			}}) {
+				@table.Header() {
+					@table.Row() {
+						@table.Head() {
+							Time
+						}
+						@table.Head() {
+							Type
+						}
+						@table.Head() {
+							Data
+						}
+					}
+				}
+				@table.Body() {
+					for _, record := range history {
+						@table.Row() {
+							@table.Cell() {
+								<span class="font-mono text-xs text-muted-foreground">{ record.Timestamp }</span>
+							}
+							@table.Cell() {
+								@badge.Badge(badge.Props{Variant: badge.VariantSecondary}) {
+									{ record.Type }
+								}
+							}
+							@table.Cell() {
+								<code>{ jsonText(record.Data) }</code>
+							}
+						}
+					}
+				}
+			}
+		}
 	</section>
 	if liveAttr(run.Status) == "true" {
 		<script src="/static/live.js" defer></script>

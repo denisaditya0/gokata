@@ -254,12 +254,21 @@ func TestDashboardMarksActiveNav(t *testing.T) {
 	_, api := newTestApp(t)
 	rec := getPage(t, New(api.URL), "/runs", "")
 	body := rec.Body.String()
-	if !strings.Contains(body, `<a class="nav-link active" href="/runs" aria-current="page">`) {
+	if !hasActiveLink(body, "/runs") {
 		t.Errorf("runs nav is not marked active: %s", body)
 	}
 	if strings.Count(body, `aria-current="page"`) != 1 {
 		t.Errorf("expected exactly one active nav link: %s", body)
 	}
+}
+
+func hasActiveLink(body, href string) bool {
+	i := strings.Index(body, `<a href="`+href+`"`)
+	if i < 0 {
+		return false
+	}
+	end := strings.Index(body[i:], ">")
+	return end >= 0 && strings.Contains(body[i:i+end+1], `aria-current="page"`)
 }
 
 func TestAuthorizationIsForwarded(t *testing.T) {
@@ -383,13 +392,13 @@ func TestDashboardLabelFilter(t *testing.T) {
 	_, api := newTestApp(t)
 	app := New(api.URL)
 	rec := getPage(t, app, "/", "")
-	if !strings.Contains(rec.Body.String(), `<select name="tier">`) ||
-		!strings.Contains(rec.Body.String(), `<option value="smoke">`) {
+	if !strings.Contains(rec.Body.String(), `name="tier"`) ||
+		!strings.Contains(rec.Body.String(), `value="smoke"`) {
 		t.Errorf("label dropdown missing: %s", rec.Body.String())
 	}
 	rec = getPage(t, app, "/?tier=smoke", "")
 	if !strings.Contains(rec.Body.String(), `>/login</text>`) ||
-		!strings.Contains(rec.Body.String(), `<option value="smoke" selected>`) {
+		!strings.Contains(rec.Body.String(), `value="smoke" selected`) {
 		t.Errorf("matching label should keep the scenario: %s", rec.Body.String())
 	}
 	rec = getPage(t, app, "/?tier=other", "")

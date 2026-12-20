@@ -4,49 +4,84 @@ import (
 	"fmt"
 
 	"github.com/denisaditya0/gokata/trend"
+	"github.com/denisaditya0/gokata/web/components/button"
+	"github.com/denisaditya0/gokata/web/components/card"
+	"github.com/denisaditya0/gokata/web/components/input"
+	"github.com/denisaditya0/gokata/web/components/label"
+	"github.com/denisaditya0/gokata/web/components/table"
 )
 
-templ FlakesPage(flakes []trend.Flake, window, minRuns int, label string) {
+templ FlakesPage(flakes []trend.Flake, window, minRuns int, labelValue string) {
 	@PageHeader("Flakes", "Scenarios that both passed and failed in the same window.")
-	<form method="get" action="/flakes" class="toolbar filters">
-		<label>
-			Window
-			<input name="window" type="number" min="1" max="1000" value={ fmt.Sprint(window) }/>
-		</label>
-		<label>
-			Min runs
-			<input name="minRuns" type="number" min="2" max="1000" value={ fmt.Sprint(minRuns) }/>
-		</label>
-		<label>
-			Label
-			<input name="label" value={ label } placeholder="namespace:value"/>
-		</label>
-		<div class="toolbar-actions">
-			<button type="submit">Filter</button>
-			<a class="btn btn-ghost" href="/flakes">Reset</a>
+	<form method="get" action="/flakes" class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Window</span>
+			@input.Input(input.Props{Name: "window", Type: "number", Value: fmt.Sprint(window), Class: "w-24", Attributes: templ.Attributes{"min": "1", "max": "1000"}})
+		}
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Min runs</span>
+			@input.Input(input.Props{Name: "minRuns", Type: "number", Value: fmt.Sprint(minRuns), Class: "w-24", Attributes: templ.Attributes{"min": "2", "max": "1000"}})
+		}
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Label</span>
+			@input.Input(input.Props{Name: "label", Value: labelValue, Placeholder: "namespace:value", Class: "w-48"})
+		}
+		<div class="ml-auto flex items-center gap-2">
+			@button.Button(button.Props{Type: button.TypeSubmit, Size: button.SizeSm}) {
+				Filter
+			}
+			@button.Button(button.Props{Href: "/flakes", Variant: button.VariantGhost, Size: button.SizeSm}) {
+				Reset
+			}
 		</div>
 	</form>
 	if len(flakes) == 0 {
 		@EmptyState("No flaky scenarios", "No scenario mixed pass and fail states in this window.")
 	} else {
-		<div class="card table-card">
-			<table>
-				<thead>
-					<tr><th>Scenario</th><th>Runs</th><th>Passed</th><th>Failed</th><th>States</th></tr>
-				</thead>
-				<tbody>
-					for _, f := range flakes {
-						<tr>
-							<td><strong>{ f.Name }</strong></td>
-							<td>{ f.Runs }</td>
-							<td class="text-success">{ f.Passed }</td>
-							<td class="text-danger">{ f.Failed }</td>
-							<td>{ formatList(f.States) }</td>
-						</tr>
+		@card.Card(card.Props{Size: card.SizeSm, Class: "py-0"}) {
+			@table.Table() {
+				@table.Header() {
+					@table.Row() {
+						@table.Head() {
+							Scenario
+						}
+						@table.Head() {
+							Runs
+						}
+						@table.Head() {
+							Passed
+						}
+						@table.Head() {
+							Failed
+						}
+						@table.Head() {
+							States
+						}
 					}
-				</tbody>
-			</table>
-		</div>
+				}
+				@table.Body() {
+					for _, f := range flakes {
+						@table.Row() {
+							@table.Cell() {
+								<strong>{ f.Name }</strong>
+							}
+							@table.Cell() {
+								{ f.Runs }
+							}
+							@table.Cell() {
+								<span class="text-emerald-400">{ f.Passed }</span>
+							}
+							@table.Cell() {
+								<span class="text-red-400">{ f.Failed }</span>
+							}
+							@table.Cell() {
+								{ formatList(f.States) }
+							}
+						}
+					}
+				}
+			}
+		}
 	}
-	<p class="count">{ len(flakes) } flaky scenarios.</p>
+	<p class="mt-3 text-xs text-muted-foreground">{ len(flakes) } flaky scenarios.</p>
 }

@@ -1,12 +1,21 @@
 package views
 
+import (
+	"github.com/denisaditya0/gokata/web/components/button"
+	"github.com/denisaditya0/gokata/web/components/card"
+)
+
 templ ErrorPage(status int, message string) {
-	<div class="error-page">
-		<div class="card error-card">
-			<span class="error-status">Error { status }</span>
-			<h2>{ message }</h2>
-			<p class="page-description">The console could not complete this request.</p>
-			<a class="btn btn-primary btn-sm" href="/">Back to journey</a>
-		</div>
+	<div class="grid min-h-[55vh] place-items-center">
+		@card.Card(card.Props{Class: "max-w-[460px] p-8 text-center"}) {
+			@card.Content(card.ContentProps{Class: "flex flex-col items-center"}) {
+				<span class="mb-3 inline-block text-xs font-semibold tracking-wider text-red-300 uppercase">Error { status }</span>
+				<h1 class="mb-1 text-xl font-semibold">{ message }</h1>
+				<p class="mb-3 text-sm text-muted-foreground">The console could not complete this request.</p>
+				@button.Button(button.Props{Href: "/", Size: button.SizeSm}) {
+					Back to journey
+				}
+			}
+		}
 	</div>
 }

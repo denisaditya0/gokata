@@ -1,42 +1,46 @@
 package views
 
+import "github.com/denisaditya0/gokata/web/components/badge"
+
 templ Layout(title, active string, content templ.Component) {
 	<!DOCTYPE html>
-	<html lang="en">
+	<html lang="en" class="dark">
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title } - Gokata</title>
 			<link rel="stylesheet" href="/static/app.css"/>
 		</head>
-		<body>
+		<body class="min-h-screen bg-background text-foreground antialiased">
 			<a class="skip-link" href="#main">Skip to content</a>
-			<div class="app-shell">
-				<aside class="sidebar" aria-label="Primary">
-					<a class="brand" href="/" aria-label="Gokata home">
-						<span class="brand-mark">g</span>
-						<span class="brand-text">
-							<strong>Gokata</strong>
-							<span>Test operations</span>
+			<div class="flex min-h-screen">
+				<aside class="sticky top-0 flex h-screen w-[232px] shrink-0 flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground max-[900px]:static max-[900px]:h-auto max-[900px]:w-full max-[900px]:flex-row max-[900px]:items-center max-[900px]:shrink max-[900px]:border-r-0 max-[900px]:border-b" aria-label="Primary">
+					<a class="flex items-center gap-2.5 px-1.5 py-0.5 no-underline" href="/" aria-label="Gokata home">
+						<span class="grid size-8 place-items-center rounded-lg bg-primary text-[1.05rem] font-extrabold text-primary-foreground">g</span>
+						<span class="flex flex-col leading-tight max-[900px]:hidden">
+							<strong class="text-sm font-semibold">Gokata</strong>
+							<span class="text-[0.7rem] text-muted-foreground">Test operations</span>
 						</span>
 					</a>
-					<nav class="nav">
-						@NavLink("/", "Journey", "journey", active == "journey")
-						@NavLink("/runs", "Runs", "runs", active == "runs")
-						@NavLink("/trend", "Trend", "trend", active == "trend")
-						@NavLink("/flakes", "Flakes", "flakes", active == "flakes")
-						@NavLink("/scenarios", "Scenarios", "scenarios", active == "scenarios")
+					<nav class="flex flex-col gap-1 max-[900px]:flex-1 max-[900px]:flex-row max-[900px]:overflow-x-auto" aria-label="Primary">
+						@NavLink("/", "Journey", "route", active == "journey")
+						@NavLink("/runs", "Runs", "play", active == "runs")
+						@NavLink("/trend", "Trend", "chart-line", active == "trend")
+						@NavLink("/flakes", "Flakes", "bug", active == "flakes")
+						@NavLink("/scenarios", "Scenarios", "file-text", active == "scenarios")
 					</nav>
-					<div class="sidebar-foot">
-						<span class="badge badge-outline">REST API</span>
-						<p>Server-rendered over the Gokata API.</p>
+					<div class="mt-auto border-t border-sidebar-border px-1.5 pt-3 max-[900px]:hidden">
+						@badge.Badge(badge.Props{Variant: badge.VariantOutline}) {
+							REST API
+						}
+						<p class="mt-2 mb-0 text-[0.72rem] leading-snug text-muted-foreground">Server-rendered over the Gokata API.</p>
 					</div>
 				</aside>
-				<div class="content">
-					<main id="main">
+				<div class="min-w-0 max-w-[1560px] flex-1 px-8 pt-6 pb-12 max-[900px]:px-4 max-[900px]:pt-4 max-[900px]:pb-8">
+					<main id="main" class="min-w-0">
 						@content
 					</main>
-					<footer>
+					<footer class="mt-10 border-t border-border pt-4 text-xs text-muted-foreground">
 						Server-rendered from the gokata REST API. Live event updates use one self-hosted script.
 					</footer>
 				</div>

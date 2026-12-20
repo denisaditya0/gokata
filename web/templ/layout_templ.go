@@ -9,6 +9,8 @@ package views
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
+import "github.com/denisaditya0/gokata/web/components/badge"
+
 func Layout(title, active string, content templ.Component) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -26,44 +28,70 @@ func Layout(title, active string, content templ.Component) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<!doctype html><html lang=\"en\" class=\"dark\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templ/layout.templ`, Line: 9, Col: 17}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templ/layout.templ`, Line: 11, Col: 17}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Gokata</title><link rel=\"stylesheet\" href=\"/static/app.css\"></head><body><a class=\"skip-link\" href=\"#main\">Skip to content</a><div class=\"app-shell\"><aside class=\"sidebar\" aria-label=\"Primary\"><a class=\"brand\" href=\"/\" aria-label=\"Gokata home\"><span class=\"brand-mark\">g</span> <span class=\"brand-text\"><strong>Gokata</strong> <span>Test operations</span></span></a><nav class=\"nav\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Gokata</title><link rel=\"stylesheet\" href=\"/static/app.css\"></head><body class=\"min-h-screen bg-background text-foreground antialiased\"><a class=\"skip-link\" href=\"#main\">Skip to content</a><div class=\"flex min-h-screen\"><aside class=\"sticky top-0 flex h-screen w-[232px] shrink-0 flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground max-[900px]:static max-[900px]:h-auto max-[900px]:w-full max-[900px]:flex-row max-[900px]:items-center max-[900px]:shrink max-[900px]:border-r-0 max-[900px]:border-b\" aria-label=\"Primary\"><a class=\"flex items-center gap-2.5 px-1.5 py-0.5 no-underline\" href=\"/\" aria-label=\"Gokata home\"><span class=\"grid size-8 place-items-center rounded-lg bg-primary text-[1.05rem] font-extrabold text-primary-foreground\">g</span> <span class=\"flex flex-col leading-tight max-[900px]:hidden\"><strong class=\"text-sm font-semibold\">Gokata</strong> <span class=\"text-[0.7rem] text-muted-foreground\">Test operations</span></span></a><nav class=\"flex flex-col gap-1 max-[900px]:flex-1 max-[900px]:flex-row max-[900px]:overflow-x-auto\" aria-label=\"Primary\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = NavLink("/", "Journey", "journey", active == "journey").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = NavLink("/", "Journey", "route", active == "journey").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = NavLink("/runs", "Runs", "runs", active == "runs").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = NavLink("/runs", "Runs", "play", active == "runs").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = NavLink("/trend", "Trend", "trend", active == "trend").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = NavLink("/trend", "Trend", "chart-line", active == "trend").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = NavLink("/flakes", "Flakes", "flakes", active == "flakes").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = NavLink("/flakes", "Flakes", "bug", active == "flakes").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = NavLink("/scenarios", "Scenarios", "scenarios", active == "scenarios").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = NavLink("/scenarios", "Scenarios", "file-text", active == "scenarios").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</nav><div class=\"sidebar-foot\"><span class=\"badge badge-outline\">REST API</span><p>Server-rendered over the Gokata API.</p></div></aside><div class=\"content\"><main id=\"main\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "</nav><div class=\"mt-auto border-t border-sidebar-border px-1.5 pt-3 max-[900px]:hidden\">")
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Var3 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+			if !templ_7745c5c3_IsBuffer {
+				defer func() {
+					templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+					if templ_7745c5c3_Err == nil {
+						templ_7745c5c3_Err = templ_7745c5c3_BufErr
+					}
+				}()
+			}
+			ctx = templ.InitializeContext(ctx)
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "REST API")
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			return nil
+		})
+		templ_7745c5c3_Err = badge.Badge(badge.Props{Variant: badge.VariantOutline}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 5, "<p class=\"mt-2 mb-0 text-[0.72rem] leading-snug text-muted-foreground\">Server-rendered over the Gokata API.</p></div></aside><div class=\"min-w-0 max-w-[1560px] flex-1 px-8 pt-6 pb-12 max-[900px]:px-4 max-[900px]:pt-4 max-[900px]:pb-8\"><main id=\"main\" class=\"min-w-0\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -71,7 +99,7 @@ func Layout(title, active string, content templ.Component) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "</main><footer>Server-rendered from the gokata REST API. Live event updates use one self-hosted script.</footer></div></div></body></html>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</main><footer class=\"mt-10 border-t border-border pt-4 text-xs text-muted-foreground\">Server-rendered from the gokata REST API. Live event updates use one self-hosted script.</footer></div></div></body></html>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

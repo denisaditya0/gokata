@@ -1,40 +1,71 @@
 package views
 
-import "github.com/denisaditya0/gokata/suite"
+import (
+	"github.com/denisaditya0/gokata/suite"
+	"github.com/denisaditya0/gokata/web/components/alert"
+	"github.com/denisaditya0/gokata/web/components/badge"
+	"github.com/denisaditya0/gokata/web/components/button"
+	"github.com/denisaditya0/gokata/web/components/card"
+	"github.com/denisaditya0/gokata/web/components/table"
+)
 
 templ ScenariosPage(scenarios []suite.Scenario, written string) {
-	<header class="page-header">
+	<header class="mb-5 flex flex-wrap items-start justify-between gap-4">
 		<div>
-			<h2>Scenarios</h2>
-			<p class="page-description">Scenarios from the served suite model.</p>
+			<h1 class="text-2xl font-semibold tracking-tight">Scenarios</h1>
+			<p class="mt-1 max-w-[72ch] text-sm text-muted-foreground">Scenarios from the served suite model.</p>
 		</div>
-		<a class="btn btn-primary btn-sm" href="/scenarios/author">Author scenario</a>
+		@button.Button(button.Props{Href: "/scenarios/author", Size: button.SizeSm}) {
+			Author scenario
+		}
 	</header>
 	if written != "" {
-		<div class="alert alert-success" role="status">
-			<strong>Saved { written }.</strong>
-			<span>Restart gokata serve to refresh the served suite model.</span>
-		</div>
+		@alert.Alert(alert.Props{Class: "mb-4"}) {
+			@alert.Title() {
+				Saved { written }.
+			}
+			@alert.Description() {
+				Restart gokata serve to refresh the served suite model.
+			}
+		}
 	}
 	if len(scenarios) == 0 {
 		@EmptyState("No scenarios", "The served suite model has no scenarios yet.")
 	} else {
-		<div class="card table-card">
-			<table>
-				<thead>
-					<tr><th>Name</th><th>Service</th><th>Steps</th></tr>
-				</thead>
-				<tbody>
-					for _, sc := range scenarios {
-						<tr>
-							<td><strong>{ sc.Name }</strong></td>
-							<td><span class="badge badge-secondary">{ sc.Service }</span></td>
-							<td>{ len(sc.Steps) }</td>
-						</tr>
+		@card.Card(card.Props{Size: card.SizeSm, Class: "py-0"}) {
+			@table.Table() {
+				@table.Header() {
+					@table.Row() {
+						@table.Head() {
+							Name
+						}
+						@table.Head() {
+							Service
+						}
+						@table.Head() {
+							Steps
+						}
 					}
-				</tbody>
-			</table>
-		</div>
+				}
+				@table.Body() {
+					for _, sc := range scenarios {
+						@table.Row() {
+							@table.Cell() {
+								<strong>{ sc.Name }</strong>
+							}
+							@table.Cell() {
+								@badge.Badge(badge.Props{Variant: badge.VariantSecondary}) {
+									{ sc.Service }
+								}
+							}
+							@table.Cell() {
+								{ len(sc.Steps) }
+							}
+						}
+					}
+				}
+			}
+		}
 	}
-	<p class="count">{ len(scenarios) } scenarios from the served suite model.</p>
+	<p class="mt-3 text-xs text-muted-foreground">{ len(scenarios) } scenarios from the served suite model.</p>
 }

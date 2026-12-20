@@ -28,3 +28,6 @@ bin/
 
 vendor/
 go.work
+
+# web console CSS toolchain
+web/node_modules/
