@@ -11,7 +11,7 @@ import (
 	"github.com/denisaditya0/gokata/web/components/table"
 )
 
-templ FlakesPage(flakes []trend.Flake, window, minRuns int, labelValue string) {
+templ FlakesPage(flakes []trend.Flake, window, minRuns int, labelValue, refValue string) {
 	@PageHeader("Flakes", "Scenarios that both passed and failed in the same window.")
 	<form method="get" action="/flakes" class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
 		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
@@ -25,6 +25,10 @@ templ FlakesPage(flakes []trend.Flake, window, minRuns int, labelValue string) {
 		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
 			<span>Label</span>
 			@input.Input(input.Props{Name: "label", Value: labelValue, Placeholder: "namespace:value", Class: "w-48"})
+		}
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Ref</span>
+			@input.Input(input.Props{Name: "ref", Value: refValue, Placeholder: "branch, tag or sha", Class: "w-48"})
 		}
 		<div class="ml-auto flex items-center gap-2">
 			@button.Button(button.Props{Type: button.TypeSubmit, Size: button.SizeSm}) {

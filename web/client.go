@@ -248,6 +248,13 @@ func (c *Client) Scenarios(ctx context.Context) ([]suite.Scenario, error) {
 	return scenarios, err
 }
 
+// Projects lists the API's configured project names.
+func (c *Client) Projects(ctx context.Context) ([]string, error) {
+	var names []string
+	_, err := c.getJSON(ctx, "/v1/projects", &names)
+	return names, err
+}
+
 func (c *Client) WriteScenario(ctx context.Context, file, yamlText string) (int, string, string, error) {
 	payload, err := json.Marshal(map[string]string{"file": file, "yaml": yamlText})
 	if err != nil {

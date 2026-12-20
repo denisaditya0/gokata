@@ -26,6 +26,7 @@ type fakeAPI struct {
 	rebuildStatus  int
 	runStatus      string
 	eventHold      bool
+	runsQuery      url.Values
 }
 
 func (f *fakeAPI) status() string {
@@ -76,6 +77,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"states": []string{"passed", "failed", "passed"},
 		}}})
 	case path == "/v1/runs":
+		f.runsQuery = r.URL.Query()
 		w.Header().Set("X-Total-Count", "2")
 		f.writeJSON(w, []store.Run{{
 			ID: "run-1", Status: "passed", SHA: "abcdef1234567",
@@ -144,6 +146,8 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.writeJSON(w, []suite.Scenario{{Name: "Login", Service: "auth", Steps: []suite.Step{
 			{Service: "auth", Endpoint: "login", Condition: "success"},
 		}}})
+	case path == "/v1/projects":
+		f.writeJSON(w, []string{"alpha", "beta"})
 	default:
 		http.NotFound(w, r)
 	}
@@ -203,6 +207,54 @@ func postForm(t *testing.T, handler http.Handler, path string, form url.Values, 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
+}
+
+func TestProjectSelectorUsesCookie(t *testing.T) {
+	api, server := newTestApp(t)
+	app := New(server.URL)
+
+	rec := getPage(t, app, "/runs?project=beta&status=passed", "")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("selector = %d %s", rec.Code, rec.Body.String())
+	}
+	if loc := rec.Header().Get("Location"); loc != "/runs?status=passed" {
+		t.Errorf("location = %q", loc)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != projectCookie || cookies[0].Value != "beta" {
+		t.Fatalf("cookies = %v", cookies)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/runs", nil)
+	req.AddCookie(cookies[0])
+	scoped := httptest.NewRecorder()
+	app.ServeHTTP(scoped, req)
+	if scoped.Code != http.StatusOK {
+		t.Fatalf("scoped runs = %d %s", scoped.Code, scoped.Body.String())
+	}
+	if got := api.runsQuery.Get("project"); got != "beta" {
+		t.Errorf("API project = %q, want beta", got)
+	}
+	body := scoped.Body.String()
+	if !strings.Contains(body, `value="alpha"`) || !strings.Contains(body, `value="beta"`) {
+		t.Error("project switcher is missing from the layout")
+	}
+}
+
+func TestRunsForwardRefFilter(t *testing.T) {
+	api, server := newTestApp(t)
+	app := New(server.URL)
+
+	rec := getPage(t, app, "/runs?ref=feat/PAY-42", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("runs = %d %s", rec.Code, rec.Body.String())
+	}
+	if got := api.runsQuery.Get("ref"); got != "feat/PAY-42" {
+		t.Errorf("API ref = %q", got)
+	}
+	if !strings.Contains(rec.Body.String(), `value="feat/PAY-42"`) {
+		t.Error("ref filter input does not keep its value")
+	}
 }
 
 func TestPagesAreServerRenderedWithoutJS(t *testing.T) {

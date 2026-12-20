@@ -17,6 +17,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -37,7 +38,15 @@ type App struct {
 	mux    *http.ServeMux
 	csrf   string
 	sse    sseGate
+
+	projectsMu sync.Mutex
+	projects   []string
+	projectsAt time.Time
 }
+
+// projectCookie keeps the console's selected project between pages; the API
+// stays stateless.
+const projectCookie = "gokata_project"
 
 func New(apiBase string) http.Handler { return newApp(apiBase) }
 
@@ -69,7 +78,65 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "no-referrer")
+	if a.selectProject(w, r) {
+		return
+	}
 	a.mux.ServeHTTP(w, r)
+}
+
+// selectProject turns ?project= into a cookie and redirects to the same page
+// without the parameter, so page links never carry the selection.
+func (a *App) selectProject(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	q := r.URL.Query()
+	if !q.Has("project") {
+		return false
+	}
+	name := strings.TrimSpace(q.Get("project"))
+	if len(name) > 64 {
+		name = ""
+	}
+	q.Del("project")
+	target := r.URL.Path
+	if encoded := q.Encode(); encoded != "" {
+		target += "?" + encoded
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: projectCookie, Value: name, Path: "/", MaxAge: 30 * 24 * 60 * 60,
+		HttpOnly: true, SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, target, http.StatusSeeOther)
+	return true
+}
+
+func currentProject(r *http.Request) string {
+	if cookie, err := r.Cookie(projectCookie); err == nil {
+		return cookie.Value
+	}
+	return ""
+}
+
+// projectList caches the API's project names briefly: every page renders the
+// switcher, but not a round trip for it.
+func (a *App) projectList(ctx context.Context) []string {
+	a.projectsMu.Lock()
+	if time.Since(a.projectsAt) < 10*time.Second {
+		names := a.projects
+		a.projectsMu.Unlock()
+		return names
+	}
+	a.projectsMu.Unlock()
+
+	names, err := a.client.Projects(ctx)
+	a.projectsMu.Lock()
+	defer a.projectsMu.Unlock()
+	a.projectsAt = time.Now()
+	if err == nil {
+		a.projects = names
+	}
+	return a.projects
 }
 
 func (a *App) validCSRF(token string) bool {
@@ -105,7 +172,8 @@ func activeNav(title string) string {
 
 func (a *App) renderPage(w http.ResponseWriter, r *http.Request, status int, title string, content templ.Component) {
 	var body bytes.Buffer
-	if err := views.Layout(title, activeNav(title), content).Render(r.Context(), &body); err != nil {
+	chrome := views.Layout(title, activeNav(title), a.projectList(authCtx(r)), currentProject(r), content)
+	if err := chrome.Render(r.Context(), &body); err != nil {
 		http.Error(w, "gokata-web: render failed", http.StatusInternalServerError)
 		return
 	}
@@ -229,6 +297,7 @@ func (a *App) rebuildSource(w http.ResponseWriter, r *http.Request) {
 func (a *App) runs(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	status, label := q.Get("status"), q.Get("label")
+	ref := strings.TrimSpace(q.Get("ref"))
 	limit, offset := boundedInt(q.Get("limit"), 25, 1, 200), boundedInt(q.Get("offset"), 0, 0, 1<<30)
 	params := url.Values{}
 	if status != "" {
@@ -237,13 +306,19 @@ func (a *App) runs(w http.ResponseWriter, r *http.Request) {
 	if label != "" {
 		params.Set("label", label)
 	}
+	if ref != "" {
+		params.Set("ref", ref)
+	}
+	if project := currentProject(r); project != "" {
+		params.Set("project", project)
+	}
 	params.Set("limit", strconv.Itoa(limit))
 	params.Set("offset", strconv.Itoa(offset))
 	runs, total, err := a.client.Runs(authCtx(r), params.Encode())
 	if a.apiFailure(w, r, err) {
 		return
 	}
-	a.renderPage(w, r, http.StatusOK, "Runs", views.RunsPage(runs, total, limit, offset, status, label))
+	a.renderPage(w, r, http.StatusOK, "Runs", views.RunsPage(runs, total, limit, offset, status, label, ref))
 }
 
 func (a *App) run(w http.ResponseWriter, r *http.Request) {
@@ -403,34 +478,48 @@ func (a *App) trend(w http.ResponseWriter, r *http.Request) {
 		buckets = window
 	}
 	label := q.Get("label")
+	ref := strings.TrimSpace(q.Get("ref"))
 	params := url.Values{}
 	params.Set("window", strconv.Itoa(window))
 	params.Set("buckets", strconv.Itoa(buckets))
 	if label != "" {
 		params.Set("label", label)
 	}
+	if ref != "" {
+		params.Set("ref", ref)
+	}
+	if project := currentProject(r); project != "" {
+		params.Set("project", project)
+	}
 	bucketsData, err := a.client.Trend(authCtx(r), params.Encode())
 	if a.apiFailure(w, r, err) {
 		return
 	}
-	a.renderPage(w, r, http.StatusOK, "Trend", views.TrendPage(bucketsData, window, buckets, label))
+	a.renderPage(w, r, http.StatusOK, "Trend", views.TrendPage(bucketsData, window, buckets, label, ref))
 }
 
 func (a *App) flakes(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	window, minRuns := boundedInt(q.Get("window"), 20, 1, 1000), boundedInt(q.Get("minRuns"), 3, 2, 1000)
 	label := q.Get("label")
+	ref := strings.TrimSpace(q.Get("ref"))
 	params := url.Values{}
 	params.Set("window", strconv.Itoa(window))
 	params.Set("minRuns", strconv.Itoa(minRuns))
 	if label != "" {
 		params.Set("label", label)
 	}
+	if ref != "" {
+		params.Set("ref", ref)
+	}
+	if project := currentProject(r); project != "" {
+		params.Set("project", project)
+	}
 	flakes, err := a.client.Flakes(authCtx(r), params.Encode())
 	if a.apiFailure(w, r, err) {
 		return
 	}
-	a.renderPage(w, r, http.StatusOK, "Flakes", views.FlakesPage(flakes, window, minRuns, label))
+	a.renderPage(w, r, http.StatusOK, "Flakes", views.FlakesPage(flakes, window, minRuns, label, ref))
 }
 
 func (a *App) scenarios(w http.ResponseWriter, r *http.Request) {

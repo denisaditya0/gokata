@@ -13,7 +13,7 @@ import (
 	"github.com/denisaditya0/gokata/web/components/table"
 )
 
-templ RunsPage(runs []store.Run, total, limit, offset int, status, labelValue string) {
+templ RunsPage(runs []store.Run, total, limit, offset int, status, labelValue, refValue string) {
 	@PageHeader("Runs", "Recent suite runs persisted by the Gokata API.")
 	<form method="get" action="/runs" class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
 		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
@@ -32,6 +32,10 @@ templ RunsPage(runs []store.Run, total, limit, offset int, status, labelValue st
 		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
 			<span>Label</span>
 			@input.Input(input.Props{Name: "label", Value: labelValue, Placeholder: "namespace:value", Class: "w-48"})
+		}
+		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
+			<span>Ref</span>
+			@input.Input(input.Props{Name: "ref", Value: refValue, Placeholder: "branch, tag or sha", Class: "w-48"})
 		}
 		@label.Label(label.Props{Class: "flex-col items-start gap-1.5 text-xs font-medium text-muted-foreground"}) {
 			<span>Limit</span>
@@ -99,12 +103,12 @@ templ RunsPage(runs []store.Run, total, limit, offset int, status, labelValue st
 	}
 	<nav class="mt-4 flex flex-wrap items-center gap-2" aria-label="Run pages">
 		if offset > 0 {
-			@button.Button(button.Props{Href: runsLink(status, labelValue, limit, offset-limit), Variant: button.VariantOutline, Size: button.SizeSm}) {
+			@button.Button(button.Props{Href: runsLink(status, labelValue, refValue, limit, offset-limit), Variant: button.VariantOutline, Size: button.SizeSm}) {
 				Previous
 			}
 		}
 		if offset+len(runs) < total {
-			@button.Button(button.Props{Href: runsLink(status, labelValue, limit, offset+limit), Variant: button.VariantOutline, Size: button.SizeSm}) {
+			@button.Button(button.Props{Href: runsLink(status, labelValue, refValue, limit, offset+limit), Variant: button.VariantOutline, Size: button.SizeSm}) {
 				Next
 			}
 		}

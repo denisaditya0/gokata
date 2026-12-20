@@ -1067,7 +1067,10 @@ walks only those types, so adding a format never touches capture or the model.
    /v1/suite/coverage` (0.7.7): flows are scenarios, shared step nodes are
    laid out in layers, the side panel lists suite-only gaps (unreferenced
    conditions/keywords/keys, steps without assertions), and labels/service
-   filters group flows; no production-traffic claim is made.
+   filters group flows; no production-traffic claim is made. With several
+   configured projects the console offers a project switcher (`?project=` sets
+   a cookie, so page links stay simple) and a `ref` filter on runs/trend/flakes
+   (1.1.6); the suite model itself still comes from server-local files.
 5. **History / trend** (0.5.1–0.5.2): runs over time from stored reports; pass
    rate per label, flake detection (same scenario passing and failing across a
    bounded window of runs). Pure `trend/` projections; no stored aggregates.

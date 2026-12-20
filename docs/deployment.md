@@ -132,6 +132,10 @@ scoped to one repository.
   `?ref=`; trend and flakes default to a project's `branch` unless `?ref=` is
   given. Retention (`plugins.store`, `gokata report`) stays global, so export
   per project with the filters if you need to hand history to a client.
+- The console's project switcher sets `?project=<name>` once and keeps it in a
+  cookie, so its pages, pagination and filters stay scoped without rewriting
+  every link. The `ref` field on runs/trend/flakes accepts a branch, tag or
+  commit.
 - `auth.ssh_key_file` adds that key to the project's git calls only.
 - `auth.token_file` (or `token_env`) answers git's credential prompt through
   `GIT_ASKPASS`, so the token never reaches the URL, the process arguments or

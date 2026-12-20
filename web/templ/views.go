@@ -1047,7 +1047,7 @@ func statusValues() []string {
 	return []string{"passed", "failed", "error", "timed_out", "cancelled", "queued", "running"}
 }
 
-func runsLink(status, label string, limit, offset int) string {
+func runsLink(status, label, ref string, limit, offset int) string {
 	if offset < 0 {
 		offset = 0
 	}
@@ -1057,6 +1057,9 @@ func runsLink(status, label string, limit, offset int) string {
 	}
 	if label != "" {
 		values.Set("label", label)
+	}
+	if ref != "" {
+		values.Set("ref", ref)
 	}
 	values.Set("limit", fmt.Sprint(limit))
 	values.Set("offset", fmt.Sprint(offset))
