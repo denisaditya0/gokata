@@ -1,6 +1,8 @@
 # Design proposal — run supervision (v1.2.0)
 
-> **Status: in progress — 1.2.1 (deadlines and termination) implemented.**
+> **Status: in progress — 1.2.1 (deadlines and termination) and 1.2.2 (live
+> deadline, phase timings) implemented. Heartbeats move to the supervisor unit,
+> where liveness is actually consumed.**
 > Not a milestone handoff; the `v1.2.0` handoff is written at the tag per
 > `docs/handoffs/README.md`. Review artifact per DESIGN §13.
 
@@ -23,8 +25,8 @@ fully control:
 | Patch | Delivers | Gate |
 |---|---|---|
 | **1.2.1** | Run deadline (server/project/request), `timed_out` from provision/build/run, SIGTERM→grace→SIGKILL process group, `timeout.txt` | tests: a sleeping suite times out, a cancelled suite is not `timed_out`, a partial report cannot mark it passed |
-| **1.2.2** | `POST /v1/runs/{id}/deadline` (set/extend a live deadline), phase events and 15s heartbeats, `timings.json` and `GET /v1/runs/{id}/timings` | tests: extend keeps a run alive past its original limit; timings survive; heartbeat appears while running |
-| **1.2.3** | Supervisor: slot ownership, per-project caps, stale-run watchdog, panic recovery per slot, boot reconciliation, `GET /v1/queue` | tests: a stalled slot is terminated and marked `error`; a panic returns its slot; interrupted runs become `error` at boot |
+| **1.2.2** | `POST /v1/runs/{id}/deadline` (set/extend a live deadline), `timings.json` and `GET /v1/runs/{id}/timings` | tests: extend keeps a run alive past its original limit; timings carry every phase |
+| **1.2.3** | Supervisor: slot ownership, per-project caps, stale-run watchdog with phase heartbeats, panic recovery per slot, boot reconciliation, `GET /v1/queue` | tests: a stalled slot is terminated and marked `error`; a panic returns its slot; interrupted runs become `error` at boot |
 | **1.2.4** | `GET /metrics` (runs by status/project, queue depth, run seconds) and `/readyz` | exposition format test; contract routes stay additive |
 
 Not in this phase: process-isolated workers, a shared/remote queue, container

@@ -162,6 +162,15 @@ func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	if err != nil || len(templates) != 0 {
 		t.Errorf("templates = %v, %v (want empty scoped set)", templates, err)
 	}
+	timings, err := st.GetArtifact(context.Background(), "run-1", "timings.json")
+	if err != nil {
+		t.Fatalf("timings artifact missing: %v", err)
+	}
+	for _, phase := range []string{"validating", "provisioning", "building", "running", "collecting", "total"} {
+		if !strings.Contains(string(timings), `"`+phase+`"`) {
+			t.Errorf("timings missing %q: %s", phase, timings)
+		}
+	}
 }
 
 func TestWorkspaceRunnerUsesCheckoutReportTemplates(t *testing.T) {

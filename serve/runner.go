@@ -87,6 +87,7 @@ type LocalRunner struct {
 
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
+	clocks map[string]*runClock
 }
 
 // runOptions is resolved per run: checkout config overrides server flags in
@@ -190,16 +191,27 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	}
 	binary, dir := r.Binary, r.Dir
 	var templates report.Templates
+	timings := newRunTimings()
 	if err := r.advance(storeCtx, &run, machine, runner.Validating); err != nil {
 		return r.fail(storeCtx, runCtx, run, machine, err)
 	}
+	timings.mark("validating")
 	// The deadline starts after validation: queue wait and local validation are
 	// never charged to the suite.
 	if limit := r.runLimit(req); limit > 0 {
-		timer := time.AfterFunc(limit, func() {
-			cancel(fmt.Errorf("%w after %s", errRunTimeout, limit))
-		})
-		defer timer.Stop()
+		clock := newRunClock(cancel, limit, r.MaxRunTimeout)
+		r.mu.Lock()
+		if r.clocks == nil {
+			r.clocks = map[string]*runClock{}
+		}
+		r.clocks[run.ID] = clock
+		r.mu.Unlock()
+		defer func() {
+			r.mu.Lock()
+			delete(r.clocks, run.ID)
+			r.mu.Unlock()
+			clock.stop()
+		}()
 	}
 	if r.Workspace != nil {
 		// Workspace runs always scope report templates to the checkout, even
@@ -212,6 +224,7 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		if err != nil {
 			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
+		timings.mark("provisioning")
 		pkg := r.SuitePkg
 		if pkg == "" {
 			pkg = "./tests/scenarios"
@@ -264,15 +277,17 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		if err := r.advance(storeCtx, &run, machine, runner.Provisioning); err != nil {
 			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
+		timings.mark("provisioning")
 		if err := r.advance(storeCtx, &run, machine, runner.Building); err != nil {
 			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 	}
-	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates, machine)
+	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates, machine, timings)
 }
 
-func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine) error {
+func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine, timings *runTimings) error {
 	storeCtx := context.WithoutCancel(runCtx)
+	timings.mark("building")
 	if templates != nil {
 		data, err := json.Marshal(templates)
 		if err != nil {
@@ -346,6 +361,7 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 	result, err := (executor.Cmd{}).Execute(runCtx, executor.Request{
 		Binary: binary, Args: args, Env: env, Dir: dir, KillGrace: r.KillGrace,
 	})
+	timings.mark("running")
 	if err := r.advance(storeCtx, &run, machine, runner.Collecting); err != nil {
 		return r.fail(storeCtx, runCtx, run, machine, err)
 	}
@@ -390,6 +406,10 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 	if errors.Is(context.Cause(runCtx), errRunTimeout) {
 		status = string(runner.TimedOut)
 		_ = r.Store.PutArtifact(storeCtx, run.ID, "timeout.txt", []byte(timeoutText(runCtx)))
+	}
+	timings.mark("collecting")
+	if data, jsonErr := json.MarshalIndent(timings.snapshot(), "", "  "); jsonErr == nil {
+		_ = r.Store.PutArtifact(storeCtx, run.ID, "timings.json", data)
 	}
 	return r.finish(storeCtx, run, machine, status, err)
 }
@@ -448,6 +468,29 @@ func (r *LocalRunner) finish(ctx context.Context, run store.Run, machine *runner
 		return putErr
 	}
 	return err
+}
+
+// Deadline implements DeadlineController.
+func (r *LocalRunner) Deadline(id string) (limit, remaining time.Duration, err error) {
+	r.mu.Lock()
+	clock := r.clocks[id]
+	r.mu.Unlock()
+	if clock == nil {
+		return 0, 0, fmt.Errorf("%w: run %s is not live", store.ErrNotFound, id)
+	}
+	limit, remaining = clock.current()
+	return limit, remaining, nil
+}
+
+// SetDeadline implements DeadlineController.
+func (r *LocalRunner) SetDeadline(id string, limit time.Duration) (time.Duration, error) {
+	r.mu.Lock()
+	clock := r.clocks[id]
+	r.mu.Unlock()
+	if clock == nil {
+		return 0, fmt.Errorf("%w: run %s is not live", store.ErrNotFound, id)
+	}
+	return clock.set(limit)
 }
 
 // Names implements ProjectLister.

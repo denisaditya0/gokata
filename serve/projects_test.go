@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -344,6 +345,89 @@ func TestRunRequestTimeoutValidation(t *testing.T) {
 	fallback := &LocalRunner{RunTimeout: time.Minute}
 	if got := fallback.runLimit(RunRequest{}); got != time.Minute {
 		t.Errorf("default limit = %s", got)
+	}
+}
+
+func TestTimingsEndpoint(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := st.Put(context.Background(), store.Run{ID: "run-t", Status: "passed", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutArtifact(context.Background(), "run-t", "timings.json", []byte(`{"running":1200,"total":1500}`)); err != nil {
+		t.Fatal(err)
+	}
+	s := New(st, suite.Model{})
+	rec := request(t, s.Handler(), "GET", "/v1/runs/run-t/timings", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"running":1200`) {
+		t.Errorf("timings = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := request(t, s.Handler(), "GET", "/v1/runs/missing/timings", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("missing timings = %d, want 404", rec.Code)
+	}
+}
+
+type clockRunner struct {
+	limit   time.Duration
+	started time.Time
+}
+
+func (c *clockRunner) Start(context.Context, store.Run, RunRequest) error { return nil }
+func (c *clockRunner) Cancel(context.Context, string) error               { return nil }
+
+func (c *clockRunner) Deadline(id string) (time.Duration, time.Duration, error) {
+	if id != "live" {
+		return 0, 0, store.ErrNotFound
+	}
+	return c.limit, c.limit - time.Since(c.started), nil
+}
+
+func (c *clockRunner) SetDeadline(id string, limit time.Duration) (time.Duration, error) {
+	if id != "live" {
+		return 0, store.ErrNotFound
+	}
+	if limit > time.Hour {
+		return 0, errors.New("deadline exceeds the server maximum")
+	}
+	c.limit = limit
+	return limit, nil
+}
+
+func TestDeadlineEndpoint(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &clockRunner{limit: 30 * time.Minute, started: time.Now()}
+	s := New(st, suite.Model{})
+	s.Runner = runner
+	h := s.Handler()
+
+	rec := request(t, h, "POST", "/v1/runs/live/deadline", `{"extend":"10m"}`)
+	if rec.Code != http.StatusOK || runner.limit != 40*time.Minute {
+		t.Errorf("extend = %d %s (limit %s)", rec.Code, rec.Body.String(), runner.limit)
+	}
+	rec = request(t, h, "POST", "/v1/runs/live/deadline", `{"timeout":"5m"}`)
+	if rec.Code != http.StatusOK || runner.limit != 5*time.Minute {
+		t.Errorf("set = %d %s (limit %s)", rec.Code, rec.Body.String(), runner.limit)
+	}
+	for _, tc := range []struct {
+		id, body string
+		status   int
+	}{
+		{"live", `{}`, http.StatusBadRequest},
+		{"live", `{"timeout":"1m","extend":"1m"}`, http.StatusBadRequest},
+		{"live", `{"timeout":"2h"}`, http.StatusBadRequest},
+		{"live", `{"timeout":"soon"}`, http.StatusBadRequest},
+		{"missing", `{"extend":"1m"}`, http.StatusNotFound},
+	} {
+		rec := request(t, h, "POST", "/v1/runs/"+tc.id+"/deadline", tc.body)
+		if rec.Code != tc.status {
+			t.Errorf("%s %s = %d, want %d", tc.id, tc.body, rec.Code, tc.status)
+		}
 	}
 }
 

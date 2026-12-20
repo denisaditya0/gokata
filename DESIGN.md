@@ -839,6 +839,13 @@ request's `timeout` (capped by `--max-run-timeout`). The clock starts after
 Stopping sends SIGTERM to the suite's process group, waits `--kill-grace`, then
 SIGKILLs. On Windows the tree is ended with `taskkill /T /F`.
 
+**Live deadline and timings (1.2.2).** `POST /v1/runs/{id}/deadline` with
+`{"timeout":"45m"}` or `{"extend":"10m"}` changes a live run's limit, bounded by
+`--max-run-timeout`; the response carries the limit and what remains. Every run
+also writes `timings.json` (validating, provisioning, building, running,
+collecting, total, milliseconds) and `GET /v1/runs/{id}/timings` returns it, so
+"why did this take 15 minutes" is answerable after the fact.
+
 **Test outcome ≠ infra outcome** — CI and the dashboard must treat them
 differently (a red build is not the same as a broken runner).
 
@@ -932,12 +939,14 @@ GET    /v1/runs/flakes?window=&minRuns=&label=&project=&ref=
                                  scenarios that both passed and failed (0.5.2; same scoping)
 GET    /v1/runs/{id}             state, outcome, ginkgo summary
 GET    /v1/runs/{id}/history     persisted, redacted event timeline (0.5.1)
+GET    /v1/runs/{id}/timings     phase durations in milliseconds (1.2.2)
 GET    /v1/runs/{id}/events      SSE live stream (NDJSON → text/event-stream)
 GET    /v1/runs/{id}/report?format=…
                                  rendered report (default json; html/markdown/junit;
                                  pdf deferred). Raw artifacts are read from Store by
                                  the renderer, not downloaded.
 POST   /v1/runs/{id}/cancel
+POST   /v1/runs/{id}/deadline    {timeout}|{extend} → limit/remaining (1.2.2)
 DELETE /v1/runs/{id}             purge artifacts
 
 GET    /v1/scenarios             ← alias into the suite model for the editor

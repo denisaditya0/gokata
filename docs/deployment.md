@@ -184,6 +184,13 @@ Stopping a suite sends SIGTERM to its process group on Unix, waits
 `taskkill /T /F`. Size `--run-timeout` above your slowest legitimate suite: the
 same clock covers a hung fetch or build.
 
+A live run's deadline can be raised or replaced:
+`POST /v1/runs/{id}/deadline {"extend":"10m"}` (or `{"timeout":"45m"}`), bounded
+by `--max-run-timeout`. Every run writes `timings.json` and exposes it at
+`GET /v1/runs/{id}/timings`: validating, provisioning, building, running,
+collecting and total, in milliseconds. Check it first when a run "took too
+long" before reading logs.
+
 ## Auth and TLS
 
 Basic auth is optional. Set both `GOKATA_AUTH_USER` and `GOKATA_AUTH_PASSWORD`

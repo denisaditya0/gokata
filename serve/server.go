@@ -75,6 +75,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/runs/{id}/history", s.runHistory)
 	mux.HandleFunc("GET /v1/runs/{id}/report", s.getReport)
 	mux.HandleFunc("POST /v1/runs/{id}/cancel", s.cancelRun)
+	mux.HandleFunc("POST /v1/runs/{id}/deadline", s.postRunDeadline)
+	mux.HandleFunc("GET /v1/runs/{id}/timings", s.getTimings)
 	mux.HandleFunc("DELETE /v1/runs/{id}", s.deleteRun)
 	if s.Pprof {
 		mux.Handle("/debug/pprof/", pprofHandler())
@@ -323,6 +325,96 @@ func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeRedactedJSON(w, run)
+}
+
+// DeadlineRequest sets an absolute deadline or adds time to the current one.
+type DeadlineRequest struct {
+	Timeout string `json:"timeout,omitempty"`
+	Extend  string `json:"extend,omitempty"`
+}
+
+func (s *Server) postRunDeadline(w http.ResponseWriter, r *http.Request) {
+	controller, ok := s.Runner.(DeadlineController)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if !sameOriginWrite(r) {
+		http.Error(w, "deadline: cross-origin write rejected", http.StatusForbidden)
+		return
+	}
+	var req DeadlineRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err := dec.Decode(&req); err != nil {
+		http.Error(w, "deadline: invalid body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	limit, err := requestedDeadline(controller, r.PathValue("id"), req)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "deadline: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	limit, err = controller.SetDeadline(id, limit)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, "deadline: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	_, remaining, err := controller.Deadline(id)
+	if err != nil {
+		writeInternalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"runId": id, "limit": limit.String(), "remaining": remaining.String(),
+	})
+}
+
+func requestedDeadline(c DeadlineController, id string, req DeadlineRequest) (time.Duration, error) {
+	switch {
+	case req.Timeout != "" && req.Extend != "":
+		return 0, fmt.Errorf("set timeout or extend, not both")
+	case req.Timeout != "":
+		return parsePositiveDuration("timeout", req.Timeout)
+	case req.Extend != "":
+		extend, err := parsePositiveDuration("extend", req.Extend)
+		if err != nil {
+			return 0, err
+		}
+		limit, _, err := c.Deadline(id)
+		if err != nil {
+			return 0, err
+		}
+		return limit + extend, nil
+	}
+	return 0, fmt.Errorf("timeout or extend is required")
+}
+
+func parsePositiveDuration(name, value string) (time.Duration, error) {
+	parsed, err := time.ParseDuration(value)
+	if err != nil || parsed <= 0 {
+		return 0, fmt.Errorf("%s must be a positive duration such as 10m", name)
+	}
+	return parsed, nil
+}
+
+// getTimings returns the phase durations recorded for a finished run.
+func (s *Server) getTimings(w http.ResponseWriter, r *http.Request) {
+	data, err := s.Store.GetArtifact(r.Context(), r.PathValue("id"), "timings.json")
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(data)
 }
 
 func (s *Server) cancelRun(w http.ResponseWriter, r *http.Request) {

@@ -53,6 +53,12 @@ type ProjectDefaults interface {
 	DefaultBranch(project string) string
 }
 
+// DeadlineController exposes and changes a live run's deadline.
+type DeadlineController interface {
+	Deadline(runID string) (limit, remaining time.Duration, err error)
+	SetDeadline(runID string, limit time.Duration) (time.Duration, error)
+}
+
 var projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 type projectsFile struct {
@@ -228,6 +234,30 @@ func (p *Projects) DefaultBranch(project string) string {
 		return defaults.DefaultBranch(project)
 	}
 	return ""
+}
+
+// Deadline implements DeadlineController for the owning runner.
+func (p *Projects) Deadline(id string) (limit, remaining time.Duration, err error) {
+	p.mu.Lock()
+	runner := p.owner[id]
+	p.mu.Unlock()
+	controller, ok := runner.(DeadlineController)
+	if runner == nil || !ok {
+		return 0, 0, fmt.Errorf("%w: run %s is not live", store.ErrNotFound, id)
+	}
+	return controller.Deadline(id)
+}
+
+// SetDeadline implements DeadlineController for the owning runner.
+func (p *Projects) SetDeadline(id string, limit time.Duration) (time.Duration, error) {
+	p.mu.Lock()
+	runner := p.owner[id]
+	p.mu.Unlock()
+	controller, ok := runner.(DeadlineController)
+	if runner == nil || !ok {
+		return 0, fmt.Errorf("%w: run %s is not live", store.ErrNotFound, id)
+	}
+	return controller.SetDeadline(id, limit)
 }
 
 // Names implements ProjectLister.
