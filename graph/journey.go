@@ -14,8 +14,6 @@ import (
 type Journey struct {
 	Scenarios []Scenario `json:"scenarios"`
 	Services  []string   `json:"services"`
-	Projects  []string   `json:"projects"`
-	Envs      []string   `json:"envs"`
 	Nodes     []Node     `json:"nodes"`
 	Edges     []Edge     `json:"edges"`
 }
@@ -28,8 +26,6 @@ type Scenario struct {
 	Service     string              `json:"service"`
 	Services    []string            `json:"services"`
 	Journey     bool                `json:"journey"`
-	Env         []string            `json:"env"`
-	Project     []string            `json:"project"`
 	Labels      []string            `json:"labels,omitempty"`      // flattened display labels
 	LabelGroups map[string][]string `json:"labelGroups,omitempty"` // client namespaces (D10)
 	Steps       []Step              `json:"steps"`
@@ -80,8 +76,6 @@ func BuildJourney(m suite.Model) Journey {
 	keywords := indexKeywords(m.Keywords)
 
 	services := map[string]bool{}
-	projects := map[string]bool{}
-	envs := map[string]bool{}
 	seenNode := map[string]bool{}
 
 	for _, sc := range m.Scenarios {
@@ -91,12 +85,6 @@ func BuildJourney(m suite.Model) Journey {
 		if sc.Service != "" {
 			services[sc.Service] = true
 		}
-		for _, p := range sc.Project {
-			projects[p] = true
-		}
-		for _, e := range sc.Env {
-			envs[e] = true
-		}
 
 		node := Scenario{
 			ID:          startID(sc),
@@ -104,8 +92,6 @@ func BuildJourney(m suite.Model) Journey {
 			Service:     sc.Service,
 			Services:    suite.ServicesOf(sc),
 			Journey:     suite.IsJourney(sc),
-			Env:         nonNil(sc.Env),
-			Project:     nonNil(sc.Project),
 			Labels:      suite.LabelsFor(sc),
 			LabelGroups: cloneLabelGroups(sc.Labels),
 		}
@@ -145,8 +131,6 @@ func BuildJourney(m suite.Model) Journey {
 	}
 
 	j.Services = sortedKeys(services)
-	j.Projects = sortedKeys(projects)
-	j.Envs = sortedKeys(envs)
 	return j
 }
 
@@ -199,13 +183,6 @@ func crossService(from, to string, nodes []Node) bool {
 	}
 	f, t := svc(from), svc(to)
 	return f != "" && t != "" && f != t
-}
-
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return append([]string(nil), s...)
 }
 
 func sortedKeys(m map[string]bool) []string {

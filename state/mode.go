@@ -52,7 +52,7 @@ func IsScan() bool { return mode == Scan || mode == Dry }
 // HasEmit reports whether the run should produce the given artifact.
 func HasEmit(e Emit) bool { return emits[e] }
 
-// resolveMode reads GOKATA_MODE first, then the legacy flags (DESIGN §3.1).
+// resolveMode reads GOKATA_MODE (DESIGN §3.1).
 func resolveMode(getenv func(string) string) Mode {
 	if raw := strings.TrimSpace(getenv("GOKATA_MODE")); raw != "" {
 		switch m := Mode(raw); m {
@@ -62,16 +62,10 @@ func resolveMode(getenv func(string) string) Mode {
 			panic(fmt.Sprintf("gokata: unknown GOKATA_MODE %q (valid: validate, scan, dry, real)", raw))
 		}
 	}
-	if getenv("LIST_MODE") == "true" {
-		return Validate
-	}
-	if getenv("DRY_RUN") == "true" {
-		return Scan
-	}
 	return Real
 }
 
-// resolveEmits reads GOKATA_EMIT, then the legacy flags. Kept one release.
+// resolveEmits reads GOKATA_EMIT and GOKATA_EVENTS_FILE.
 func resolveEmits(getenv func(string) string) map[Emit]bool {
 	set := map[Emit]bool{}
 	for _, raw := range strings.Split(getenv("GOKATA_EMIT"), ",") {
@@ -91,11 +85,7 @@ func resolveEmits(getenv func(string) string) map[Emit]bool {
 			panic(fmt.Sprintf("gokata: unknown emit %q (valid: graph, mindmap, dataflow, coverage, dashboard, events, suite, report[:format])", name))
 		}
 	}
-	if getenv("GRAPH_MODE") == "true" {
-		set[EmitGraph] = true
-		set[EmitMindmap] = true
-	}
-	if getenv("EVENTS_FILE") != "" || getenv("GOKATA_EVENTS_FILE") != "" {
+	if getenv("GOKATA_EVENTS_FILE") != "" {
 		set[EmitEvents] = true
 	}
 	return set

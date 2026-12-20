@@ -42,16 +42,8 @@ type Scenario struct {
 	Defer   []Step              `json:"defer,omitempty" yaml:"defer,omitempty"` // LIFO cleanup steps
 	Deps    []Dep               `json:"deps,omitempty" yaml:"-" jsonschema:"-"` // captured dataflow edges
 
-	// Legacy flat labels of the Go-table runtime path; superseded by Labels,
-	// removed together with it (D10).
-	Env     []string `json:"-" yaml:"-"`
-	Project []string `json:"-" yaml:"-"`
-
 	StepsFunc func() `json:"-" yaml:"-"` // runtime-only; never serialized
 }
-
-// S is a deprecated alias for Scenario (D7). It will be removed at v1.0.0.
-type S = Scenario
 
 // runSteps executes the before hooks, the declarative Steps, the optional
 // StepsFunc, then the after/defer hooks. After and Defer run on failure too;
@@ -110,14 +102,13 @@ func ServicesOf(sc Scenario) []string {
 // IsJourney reports whether a scenario crosses more than one service boundary.
 func IsJourney(sc Scenario) bool { return len(ServicesOf(sc)) > 1 }
 
-// LabelsFor flattens service + legacy labels + client namespace values (D10),
-// namespaces in sorted order for stable output.
+// LabelsFor flattens service + client namespace values (D10), namespaces in
+// sorted order for stable output.
 func LabelsFor(sc Scenario) []string {
 	var groups [][]string
 	if sc.Service != "" {
 		groups = append(groups, []string{sc.Service})
 	}
-	groups = append(groups, sc.Env, sc.Project)
 
 	namespaces := make([]string, 0, len(sc.Labels))
 	for ns := range sc.Labels {

@@ -5,21 +5,25 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 )
 
-var _ = Describe("Auth", Label(suite.Auth), func() {
+var _ = Describe("Auth", Label("auth"), func() {
 
-	suite.RunScenarios(suite.Auth, []suite.S{
+	suite.RunScenarios("auth", []suite.Scenario{
 		{
-			Name:    `Login with valid credentials`,
-			Env:     []string{suite.SIT, suite.Staging},
-			Project: []string{"PROJ-123"},
+			Name: "Login with valid credentials",
+			Labels: map[string][]string{
+				"stage":  {"sit", "staging"},
+				"ticket": {"PROJ-123"},
+			},
 			Steps: []suite.Step{
 				{Endpoint: "login", Service: "auth", Condition: "success"},
 			},
 		},
 		{
-			Name:    `Login with invalid credentials`,
-			Env:     []string{suite.SIT, suite.Staging},
-			Project: []string{"PROJ-123"},
+			Name: "Login with invalid credentials",
+			Labels: map[string][]string{
+				"stage":  {"sit", "staging"},
+				"ticket": {"PROJ-123"},
+			},
 			Steps: []suite.Step{
 				{Endpoint: "login", Service: "auth", Condition: "invalid-credentials"},
 			},

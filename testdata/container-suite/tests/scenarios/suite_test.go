@@ -24,7 +24,7 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
-	if path := os.Getenv("EVENTS_FILE"); path != "" {
+	if path := os.Getenv("GOKATA_EVENTS_FILE"); path != "" {
 		event := `{"type":"scenario_end","timestamp":"2026-12-15T00:00:00Z",` +
 			`"data":{"name":"smoke","status":"passed"}}` + "\n"
 		// Append: the runner wrote suite_start before this process started.

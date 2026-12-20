@@ -242,7 +242,7 @@ func (r *LocalRunner) startWithBinary(ctx context.Context, run store.Run, req Ru
 	// Override both event names and clear any inherited data file: the suite
 	// must use its own checkout, never the server host's fixtures.
 	env := []string{
-		"EVENTS_FILE=" + eventsPath, "GOKATA_EVENTS_FILE=" + eventsPath,
+		"GOKATA_EVENTS_FILE=" + eventsPath,
 		"GOKATA_MODE=" + mode, "GOKATA_EVENTS_OWNER=" + owner,
 		"GOKATA_DATA_SOURCE=" + source, "GOKATA_DATA_FILE=",
 	}

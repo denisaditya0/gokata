@@ -49,11 +49,6 @@
       "to": "n_products_get_product_success"
     }
   ],
-  "envs": [
-    "sanity",
-    "sit",
-    "staging"
-  ],
   "nodes": [
     {
       "condition": "success",
@@ -98,18 +93,19 @@
       "service": "products"
     }
   ],
-  "projects": [
-    "PROJ-123",
-    "PROJ-456"
-  ],
   "scenarios": [
     {
-      "env": [
-        "sit",
-        "staging"
-      ],
       "id": "start_Login_with_valid_credentials",
       "journey": false,
+      "labelGroups": {
+        "stage": [
+          "sit",
+          "staging"
+        ],
+        "ticket": [
+          "PROJ-123"
+        ]
+      },
       "labels": [
         "auth",
         "sit",
@@ -117,9 +113,6 @@
         "PROJ-123"
       ],
       "name": "Login with valid credentials",
-      "project": [
-        "PROJ-123"
-      ],
       "service": "auth",
       "services": [
         "auth"
@@ -149,12 +142,17 @@
       ]
     },
     {
-      "env": [
-        "sit",
-        "staging"
-      ],
       "id": "start_Login_with_invalid_credentials",
       "journey": false,
+      "labelGroups": {
+        "stage": [
+          "sit",
+          "staging"
+        ],
+        "ticket": [
+          "PROJ-123"
+        ]
+      },
       "labels": [
         "auth",
         "sit",
@@ -162,9 +160,6 @@
         "PROJ-123"
       ],
       "name": "Login with invalid credentials",
-      "project": [
-        "PROJ-123"
-      ],
       "service": "auth",
       "services": [
         "auth"
@@ -186,12 +181,17 @@
       ]
     },
     {
-      "env": [
-        "sit",
-        "staging"
-      ],
       "id": "start_Get_product_by_ID",
       "journey": false,
+      "labelGroups": {
+        "stage": [
+          "sit",
+          "staging"
+        ],
+        "ticket": [
+          "PROJ-123"
+        ]
+      },
       "labels": [
         "products",
         "sit",
@@ -199,9 +199,6 @@
         "PROJ-123"
       ],
       "name": "Get product by ID",
-      "project": [
-        "PROJ-123"
-      ],
       "service": "products",
       "services": [
         "products"
@@ -234,19 +231,20 @@
       ]
     },
     {
-      "env": [
-        "sit",
-        "staging"
-      ],
       "id": "start_Get_product_not_found",
       "journey": false,
+      "labelGroups": {
+        "stage": [
+          "sit",
+          "staging"
+        ]
+      },
       "labels": [
         "products",
         "sit",
         "staging"
       ],
       "name": "Get product not found",
-      "project": [],
       "service": "products",
       "services": [
         "products"
@@ -271,13 +269,18 @@
       ]
     },
     {
-      "env": [
-        "sit",
-        "staging",
-        "sanity"
-      ],
       "id": "start_Search_products",
       "journey": false,
+      "labelGroups": {
+        "stage": [
+          "sit",
+          "staging",
+          "sanity"
+        ],
+        "ticket": [
+          "PROJ-456"
+        ]
+      },
       "labels": [
         "products",
         "sit",
@@ -286,9 +289,6 @@
         "PROJ-456"
       ],
       "name": "Search products",
-      "project": [
-        "PROJ-456"
-      ],
       "service": "products",
       "services": [
         "products"
@@ -324,20 +324,22 @@
       ]
     },
     {
-      "env": [
-        "sit"
-      ],
       "id": "start_Search_products_no_results",
       "journey": false,
+      "labelGroups": {
+        "stage": [
+          "sit"
+        ],
+        "ticket": [
+          "PROJ-456"
+        ]
+      },
       "labels": [
         "products",
         "sit",
         "PROJ-456"
       ],
       "name": "Search products no results",
-      "project": [
-        "PROJ-456"
-      ],
       "service": "products",
       "services": [
         "products"
@@ -372,12 +374,17 @@
           "to": "get-product"
         }
       ],
-      "env": [
-        "sit",
-        "staging"
-      ],
       "id": "start_E2E__Login_then_get_product",
       "journey": true,
+      "labelGroups": {
+        "stage": [
+          "sit",
+          "staging"
+        ],
+        "ticket": [
+          "PROJ-123"
+        ]
+      },
       "labels": [
         "products",
         "sit",
@@ -385,9 +392,6 @@
         "PROJ-123"
       ],
       "name": "E2E: Login then get product",
-      "project": [
-        "PROJ-123"
-      ],
       "service": "products",
       "services": [
         "auth",

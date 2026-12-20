@@ -85,17 +85,6 @@ func TestBuildJourneyPicksBranchAsserts(t *testing.T) {
 	}
 }
 
-func TestBuildJourneyEmptyLabelsAreArrays(t *testing.T) {
-	j := BuildJourney(suite.Model{Scenarios: []suite.Scenario{{
-		Name: "No labels", Service: "auth",
-		Steps: []suite.Step{{Endpoint: "login", Service: "auth", Condition: "success"}},
-	}}})
-	sc := j.Scenarios[0]
-	if sc.Env == nil || sc.Project == nil {
-		t.Errorf("env/project must be [] not null: env=%v project=%v", sc.Env, sc.Project)
-	}
-}
-
 func TestBuildJourneyDeepClonesExpectedValues(t *testing.T) {
 	m := suite.Model{
 		Keywords: []suite.Keyword{{

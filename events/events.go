@@ -82,12 +82,9 @@ var (
 	eventsCapped bool
 )
 
-// Path returns the NDJSON destination: GOKATA_EVENTS_FILE, then legacy EVENTS_FILE.
+// Path returns the NDJSON destination from GOKATA_EVENTS_FILE.
 func Path() string {
-	if p := os.Getenv("GOKATA_EVENTS_FILE"); p != "" {
-		return p
-	}
-	return os.Getenv("EVENTS_FILE")
+	return os.Getenv("GOKATA_EVENTS_FILE")
 }
 
 // streamPath gives each Ginkgo worker its own file even when a hand-written

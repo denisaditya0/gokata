@@ -7,13 +7,13 @@ if "%1"=="help" goto usage
 
 :: List scenarios
 if "%1"=="list" (
-    set LIST_MODE=true& set DRY_RUN=true
+    set GOKATA_MODE=validate
     if "%2"=="" (
         %GINKGO% --no-color --succinct -r ./tests/scenarios 2>nul | findstr /v /c:"Running Suite" /c:"Random Seed" /c:"Will run" /c:"PASS" /c:"Ginkgo ran" /c:"Test Suite" /c:"SUCCESS" /c:"Passed" /c:"seconds" /c:"-----" /c:"BeforeSuite" /c:"AfterSuite" /c:"Starting" /c:"Loaded" /c:"Finished" /c:"No test" /c:"specs" /c:"===" /c:"SS" /c:"+"
     ) else (
         %GINKGO% --no-color --succinct --label-filter="%~2" -r ./tests/scenarios 2>nul | findstr /v /c:"Running Suite" /c:"Random Seed" /c:"Will run" /c:"PASS" /c:"Ginkgo ran" /c:"Test Suite" /c:"SUCCESS" /c:"Passed" /c:"seconds" /c:"-----" /c:"BeforeSuite" /c:"AfterSuite" /c:"Starting" /c:"Loaded" /c:"Finished" /c:"No test" /c:"specs" /c:"===" /c:"SS" /c:"+"
     )
-    set LIST_MODE=& set DRY_RUN=
+    set GOKATA_MODE=
     goto end
 )
 

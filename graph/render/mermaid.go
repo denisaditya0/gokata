@@ -50,9 +50,7 @@ func JourneyMermaid(j graph.Journey) string {
 		}
 	}
 
-	writeBucket(&b, "project", j.Projects)
 	writeBucket(&b, "service", j.Services)
-	writeBucket(&b, "env", j.Envs)
 
 	return b.String()
 }

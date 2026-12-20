@@ -12,12 +12,12 @@ func TestResolveMode(t *testing.T) {
 		env  map[string]string
 		want Mode
 	}{
-		{"explicit", map[string]string{"GOKATA_MODE": "scan"}, Scan},
-		{"explicit wins over legacy", map[string]string{"GOKATA_MODE": "real", "DRY_RUN": "true"}, Real},
+		{"scan", map[string]string{"GOKATA_MODE": "scan"}, Scan},
 		{"dry", map[string]string{"GOKATA_MODE": "dry"}, Dry},
 		{"validate", map[string]string{"GOKATA_MODE": "validate"}, Validate},
-		{"legacy list", map[string]string{"LIST_MODE": "true"}, Validate},
-		{"legacy dry run", map[string]string{"DRY_RUN": "true"}, Scan},
+		{"real", map[string]string{"GOKATA_MODE": "real"}, Real},
+		{"removed list flag ignored", map[string]string{"LIST_MODE": "true"}, Real},
+		{"removed dry flag ignored", map[string]string{"DRY_RUN": "true"}, Real},
 		{"default", map[string]string{}, Real},
 	}
 	for _, c := range cases {
@@ -48,9 +48,9 @@ func TestResolveEmits(t *testing.T) {
 		{"dataflow and coverage", map[string]string{"GOKATA_EMIT": "dataflow,coverage"}, []Emit{EmitDataflow, EmitCoverage}},
 		{"dashboard", map[string]string{"GOKATA_EMIT": "dashboard"}, []Emit{EmitDashboard}},
 		{"report with format", map[string]string{"GOKATA_EMIT": "report:junit"}, []Emit{EmitReport}},
-		{"legacy graph mode", map[string]string{"GRAPH_MODE": "true"}, []Emit{EmitGraph, EmitMindmap}},
-		{"legacy events file", map[string]string{"EVENTS_FILE": "events.jsonl"}, []Emit{EmitEvents}},
-		{"events file new name", map[string]string{"GOKATA_EVENTS_FILE": "events.jsonl"}, []Emit{EmitEvents}},
+		{"removed graph flag ignored", map[string]string{"GRAPH_MODE": "true"}, nil},
+		{"removed events flag ignored", map[string]string{"EVENTS_FILE": "events.jsonl"}, nil},
+		{"events file", map[string]string{"GOKATA_EVENTS_FILE": "events.jsonl"}, []Emit{EmitEvents}},
 		{"none", map[string]string{}, nil},
 	}
 	for _, c := range cases {
