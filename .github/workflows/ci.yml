@@ -24,7 +24,15 @@ jobs:
       - name: Generate templ views
         run: |
           templ generate
-          git diff --exit-code -- web/templ
+          git diff --exit-code -- web/templ web/components
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build console CSS
+        run: |
+          npm ci --prefix web
+          npm run css --prefix web
+          git diff --exit-code -- web/static/app.css
       - name: Format
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: Vet
@@ -32,10 +40,10 @@ jobs:
       - name: Test
         run: go test -race ./...
         env:
-          DRY_RUN: "true"
+          GOKATA_MODE: scan
       - name: Benchmark smoke
         env:
-          DRY_RUN: "true"
+          GOKATA_MODE: scan
         run: go test -run '^$' -bench . -benchtime 1x ./store ./trend ./events ./report ./serve ./httpx/... ./suite ./lint ./graph ./web
       - name: Build gokata CLI
         run: go build -o bin/gokata ./cmd/gokata

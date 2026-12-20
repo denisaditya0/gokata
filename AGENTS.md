@@ -70,7 +70,7 @@ DESIGN.md §13.
 | `lsp/` | LSP wire + static keyword index (stdio) |
 | `mcp/` | MCP tools: list_steps, validate, dry_run, trigger_run, get_report, get_flakes |
 | `cmd/gokata/` | CLI (`version`, `suite`, `astx`, `lint`, `gen`, `run`, `report`, `serve`, `demo`) |
-| `web/`, `cmd/gokata-web/` | standalone TestOps-style console over REST: shadcn-style templ components, coverage-gap journey canvas, live SSE timeline, `/healthz` |
+| `web/`, `cmd/gokata-web/` | standalone TestOps-style console over REST: shadcn-templ components (`web/components/`, `web/utils/`), Tailwind v4 CSS (`web/assets/css/` → `web/static/app.css`), coverage-gap journey canvas, live SSE timeline, `/healthz` |
 | `deploy/`, `scripts/`, `testdata/container-suite/`, `testdata/complex-suite/` | hardened compose stack with healthchecks, container smoke fixture and complex journey demo suite |
 | `cmd/gokata-ls/` | LSP binary: completion + go-to-keyword |
 | `cmd/gokata-mcp/` | MCP binary: agent authoring tools |

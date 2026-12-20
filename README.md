@@ -5,14 +5,19 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v0.9.0 (phase 9 complete).** Authoring CLI, LSP, MCP tools,
+**Status: v1.0.0 (schema freeze).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console, runner-owned events and client-owned fixtures, plus the phase 8
 client layer: pure `httpx/request` and `httpx/response`, configurable `httpx`
 policy (base URLs, resolver hook, retry, TLS, proxy, cookies, body cap), strict
 top-level `validate` assertions, Ginkgo parity and security/performance
-hardening. Phase 9 adds the shadcn-style templ console pass and hardened
-compose healthchecks/least-privilege containers. See [DESIGN.md](DESIGN.md) §10. `@latest` resolves to `v0.9.0`.
+hardening. Phase 9 delivered the hand-written shadcn-style templ console pass
+and hardened compose healthchecks/least-privilege containers. Phase 10 freezes
+the suite schema (`suiteVersion: 1`), REST `/v1` and console contract, removes
+the deprecated aliases and moves the console to real shadcn-templ components
+with a Tailwind v4 build. From `v1.0.0`, breaking changes require a major version.
+See [DESIGN.md](DESIGN.md) §10 and [CHANGELOG.md](CHANGELOG.md). `@latest`
+resolves to `v1.0.0`.
 
 ## Install
 
@@ -56,7 +61,7 @@ Fixture data is chosen by a `state.DataProvider`: the default reads
 `tests/data/<DATA_ENV>.yaml` and selects in this order — `fixture` label, `data`
 label, explicit data key, scenario name. Register your own provider in a suite
 hook to load from a database or API. Generated scenarios carry no data key;
-`Scenario.Data` remains a deprecated fallback.
+`Scenario.Data` remains the explicit fixture fallback.
 
 `gokata run`/`gokata serve` accept `--data-env`; REST runs derive it from the
 `run_context` label. Generated hooks keep only client concerns plus a guarded
@@ -98,7 +103,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v0.9.0`).
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.0.0`).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON
@@ -151,8 +156,7 @@ go test ./tests/scenarios -args --ginkgo.label-filter="auth && sit"
 ```
 
 `GOKATA_MODE` is `validate | scan | dry | real`; `GOKATA_EMIT` selects
-artifacts (`graph,mindmap,dataflow,coverage,dashboard,events,suite`). `report[:format]` is accepted but not written by emits — reports are rendered on demand by `gokata report`, REST and MCP. The previous `DRY_RUN`/`LIST_MODE`/
-`GRAPH_MODE` flags remain as aliases for one release.
+artifacts (`graph,mindmap,dataflow,coverage,dashboard,events,suite`). `report[:format]` is accepted but not written by emits - reports are rendered on demand by `gokata report`, REST and MCP. The historical `DRY_RUN`/`LIST_MODE`/`GRAPH_MODE`/`EVENTS_FILE` flags were removed in `v1.0.0`; use the `GOKATA_` variables.
 
 Scan capture writes the enriched suite model (keywords, dataflow, deps):
 
@@ -181,14 +185,31 @@ gokata suite --events events.jsonl --steps tests/steps > suite.json
 | `dsl/`, `state/`, `checks/`, `events/`, `registry/` | runtime: keyword execution, context, assertion seam, events |
 | `scenarios/` | authoring YAML (this repo's reference suite) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations, fixtures |
-| `web/` | standalone `gokata-web` TestOps console: journey map, live SSE, templ pages over REST |
+| `web/` | standalone `gokata-web` TestOps console: shadcn-templ components, Tailwind v4 CSS, journey map, live SSE, templ pages over REST |
+
+## Stability (v1.0.0)
+
+- **Suite schema** - `scenario.schema.json` and `suiteVersion: 1` are frozen;
+  the checked-in schema is pinned by tests and regenerated with
+  `gokata suite --schema`.
+- **REST `/v1`** - route paths and methods are frozen and pinned by
+  `serve/contract_test.go`. Additive fields and routes may ship in `v1.x`.
+- **Console contract** - query parameters, report links and hook attributes
+  stay compatible across `v1.x`; the console remains server-rendered with only
+  `/static/flow.js` and `/static/live.js` as client scripts.
+- **SemVer** - breaking changes to the Go API, suite schema or REST require a
+  major version (`v2.0.0`, or `/v2` for REST alone; `suiteVersion` has its own
+  counter).
 
 ## Docs
 
-- [DESIGN.md](DESIGN.md) — the contract: vocabulary, suite model, run lifecycle, phases
-- [AGENTS.md](AGENTS.md) — code style and working agreement for contributors
-- [docs/handoffs/](docs/handoffs/) — per-release handoff notes
-- [SECURITY.md](SECURITY.md) — disclosure and redaction scope
+- [DESIGN.md](DESIGN.md) - the contract: vocabulary, suite model, run lifecycle, phases
+- [CHANGELOG.md](CHANGELOG.md) - user-facing release history
+- [docs/migration-v1.0.0.md](docs/migration-v1.0.0.md) - upgrading from `0.9.x`
+- [docs/release-notes/](docs/release-notes/) - per-release highlights
+- [AGENTS.md](AGENTS.md) - code style and working agreement for contributors
+- [docs/handoffs/](docs/handoffs/) - per-release handoff notes
+- [SECURITY.md](SECURITY.md) - disclosure and redaction scope
 
 ## License
 

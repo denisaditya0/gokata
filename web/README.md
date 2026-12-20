@@ -40,21 +40,26 @@ apply.
 ## Rendering
 
 Pages are [templ](https://templ.guide) components in `web/templ/` rendered on
-the server. The 0.9.1/0.9.2 design pass gives them a shadcn-style design system:
-tokenized CSS in `static/app.css`, a sidebar shell with inline SVG icons and
-active navigation, and shared `ui.templ` components for badges, headers, label
-rows and empty states. No external fonts, CSS or script assets are loaded.
-Filters are query parameters and ordinary links. The only client
-script is the embedded `/static/live.js`, loaded on non-terminal run pages to
-replay and follow the API's SSE stream through the same-origin proxy
-`/runs/{id}/events`; it stops when the stream closes and never triggers a run.
-Templ pages set a strict CSP allowing only self-hosted styles, script and
-connect for that stream, and every response carries no-sniff, deny-frame and
-no-referrer headers. Console POST forms (`/scenarios/author` and
-`/source/rebuild`) include a per-process CSRF token checked alongside the
-same-origin guard. `GET /healthz` returns `ok` without touching the API for
-container healthchecks. The SSE proxy caps concurrent streams at 16 and cancels
-its upstream request after 5 minutes without upstream bytes.
+the server with [shadcn-templ](https://shadcn-templ.com) components copied into
+`web/components/` (`alert`, `badge`, `breadcrumb`, `button`, `card`, `empty`,
+`icon`, `input`, `label`, `nativeselect`, `separator`, `table`, `textarea`) and
+`utils.CN` in `web/utils/`. The console uses a static sidebar shell so the
+interactive shadcn sidebar JavaScript bundles are not loaded. Styles live in
+`web/assets/css/globals.css` plus console-specific `console.css`; Tailwind v4
+compiles them to the embedded `web/static/app.css`. No external fonts, CSS or
+script assets are loaded at runtime.
+
+Filters are query parameters and ordinary links. The only client script is the
+embedded `/static/live.js`, loaded on non-terminal run pages to replay and
+follow the API's SSE stream through the same-origin proxy `/runs/{id}/events`;
+it stops when the stream closes and never triggers a run. Templ pages set a
+strict CSP allowing only self-hosted styles, script and connect for that
+stream, and every response carries no-sniff, deny-frame and no-referrer headers.
+Console POST forms (`/scenarios/author` and `/source/rebuild`) include a
+per-process CSRF token checked alongside the same-origin guard. `GET /healthz`
+returns `ok` without touching the API for container healthchecks. The SSE proxy
+caps concurrent streams at 16 and cancels its upstream request after 5 minutes
+without upstream bytes.
 
 The journey page is a dark coverage-gap map: flows are scenarios, service
 columns are ordered from the suite's cross-service transitions (SCC-aware),
@@ -74,8 +79,22 @@ source, regenerate them:
 templ generate
 ```
 
+After changing classes in templates, components or `assets/css/`, rebuild the
+embedded stylesheet:
+
+```bash
+cd web
+npm ci
+npm run css
+```
+
 CI installs pinned `templ@v0.3.1118`, runs `templ generate` and fails if the
-generated files are stale.
+generated files are stale; it also rebuilds `web/static/app.css` and fails on
+drift. To add another shadcn-templ component (from repo root):
+
+```bash
+go run github.com/axadrn/shadcn-templ/v2/cmd/shadcn-templ@v2.0.3 add <name> --cwd web
+```
 
 ## Data
 
@@ -93,4 +112,3 @@ stale sample fails the build. The web app does not read that file; it consumes
 | `scenarios[].labelGroups` | client label namespaces, used for dashboard filters |
 | `scenarios[].deps` | cross-step data edges `{from, to, key}` |
 | `services` | derived from scenario services |
-| `projects`/`envs` | legacy Go-runtime fields, empty for YAML- and Go-authored suites |

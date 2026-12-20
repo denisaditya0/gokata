@@ -1,6 +1,9 @@
 # Gokata — Design Contract
 
-> Status: **phase 9 complete (`v0.9.0`)** - next: `v1.0.0` schema freeze.
+> Status: **v1.0.0 schema freeze complete (`v1.0.0`).** Suite schema
+> (`suiteVersion: 1`), REST `/v1` and the console pagination/filter contract are
+> stable; breaking changes now require a major version (D13). See
+> `docs/migration-v1.0.0.md`.
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -79,7 +82,7 @@ Forbidden shorthand:
 | Lives in… | Convention | Examples |
 |---|---|---|
 | **Data** (endpoints, conditions, fixture keys, file names) | **kebab-case** — because `toPascalCase` maps it onto Go identifiers | `get-product` → `ExecuteGetProduct`, `invalid-credentials`, `e2e-login`, `products.yml` |
-| **Config / wire** (config keys, env vars, events) | **snake_case**, env vars `SCREAMING_SNAKE` (new ones `GOKATA_`-prefixed) | `base_url`, `run_context`, `GOKATA_EVENTS_FILE` (legacy `DRY_RUN` accepted) |
+| **Config / wire** (config keys, env vars, events) | **snake_case**, env vars `SCREAMING_SNAKE`, framework vars `GOKATA_`-prefixed | `base_url`, `run_context`, `GOKATA_EVENTS_FILE` |
 | **Go code** | Pascal exported, verb-first | `ExecuteGetProduct`, `RegisterConditions`, `RunScenarios` |
 | **Scenario display names** | free prose, sentence case (human-facing, never parsed) | `E2E: Login then get product` |
 | **Label namespaces** | lowercase single word, client-declared | `stage`, `ticket`, `tier` |
@@ -136,7 +139,7 @@ gokata/
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
-├── web/                       # standalone console: shadcn-style templ components/CSS, journey map, live SSE
+├── web/                       # standalone console: shadcn-templ components + Tailwind v4 CSS, journey map, live SSE
 ├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
 ├── mcp/                       # MCP tools for agentic authoring (stdio)
 ├── cmd/gokata/                # CLI: lint | gen | astx | suite | run | report | serve | demo | version
@@ -172,7 +175,8 @@ paths are not honoured. `DATA_MODE`/`DATA_NAME` are not read.
 `state.DataProvider` is the data seam: the default YAML provider selects a
 block by `fixture` label, `data` label, explicit `data:` key, then scenario
 name; a client hook can register a provider backed by a database or API.
-Generated scenarios carry no data key; `Scenario.Data` is a deprecated fallback.
+Generated scenarios carry no data key; `Scenario.Data` stays as the explicit
+fixture fallback (D8).
 `gokata.yml: authoring.source` selects the model source: `yaml` (default for
 existing suites) parses `scenarios/*.yml` and `gokata gen` emits
 `tests/scenarios/generated_test.go`; `go` derives the model from `RunScenarios`
@@ -200,8 +204,9 @@ a clone boundary anyway. Three rules keep that split cheap:
    repo's own `scenarios/` + `tests/` are that suite (CI dogfoods them every
    push); they move under `examples/` at the phase-3 split.
 3. **Tag milestones by hand** (`v0.1.0` = phase 1, `v0.2.0` = phase 2, …;
-   `v1.0.0` when the suite schema freezes). Merges are untagged — pin commits
-   with Go pseudo-versions until suite repos exist (phase 3).
+   `v1.0.0` = schema freeze, now shipped). From `v1.0.0` strict SemVer applies.
+   Merges are untagged — pin commits with Go pseudo-versions until suite repos
+   exist (phase 3).
 
 Suite repos (one per team, created at phase 3) contain only `scenarios/`,
 `steps/`, `data/`, `gokata.yml` — and `require github.com/<org>/gokata vX`.
@@ -415,15 +420,17 @@ decided now rather than discovered later.
 | 6 | **`v0.6.0`** ✅ | real-Ginkgo compatibility, client scaffold, run/report CLI, workspace runs, web console, container deploy, runner-owned events, client-owned fixtures |
 | 7 | **`v0.7.0`** ✅ | version stamp fix, `store/sqlite` split, workspace report templates, runner lifecycle states, W103/W104, live SSE, coverage-gap journey console |
 | 8 | **`v0.8.0`** ✅ | client layer (`httpx/request`, `httpx/response`, configured `httpx`), strict `validate`, Ginkgo parity, security/performance hardening, config completeness |
-| 9 | **`v0.9.0`** ✅ | shadcn-templ console pass and small deployment tweaks |
-| schema freeze | **`v1.0.0`** | suite schema + REST stable - *from here, breaking = major* |
+| 9 | **`v0.9.0`** ✅ | shadcn-style templ console pass and small deployment tweaks |
+| 10 (schema freeze) | **`v1.0.0`** | suite schema + REST `/v1` frozen; shadcn-templ console; deprecated aliases removed - *from here, breaking = major* |
 
 Rules: **tags are hand-made.** Unit tags are small pre-releases
 (`v0.2.0-rc.1`, `-rc.2`, …); the phase closer is a plain tag (`v0.2.0`) whose
-notes carry the detail. Merges stay untagged. On `0.x`, breaking changes are
+notes carry the detail. Merges stay untagged. On `0.x`, breaking changes were
 allowed in a minor (standard SemVer pre-1.0 contract), which is why `v1.0.0` is
-tied to the *schema freeze*, not to a calendar. A tag with a suffix publishes
-as a pre-release; plain tags publish as Latest. PRs are optional while the core
+tied to the *schema freeze*, not to a calendar. From `v1.0.0`, strict SemVer
+applies: additive fields are minors, breaking Go API / suite schema / REST
+changes require a major (`v2.0.0` or `/v2`). A tag with a suffix publishes as a
+pre-release; plain tags publish as Latest. PRs are optional while the core
 moves fast; the maintainer may adopt a PR flow for later phases.
 
 **Axis 1 — module semver (Go API).** Deferred ladder:
@@ -554,9 +561,10 @@ DATA_ENV                          → fixture environment (single path segment)
 ```
 
 Wire names: `GOKATA_MODE` selects the enum, `GOKATA_EMIT` takes the comma
-list of emits, `GOKATA_EVENTS_FILE` the NDJSON path. The legacy flags above
-are accepted as aliases for one release. Today the test process reads the env
-vars (`GOKATA_EMIT`); the `--emit` flag in older unit notes was never shipped.
+list of emits, `GOKATA_EVENTS_FILE` the NDJSON path. The historical flags
+(`LIST_MODE`, `DRY_RUN`, `GRAPH_MODE`, `EVENTS_FILE`) were removed at
+`v1.0.0` and are ignored. Today the test process reads the env vars
+(`GOKATA_EMIT`); the `--emit` flag in older unit notes was never shipped.
 
 `scan` and `dry` differ only in *intent and default emits*; they may share an
 implementation. If we collapse them, keep both names as aliases — agents and
@@ -600,7 +608,7 @@ scenarios:
   - scenario: E2E: Login then get product
     service: products            # owner / regression grouping (structural, framework-reserved)
     labels:                      # client-declared namespaces (§2.4) — shape: decided D10
-      fixture: [e2e-login]       # primary fixture selector (0.6.21); data: is a deprecated fallback
+      fixture: [e2e-login]       # primary fixture selector (0.6.21); data: is the explicit fallback
       stage: [sit, staging]      # ← example client values
       ticket: [PROJ-123]         # ← example client values
     serial: false                # D6: PARALLEL is the default; serial: true opts this
@@ -630,7 +638,7 @@ suites mark their own `Describe(..., Ordered)` and set `Scenario.Ordered` so
 
 **Fixture lookup (D8, revised 0.6.21):** `state.DataProvider` resolves blocks.
 The default YAML provider selects in order: `fixture` label, `data` label,
-explicit `data:` key (deprecated fallback), scenario name. A client hook can
+explicit `data:` key (explicit fallback), scenario name. A client hook can
 register a provider backed by a database or API. Names and labels are inputs,
 not fixtures themselves; omitting `data:` no longer means "no fixtures".
 
@@ -891,39 +899,45 @@ E007 must keep them), mounted-file values, and the raw `ginkgo.json` artifact
 
 ## 6. REST API surface (phase 3)
 
-```
-GET  /suite                      suite model (validate-mode output)
-GET  /suite/mindmap              mermaid mindmap / markmap
-GET  /v1/suite/journey           graph.Journey JSON for the web console (0.6.12)
-GET  /v1/source/status           dev checkout HEAD/key/dirty (0.6.17)
-POST /v1/source/rebuild          prebuild the dev binary; no tests run (0.6.17)
-GET  /suite/keywords             registry: services → endpoints → conditions
-POST /lint                       {suite} → findings[]        (same engine as gokata lint)
+Frozen at `v1.0.0`; additive fields and routes may ship in `v1.x`, while
+breaking changes move to `/v2` (D13). Pinned by `serve/contract_test.go`.
 
-POST /runs                       {ref, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
-GET  /runs?status=&label=&limit=&offset=
+```
+GET    /healthz                  unauthenticated liveness probe ("ok", outside /v1)
+GET    /v1/suite                 suite model (validate-mode output)
+GET    /v1/suite/mindmap         mermaid mindmap / markmap
+GET    /v1/suite/journey         graph.Journey JSON for the web console (0.6.12)
+GET    /v1/suite/keywords        registry: services → endpoints → conditions
+GET    /v1/suite/coverage        suite-only coverage matrix (0.7.7)
+GET    /v1/source/status         dev checkout HEAD/key/dirty (0.6.17)
+POST   /v1/source/rebuild        prebuild the dev binary; no tests run (0.6.17)
+POST   /v1/lint                  {suite} → findings[]        (same engine as gokata lint)
+
+POST   /v1/runs                  {ref, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
+GET    /v1/runs?status=&label=&limit=&offset=
                                  recent runs + states (filters/pagination; X-Total-Count)
-GET  /runs/{id}                  state, outcome, ginkgo summary
-GET  /runs/{id}/history          persisted, redacted event timeline (0.5.1)
-GET  /runs/trend?window=&buckets=&label=
+GET    /v1/runs/trend?window=&buckets=&label=
                                  pass-rate buckets over recent runs (0.5.2)
-GET  /runs/flakes?window=&minRuns=&label=
+GET    /v1/runs/flakes?window=&minRuns=&label=
                                  scenarios that both passed and failed (0.5.2)
-GET  /suite/coverage             suite-only coverage matrix (0.7.7)
-GET  /healthz                    unauthenticated liveness probe ("ok", outside /v1)
-GET  /runs/{id}/events           SSE live stream (NDJSON → text/event-stream)
-GET  /runs/{id}/report?format=… rendered report (default json; html/markdown/junit
-                                pdf deferred). Raw artifacts are read from Store by the renderer, not downloaded.
-POST /runs/{id}/cancel
-DELETE /runs/{id}                purge artifacts
+GET    /v1/runs/{id}             state, outcome, ginkgo summary
+GET    /v1/runs/{id}/history     persisted, redacted event timeline (0.5.1)
+GET    /v1/runs/{id}/events      SSE live stream (NDJSON → text/event-stream)
+GET    /v1/runs/{id}/report?format=…
+                                 rendered report (default json; html/markdown/junit;
+                                 pdf deferred). Raw artifacts are read from Store by
+                                 the renderer, not downloaded.
+POST   /v1/runs/{id}/cancel
+DELETE /v1/runs/{id}             purge artifacts
 
-GET  /scenarios                  ← alias into the suite model for the editor
-POST /scenarios                  write YAML back to the suite repo (phase 4)
+GET    /v1/scenarios             ← alias into the suite model for the editor
+POST   /v1/scenarios             write YAML back to the suite repo (phase 4)
 ```
 
-The wired router prefixes every route with `/v1`; the dashboard moved out of
-`serve` into `gokata-web` (0.6.12) and reads only through these routes. Every
-route that serves suite-model data applies §5.3 redaction (0.6.14).
+The router serves only `/v1` routes plus `/healthz` (legacy unversioned paths
+return 404); the dashboard moved out of `serve` into `gokata-web` (0.6.12) and
+reads only through these routes. Every route that serves suite-model data
+applies §5.3 redaction (0.6.14).
 
 Runner pipeline behind `POST /runs`:
 
@@ -1095,7 +1109,8 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **6** | Real-Ginkgo runs, client scaffold, CLI verbs, workspace runner, web console, container deploy, runner-owned events, client-owned fixtures | stable client-suite use; released as `v0.6.0` |
 | **7** | Compatibility fixes, `store/sqlite` hygiene, workspace templates, runner states, W103/W104, live SSE, coverage-gap journey console | single-module decision recorded; released as `v0.7.0` |
 | **8** | Client layer (`httpx/request`, `httpx/response`, configured `httpx`), strict top-level `validate`, Ginkgo parity, security/performance hardening, config completeness | released as `v0.8.0` |
-| **9** | shadcn-templ console pass and small deployment tweaks | released as `v0.9.0` |
+| **9** | shadcn-style templ console pass and small deployment tweaks | released as `v0.9.0` |
+| **10** | Schema freeze (`v1.0.0`): real shadcn-templ components + Tailwind v4 CSS, deprecated aliases removed, migration guide, contract tests, user-facing changelog/release notes | strict SemVer from `v1.0.0` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase progress is tracked by the unit tables in §10.2.
@@ -1275,10 +1290,23 @@ the security/performance gates.*
 `flow.js`/`live.js`, keep CSP and security headers, all pages render the same
 REST data, and the compose stack reports healthy with the hardened containers.*
 
-#### `v1.0.0` - schema freeze
+#### Phase 10 - `v1.0.0`: schema freeze
 
-Suite schema + REST `/v1` frozen; deprecated aliases dropped (`type S`,
-`ctx`); migration guide published; strict SemVer from here (D13).
+- **1.0.1** Console on real shadcn-templ v2 components (`web/components/`,
+  `web/utils/`) with Tailwind v4 CSS compiled from `web/assets/css/` to
+  `web/static/app.css`; static sidebar keeps client script surface to
+  `flow.js`/`live.js`.
+- **1.0.2** Deprecated aliases removed: `suite.S`, `Scenario.Env`/`Project`,
+  `suite/labels.go`, journey `projects`/`envs`, legacy flags
+  (`LIST_MODE`, `DRY_RUN`, `GRAPH_MODE`, `EVENTS_FILE`).
+- **1.0.3** Schema + REST freeze pinned by `suite/schema_freeze_test.go`,
+  `serve/contract_test.go` and `scenario.schema.json`; migration guide
+  `docs/migration-v1.0.0.md`, `CHANGELOG.md`, `docs/release-notes/v1.0.0.md`.
+- **1.0.4** Closer: DESIGN/README/AGENTS/`web/README.md` reconciliation, demo
+  pin `v1.0.0`, CI CSS/templ drift checks, smoke, `v1.0.0`.
+
+*Gate: suite schema + REST `/v1` frozen; from here breaking changes = major
+(D13).*
 
 ---
 
@@ -1296,7 +1324,7 @@ its phase*, not undecided — see the table at the end of this section.
 | D4 | **Store is a port with an adoption ladder**: filesystem → SQLite (local) → database → S3/object, each added as a plugin *when needed* | `fs` covers phase 3; SQLite ships at 0.5.1; DB/S3 beyond v0.5.x when scale demands — no premature infrastructure |
 | D5 | **Auth is an adapter-level plugin, default = none** (basic/token/mTLS added later, config-selected) | runs are internal by default; auth is deployment-specific middleware, never core logic |
 | D6 | **Parallel by default; scenarios opt out with `serial: true`** (costly shared resources, stateful sandboxes, order-dependent side effects). A run-level `procs` knob is deferred; REST/MCP reject `procs > 1` (0.6.5) | Ginkgo already models this (`Serial` decorator); authoring rule: if scenarios depend on each other's *output*, merge them into one scenario with two steps — lint pushes that way instead of growing cross-scenario ordering |
-| D7 | **Phase-1 renames: `S` → `Scenario`, `ctx` → `state`** (deprecated aliases kept one release: `type S = Scenario`) | both are exported public-API nouns; phase 1 rewrites the module anyway, so renaming is free *now* and a breaking change forever after. One-letter types don't survive an SDK/LSP/MCP; `ctx` collides with Go's `context.Context` idiom |
+| D7 | **Phase-1 renames: `S` → `Scenario`, `ctx` → `state`** (deprecated aliases dropped at `v1.0.0`) | both are exported public-API nouns; phase 1 rewrites the module anyway, so renaming is free *now* and a breaking change forever after. One-letter types don't survive an SDK/LSP/MCP; `ctx` collides with Go's `context.Context` idiom |
 | D9 | **Neutral core: zero company vocabulary in the framework.** All namespaces (`stage`, `ticket`, `tier`, `team`, …) are client-declared in `gokata.yml` and validated by the linter (§2.4) | the same binary must serve any client; adding a stage/team/axis is config, never a framework change |
 | D10 | **Label shape: `service:` as a sibling field (structural) + everything else under a `labels:` map** | consequence of D9 — the v1 scenario schema names no company vocabulary; filter chips render from `labelIndex`; one shape to parse, validate and render |
 | D11 | **Detail extraction via basic AST** (`go/parser` + `go/ast` over `steps/**/*.go`), `RegisterConditions(...)` as explicit override for non-literal cases; lint runs two passes — `K` (detail) + `E`/`W` (scenario reference) | precedent: Ginkgo's own `ginkgo/outline` is pure AST. Static extraction = conditions, dataflow keys, fixture keys, source positions, convention lints with zero execution; declarations cover the un-analyzable; scan still captures computed values |
@@ -1314,7 +1342,6 @@ its phase*, not undecided — see the table at the end of this section.
 | Validation Phase B: OpenAPI adapters, schema registries, JSON Pointer extraction, typed decode ergonomics, GJSON | beyond v0.8.x, driven by suite demand | strict JSON Schema Phase A + direct Gomega assertions (0.8.7) |
 | `--procs` default & per-suite caps | phase 3 executor tuning | Ginkgo default |
 | **Runner engine: hand-rolled lifecycle vs embed `go-workflows`** (own fork: durable execution, scheduler, retries, PG store) | phase 3 spike | hand-rolled state machine (§5.1) |
-| User-facing CHANGELOG + `docs/release-notes/` files | v1.0.0 (external consumers) | `--generate-notes` from commits |
 
 ---
 
@@ -1341,7 +1368,7 @@ gokata deliberately separates the three jobs:
 |---|---|---|
 | `scenario:` | display name / report identity | free to rename |
 | `labels.fixture` / `labels.data` | primary fixture selector (0.6.21) | independent of the name |
-| `data:` | deprecated fixture key fallback (D8) | independent of the name |
+| `data:` | explicit fixture key fallback (D8) | independent of the name |
 | `labels.ticket` | traceability (B4, when enabled) | independent of both |
 
 With a fixture/data label or explicit `data:` key, renaming the display text

@@ -19,7 +19,7 @@ jobs:
           go-version-file: go.mod
       - name: Verify
         env:
-          DRY_RUN: "true"   # suite runs stubbed — no network/credentials in CI
+          GOKATA_MODE: scan   # suite runs stubbed - no network/credentials in CI
         run: |
           go build ./...
           go vet ./...
