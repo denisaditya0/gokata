@@ -5,19 +5,17 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v1.0.0 (schema freeze).** Authoring CLI, LSP, MCP tools,
+**Status: v1.1.0 (multi-repo runner).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
-web console, runner-owned events and client-owned fixtures, plus the phase 8
-client layer: pure `httpx/request` and `httpx/response`, configurable `httpx`
-policy (base URLs, resolver hook, retry, TLS, proxy, cookies, body cap), strict
-top-level `validate` assertions, Ginkgo parity and security/performance
-hardening. Phase 9 delivered the hand-written shadcn-style templ console pass
-and hardened compose healthchecks/least-privilege containers. Phase 10 freezes
-the suite schema (`suiteVersion: 1`), REST `/v1` and console contract, removes
-the deprecated aliases and moves the console to real shadcn-templ components
-with a Tailwind v4 build. From `v1.0.0`, breaking changes require a major version.
-See [DESIGN.md](DESIGN.md) §10 and [CHANGELOG.md](CHANGELOG.md). `@latest`
-resolves to `v1.0.0`.
+web console, runner-owned events and client-owned fixtures, the phase 8 client
+layer (pure `httpx/request` and `httpx/response`, configurable `httpx` policy,
+strict `validate`, Ginkgo parity), the phase 9 templ console and hardened
+compose deployment, and the phase 10 schema/REST freeze. Phase 11 serves several
+repositories from one process: `serve --projects` with per-project git auth and
+branches, a repository-keyed workspace, project/ref filters on runs and trends,
+and a console project switcher. From `v1.0.0`, breaking changes require a major
+version; everything in `v1.1.0` is additive. See [DESIGN.md](DESIGN.md) §10 and
+[CHANGELOG.md](CHANGELOG.md). `@latest` resolves to `v1.1.0`.
 
 ## Install
 
@@ -103,7 +101,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.0.0`).
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.1.0`).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON
@@ -185,9 +183,9 @@ gokata suite --events events.jsonl --steps tests/steps > suite.json
 | `dsl/`, `state/`, `checks/`, `events/`, `registry/` | runtime: keyword execution, context, assertion seam, events |
 | `scenarios/` | authoring YAML (this repo's reference suite) |
 | `tests/` | Ginkgo suite, hooks, keyword implementations, fixtures |
-| `web/` | standalone `gokata-web` TestOps console: shadcn-templ components, Tailwind v4 CSS, journey map, live SSE, templ pages over REST |
+| `web/` | standalone `gokata-web` TestOps console: shadcn-templ components, Tailwind v4 CSS, journey map, live SSE, project switcher, templ pages over REST |
 
-## Stability (v1.0.0)
+## Stability (v1.1.0)
 
 - **Suite schema** - `scenario.schema.json` and `suiteVersion: 1` are frozen;
   the checked-in schema is pinned by tests and regenerated with

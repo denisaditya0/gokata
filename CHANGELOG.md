@@ -3,6 +3,42 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.1.0] - 2026-12-20
+
+### Added
+
+- `gokata serve --projects FILE`: several repositories from one process, each
+  with its own `repo`, `branch`, `suite_pkg` and `auth`. `--repo` remains one
+  implicit project named `default`.
+- Per-project git auth: `auth.ssh_key_file`, or `auth.token_file` /
+  `auth.token_env` answered through `GIT_ASKPASS` (the new internal
+  `gokata askpass` verb). Tokens never reach the URL, argv or the run record.
+- `ref` accepts a branch, tag or commit; a named ref is always refetched and
+  resolved with `--end-of-options`. A project's `branch` is the default when a
+  run omits `ref`.
+- `GET /v1/projects` and `GET /v1/projects/{p}/refs` (branches, tags, default).
+- `project` on `POST /v1/runs`, and `project`/`ref` filters on `GET /v1/runs`,
+  `/v1/runs/trend` and `/v1/runs/flakes`; trend and flakes default to a
+  project's branch unless `ref` is given.
+- Run identity fields `project`, `repo`, `ref` beside `sha`; the console shows
+  the resolved commit and falls back to the requested ref.
+- Console project switcher (`?project=` sets a cookie) and a `ref` filter.
+
+### Changed
+
+- The workspace is keyed by repository: `mirror/<repo>.git`,
+  `checkouts/<repo>/<sha>`, `bin/<repo>/<sha>/<pkg>`. Use a fresh `--workspace`
+  directory when upgrading; the store is untouched.
+- Idempotency keys are namespaced by project, so the same key in two
+  repositories creates two runs.
+
+### Fixed
+
+- SQLite dropped `project`, `repo` and `ref` on write. The columns and an
+  in-place migration are shipped, with an index on `project`.
+- Recorded repository URLs no longer carry userinfo or credential query
+  parameters, and rotating a token no longer changes a project's cache key.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added

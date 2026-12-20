@@ -1,9 +1,7 @@
 # Design proposal — multi-repo runner and ref selection (v1.1.0)
 
-> **Status: accepted, in progress — 1.1.1 (run identity), 1.1.2 (repo-keyed
-> workspace), 1.1.3 (project registry + auth), 1.1.4 (ref selection), 1.1.5
-> (store filters, idempotency, trend scoping) and 1.1.6 (console switcher, ref
-> filter) landed.** This is not a milestone handoff: per
+> **Status: delivered in `v1.1.0`** (units 1.1.1-1.1.7, see
+> `docs/handoffs/v1.1.0.md`). This is not a milestone handoff: per
 > `docs/handoffs/README.md` the `v1.1.0` handoff is written at the tag in its
 > five-section form. This document is the review artifact per DESIGN §13.
 > Baseline: released `v1.0.0` (`7844a36`, phase 10 closed). Single Go module

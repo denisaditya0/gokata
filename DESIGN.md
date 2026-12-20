@@ -1,9 +1,9 @@
 # Gokata — Design Contract
 
-> Status: **v1.0.0 schema freeze complete (`v1.0.0`).** Suite schema
-> (`suiteVersion: 1`), REST `/v1` and the console pagination/filter contract are
-> stable; breaking changes now require a major version (D13). See
-> `docs/migration-v1.0.0.md`.
+> Status: **`v1.1.0` multi-repo runner, additive on the `v1.0.0` freeze.** Suite
+> schema (`suiteVersion: 1`), REST `/v1` and the console pagination/filter
+> contract are stable; breaking changes now require a major version (D13). See
+> `docs/migration-v1.0.0.md` and `docs/release-notes/v1.1.0.md`.
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -139,7 +139,7 @@ gokata/
 │
 │   ══ ADAPTERS — thin, depend inward ══
 ├── serve/                     # REST API + SSE — stateless, all state via Store
-├── web/                       # standalone console: shadcn-templ components + Tailwind v4 CSS, journey map, live SSE
+├── web/                       # standalone console: shadcn-templ components + Tailwind v4 CSS, journey map, live SSE, project switcher
 ├── lsp/                       # LSP wire + static keyword index (thin, depend inward)
 ├── mcp/                       # MCP tools for agentic authoring (stdio)
 ├── cmd/gokata/                # CLI: lint | gen | astx | suite | run | report | serve | demo | version
@@ -1129,6 +1129,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **8** | Client layer (`httpx/request`, `httpx/response`, configured `httpx`), strict top-level `validate`, Ginkgo parity, security/performance hardening, config completeness | released as `v0.8.0` |
 | **9** | shadcn-style templ console pass and small deployment tweaks | released as `v0.9.0` |
 | **10** | Schema freeze (`v1.0.0`): real shadcn-templ components + Tailwind v4 CSS, deprecated aliases removed, migration guide, contract tests, user-facing changelog/release notes | strict SemVer from `v1.0.0` |
+| **11** | Multi-repo runner (`v1.1.0`): `serve --projects` with per-project git auth and branches, repo-keyed workspace, project/ref filters, console switcher | released as `v1.1.0` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase progress is tracked by the unit tables in §10.2.
@@ -1325,6 +1326,30 @@ REST data, and the compose stack reports healthy with the hardened containers.*
 
 *Gate: suite schema + REST `/v1` frozen; from here breaking changes = major
 (D13).*
+
+#### Phase 11 - `v1.1.0`: multi-repo runner (additive)
+
+- **1.1.1** Run identity: `project`, `repo`, `ref` on `store.Run`; the requested
+  ref and the resolved commit are separate fields.
+- **1.1.2** Workspace keyed by repository (`mirror/<repo>.git`,
+  `checkouts/<repo>/<sha>`, `bin/<repo>/<sha>/<pkg>`) with per-repo locks;
+  credential userinfo and query parameters never reach the recorded URL.
+- **1.1.3** `serve --projects FILE`: per-project repo, branch, suite package and
+  `auth` (`ssh_key_file` or `token_file`/`token_env` through `GIT_ASKPASS`); git
+  credential variables are stripped from the checkout build and the suite
+  subprocess.
+- **1.1.4** `ref` accepts a branch or tag; a named ref always refetches and
+  resolves with `--end-of-options`; `GET /v1/projects/{p}/refs`.
+- **1.1.5** Store filters (`project`, `ref`), idempotency keys namespaced by
+  project, trend/flakes scoped to a project's branch; SQLite persists identity.
+- **1.1.6** Console project switcher (cookie) and `ref` filter on runs/trend/
+  flakes; per-project suite models stay deferred.
+- **1.1.7** Closer: handoff, release notes, CHANGELOG, DESIGN/README/AGENTS
+  reconciliation, demo pin `v1.1.0`, `v1.1.0`.
+
+*Gate: one process serves several repositories; every `/v1` change is additive
+against the `v1.0.0` contract tests; a checkout's `gokata.yml` cannot name a
+project or a repo URL.*
 
 ---
 
