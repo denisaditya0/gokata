@@ -5,7 +5,7 @@ The words this repo uses for its own concepts, and the rules for adding more.
 Pascal Go); this file fixes the *nouns* and the frozen names that must not
 change.
 
-**Status: v1.3.2.** Public API froze at `v1.0.0` (D13). A rename below that
+**Status: v1.3.3.** Public API froze at `v1.0.0` (D13). A rename below that
 touches an exported identifier is a v2 change, not a patch.
 
 ## Nouns

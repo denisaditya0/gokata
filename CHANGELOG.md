@@ -3,6 +3,48 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.3.3] - 2026-12-21
+
+### Fixed
+
+- `httpx`: base URL and relative target are joined with exactly one slash (a
+  missing `/` used to produce a different host); `Retry-After` is capped at
+  24h (huge seconds overflowed to an immediate retry); multipart and `Raw`
+  content types reject CR/LF; an invalid `proxy:` errors instead of silently
+  using the environment proxy; a broken `gokata.yml` is reported in base URL
+  errors.
+- `astx`: endpoint names with digits are stable (`GetHTTP2Status` →
+  `get-http2-status`).
+- `suite`: the Go loader resolves `RunScenarios` variables across files and
+  package-level `var` declarations, and errors on an unresolved argument
+  instead of dropping scenarios; dataflow deps carry `fromService`/`toService`.
+- `events`: `gokata suite --events` merges per-worker streams before reading;
+  `events.Merge` is a no-op without parts.
+- `registry.ValidateServices` returns an error instead of printing and
+  `os.Exit` (parallel workers no longer hang in synchronized phase 1).
+
+### Added
+
+- Lint `K004` (fixture key no scenario provides) and `K005` (service directory
+  without an `Execute*` method), plus a test that DESIGN §4.3 and the code
+  literals agree.
+- `suite.RunOrderedScenarios` for hand-written Go suites.
+- `parallel-suite` CI job (reference suite under `ginkgo -procs=2`).
+- `docs/vocabulary.md`.
+
+### Changed
+
+- `suite.Dep` gains `fromService`/`toService`, `astx.Scan` gains `services`,
+  `httpx.Client` gains `ConfigError` — all additive.
+- `registry.ValidateServices(...)` now returns `error`; statement calls compile
+  unchanged.
+- Multipart/Raw content types containing CR or LF now error.
+
+### Performance
+
+- Redaction takes one environment snapshot per exchange instead of one per
+  value.
+
 ## [1.3.2] - 2026-12-21
 
 ### Fixed
