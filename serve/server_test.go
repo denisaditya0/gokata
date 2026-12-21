@@ -3,6 +3,7 @@ package serve
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -345,6 +346,29 @@ func TestCompleteLinesKeepsPartialLine(t *testing.T) {
 	lines, next = completeLines(data, next)
 	if len(lines) != 0 || next != 8 {
 		t.Fatalf("partial line was emitted: %v, %d", lines, next)
+	}
+}
+
+func TestQueuePrunesExpiredKeys(t *testing.T) {
+	q := NewQueue(1)
+	now := time.Now()
+	q.now = func() time.Time { return now }
+
+	// The sweep only runs once the table is large; fill it like a busy server.
+	for i := 0; i < submittedFloor; i++ {
+		q.submitted[fmt.Sprintf("key-%d", i)] = &submission{done: make(chan struct{}), at: now.Add(-submittedTTL - time.Hour)}
+	}
+	_, err := q.Submit(context.Background(), "fresh", func(context.Context) (string, error) { return "id-1", nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.submitted) != 1 {
+		t.Errorf("table = %d entries, want only the fresh key", len(q.submitted))
+	}
+	if _, ok := q.submitted["fresh"]; !ok {
+		t.Error("the fresh idempotency key was swept")
 	}
 }
 

@@ -236,13 +236,18 @@ func (s *Supervisor) Close(ctx context.Context) error {
 	for id := range s.live {
 		ids = append(ids, id)
 	}
+	pending := s.pending
+	s.pending = nil
 	s.mu.Unlock()
 	s.signal()
 
-	// Mark live runs cancelled before their contexts die, so a drain is not
-	// reported as an infrastructure error.
+	// Mark live and queued runs cancelled before their contexts die, so a drain
+	// is not reported as an infrastructure error and nothing stays queued.
 	for _, id := range ids {
 		_ = s.projects.Cancel(context.WithoutCancel(ctx), id)
+	}
+	for _, next := range pending {
+		_ = s.projects.Cancel(context.WithoutCancel(ctx), next.run.ID)
 	}
 	s.cancelBase()
 

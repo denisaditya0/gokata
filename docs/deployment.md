@@ -170,6 +170,22 @@ than the age and keeps every mirror; a pruned checkout is refetched and rebuilt
 on the next run. A reused checkout keeps its original mtime, so run this from a
 cron while no suite is executing, or with a generous age.
 
+## Gates
+
+`gokata gate` applies a quality policy to a stored run and exits `3` when it
+fails, so CI can tell a policy violation from a broken suite (`1`):
+
+```bash
+gokata run --binary ./suite.test --store /var/lib/gokata/reports
+gokata gate --store /var/lib/gokata/reports \
+  --min-pass-rate 0.95 --max-failures 0 --max-flakes 0
+```
+
+Checks are opt-in: `--min-pass-rate` (spec-level), `--max-failures N`,
+`--max-flakes N`, and `--require-pass` (on by default; disable with
+`--require-pass=false`). `--json` prints the verdict for machines. Coverage is
+not part of a run report; gate it from the suite model instead.
+
 The `--binary` path stays available for pre-built suites:
 
 ```bash
@@ -194,8 +210,9 @@ as soon as the run is queued: poll `GET /v1/runs/{id}` or follow
 while the server drains.
 
 `GET /metrics` renders Prometheus text (outside auth, like the probes):
-`gokata_up`, `gokata_runs_total{project,status}` and, with the supervisor,
+`gokata_up`, `gokata_runs{project,status}` and, with the supervisor,
 `gokata_queue_slots`, `gokata_queue_running`, `gokata_queue_waiting`.
+`gokata_runs` is a gauge: retention can lower it.
 
 On SIGTERM the server stops accepting work, cancels live runs, and shuts down.
 A hard kill leaves runs `running`/`queued`; the next start marks them `error`

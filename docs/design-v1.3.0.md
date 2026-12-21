@@ -1,8 +1,8 @@
 # Design proposal — run operations (v1.3.0)
 
-> **Status: in progress — 1.3.1 (scheduled retention and prune) implemented.**
-> Not a milestone handoff; the `v1.3.0` handoff is written at the tag per
-> `docs/handoffs/README.md`. Review artifact per DESIGN §13.
+> **Status: in progress — 1.3.1 (retention and prune) and 1.3.2 (quality gates)
+> implemented.** Not a milestone handoff; the `v1.3.0` handoff is written at the
+> tag per `docs/handoffs/README.md`. Review artifact per DESIGN §13.
 
 ## Problem
 
@@ -16,6 +16,10 @@ no cleanup path at all. `docs/deployment.md` told operators to prune by hand.
 |---|---|---|
 | **1.3.1** | `serve --retain-runs/--retain-age/--retain-interval` applied at boot and on a ticker; `gokata prune --workspace --older-than --dry-run` for checkouts and build dirs, mirror kept | tests: retention removes old runs and keeps recent ones; prune removes only stale leaves, dry run changes nothing |
 | **1.3.2** | `gokata gate` / `run --gate`: pass-rate, flake and coverage policy with a distinct exit code | tests: each policy passes/fails; gate failure is not a test failure |
+
+> 1.3.2 shipped pass rate, failure and flake checks over the stored report. A
+> coverage gate needs the suite model, so it moved to the lint side rather than
+> pretending a run report carries coverage.
 | **1.3.3** | Per-project suite models loaded from `branch` and cached by SHA; console notice removed; `/refs` dropdown | tests: two projects render their own model; a branch advance reloads |
 | **1.3.4** | `gokata import openapi`: scaffold scenarios per operation, report endpoints missing from the keyword registry | tests: a spec produces scenarios and findings; output lints clean |
 
@@ -32,6 +36,42 @@ no cleanup path at all. `docs/deployment.md` told operators to prune by hand.
    failed".
 5. **OpenAPI import scaffolds scenarios only**, never Go keywords; unknown
    endpoints become findings rather than silent gaps.
+
+## Review (audit of 1.2-1.3 before the closer)
+
+**Fixed in this phase.**
+
+1. The idempotency table kept one entry per key for the life of the process.
+   It now sweeps entries older than 24h once past 1024 keys; a retry refreshes
+   its entry. Tested with an aged table.
+2. `Supervisor.Close` cancelled live runs but dropped queued ones, leaving them
+   `queued` until the next boot. Both are cancelled now, and a test drains a
+   live run plus a waiting run.
+3. `gokata_runs_total` was a counter computed from a store that retention
+   shrinks, so it could decrease. Renamed to the gauge `gokata_runs`.
+4. `TestClientRetryRespectsContext` needed one attempt inside a 20ms deadline
+   and flaked under parallel load. The handler now cancels after the first hit;
+   no wall-clock race.
+5. Coverage closed: retention on the interval path, `/readyz` answering 503
+   while draining, the queue sweep, and draining queued runs.
+
+**Deferred, with reasons.**
+
+- A failed suite's stderr is not persisted when no report exists; `stderr.txt`
+  would help diagnosis but needs executor-result plumbing.
+- `/v1/runs` and `/metrics` still scan the whole store per call. Push filters
+  or cached counters into the Store port when run counts outgrow retention.
+- Prune can race a live run using an old checkout; the age guidance and
+  idle-only cron are the guard. Bumping mtime on checkout reuse would make it
+  safe under load.
+- `maxPending` is a fixed 256 with no per-project share; one flooding project
+  can fill it. Fair queueing belongs with remote workers.
+- `report.Normalize` formats durations as strings while `timings` re-parses the
+  raw report. Unify if a second consumer appears.
+- Windows tree termination is best-effort for grandchildren (`taskkill` bounded
+  to one second).
+- `/metrics` is unauthenticated by design (loopback assumption); add a separate
+  bind if remote scraping is ever needed.
 
 ## Risks
 

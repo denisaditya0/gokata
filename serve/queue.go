@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 )
 
 // Queue is the run-dispatch port. The default implementation is an in-process
@@ -13,19 +14,29 @@ type Queue struct {
 	slots     chan struct{}
 	mu        sync.Mutex
 	submitted map[string]*submission
+	now       func() time.Time
 }
+
+// submittedTTL bounds the idempotency table: keys older than this are swept
+// once the table grows past a small floor, so a long-lived server does not
+// accumulate one entry per pipeline forever.
+const (
+	submittedTTL   = 24 * time.Hour
+	submittedFloor = 1024
+)
 
 type submission struct {
 	id   string
 	err  error
 	done chan struct{}
+	at   time.Time
 }
 
 func NewQueue(size int) *Queue {
 	if size < 1 {
 		size = 1
 	}
-	return &Queue{slots: make(chan struct{}, size), submitted: map[string]*submission{}}
+	return &Queue{slots: make(chan struct{}, size), submitted: map[string]*submission{}, now: time.Now}
 }
 
 // Submit runs fn once per idempotencyKey and gives every concurrent caller
@@ -37,6 +48,7 @@ func (q *Queue) Submit(ctx context.Context, key string, fn func(context.Context)
 
 	q.mu.Lock()
 	if existing, ok := q.submitted[key]; ok {
+		existing.at = q.now()
 		q.mu.Unlock()
 		select {
 		case <-existing.done:
@@ -45,7 +57,8 @@ func (q *Queue) Submit(ctx context.Context, key string, fn func(context.Context)
 			return "", ctx.Err()
 		}
 	}
-	entry := &submission{done: make(chan struct{})}
+	q.pruneLocked()
+	entry := &submission{done: make(chan struct{}), at: q.now()}
 	q.submitted[key] = entry
 	q.mu.Unlock()
 	defer close(entry.done)
@@ -74,3 +87,17 @@ func (q *Queue) run(ctx context.Context, fn func(context.Context) (string, error
 
 // ErrQueueClosed is part of the port's error vocabulary for adapters.
 var ErrQueueClosed = errors.New("serve: queue closed")
+
+// pruneLocked sweeps expired keys once the table is large enough for the scan
+// to be worth it. The caller holds the lock.
+func (q *Queue) pruneLocked() {
+	if len(q.submitted) < submittedFloor {
+		return
+	}
+	cutoff := q.now().Add(-submittedTTL)
+	for key, entry := range q.submitted {
+		if entry.at.Before(cutoff) {
+			delete(q.submitted, key)
+		}
+	}
+}

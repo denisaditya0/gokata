@@ -243,6 +243,30 @@ func TestSupervisorCloseCancelsLiveRuns(t *testing.T) {
 	}
 }
 
+func TestSupervisorCloseCancelsQueuedRunsToo(t *testing.T) {
+	runner := &blockingRunner{gate: make(chan struct{})}
+	sup, st := newSupervisorFixture(t, map[string]*blockingRunner{"core": runner}, 1, nil)
+	for _, id := range []string{"run-live", "run-waiting"} {
+		run := queuedRun(t, st, id, "core")
+		if err := sup.Start(context.Background(), run, RunRequest{Project: "core", Ref: "abcdef1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitFor(t, "the first run to start", func() bool { return runner.count() == 1 })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sup.Close(ctx); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	for _, id := range []string{"run-live", "run-waiting"} {
+		stored, err := st.Get(context.Background(), id)
+		if err != nil || stored.Status != "cancelled" {
+			t.Errorf("%s = %q, %v; want cancelled", id, stored.Status, err)
+		}
+	}
+}
+
 func TestRecoverRunsMarksInterrupted(t *testing.T) {
 	st, err := store.NewFS(t.TempDir())
 	if err != nil {
@@ -340,7 +364,7 @@ func TestMetricsExposeRunsAndQueue(t *testing.T) {
 	}
 	for _, want := range []string{
 		"gokata_up 1",
-		`gokata_runs_total{project="core",status="passed"} 1`,
+		`gokata_runs{project="core",status="passed"} 1`,
 		"gokata_queue_slots 2",
 		"gokata_queue_running 0",
 		"gokata_queue_waiting 0",
@@ -348,6 +372,26 @@ func TestMetricsExposeRunsAndQueue(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("metrics missing %q:\n%s", want, rec.Body.String())
 		}
+	}
+}
+
+func TestReadyzReportsDraining(t *testing.T) {
+	runner := &blockingRunner{gate: make(chan struct{}, 1)}
+	sup, st := newSupervisorFixture(t, map[string]*blockingRunner{"core": runner}, 1, nil)
+	s := New(st, suite.Model{})
+	s.Runner = sup
+	h := s.Handler()
+
+	rec := request(t, h, "GET", "/readyz", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ok") {
+		t.Errorf("readyz = %d %q", rec.Code, rec.Body.String())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = sup.Close(ctx)
+	rec = request(t, h, "GET", "/readyz", "")
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "draining") {
+		t.Errorf("draining readyz = %d %q", rec.Code, rec.Body.String())
 	}
 }
 

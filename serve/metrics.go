@@ -32,10 +32,10 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request) {
 			counts[project][run.Status]++
 		}
 	}
-	out.WriteString("# TYPE gokata_runs_total counter\n")
+	out.WriteString("# TYPE gokata_runs gauge\n")
 	for project, statuses := range counts {
 		for status, count := range statuses {
-			fmt.Fprintf(&out, "gokata_runs_total{project=%q,status=%q} %d\n", project, status, count)
+			fmt.Fprintf(&out, "gokata_runs{project=%q,status=%q} %d\n", project, status, count)
 		}
 	}
 

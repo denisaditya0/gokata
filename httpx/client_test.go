@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -464,19 +465,23 @@ func TestClientDryRunStubsRequest(t *testing.T) {
 
 func TestClientRetryRespectsContext(t *testing.T) {
 	var hits atomic.Int32
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var cancelOnce sync.Once
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
+		// Cancel once the first attempt has been received: the retry backoff
+		// must observe it instead of sleeping for an hour. No wall-clock race.
+		cancelOnce.Do(cancel)
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer srv.Close()
 
 	c := quietClient()
 	c.Retry = RetryPolicy{Max: 3, Base: time.Hour, MaxDelay: time.Hour}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL, nil)
 	resp := c.do(req, false)
-	if resp.Error == nil || !errors.Is(resp.Error, context.DeadlineExceeded) {
+	if resp.Error == nil || !errors.Is(resp.Error, context.Canceled) {
 		t.Fatalf("retry context error = %v", resp.Error)
 	}
 	if hits.Load() != 1 {
