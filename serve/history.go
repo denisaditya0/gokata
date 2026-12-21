@@ -58,66 +58,20 @@ func (s *Server) runHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
-type labelFilter struct{ namespace, value string }
-
-func parseLabelFilters(r *http.Request) ([]labelFilter, error) {
-	var labels []labelFilter
+func parseLabelFilters(r *http.Request) ([]store.LabelFilter, error) {
+	var labels []store.LabelFilter
 	for _, constraint := range r.URL.Query()["label"] {
 		parts := strings.SplitN(constraint, ":", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 			return nil, fmt.Errorf("invalid label %q (want namespace:value)", constraint)
 		}
-		labels = append(labels, labelFilter{parts[0], parts[1]})
+		labels = append(labels, store.LabelFilter{Namespace: parts[0], Value: parts[1]})
 	}
 	return labels, nil
 }
 
-func filterRuns(runs []store.Run, r *http.Request) ([]store.Run, error) {
-	statuses := map[string]bool{}
-	for _, status := range strings.Split(r.URL.Query().Get("status"), ",") {
-		if status != "" {
-			statuses[status] = true
-		}
-	}
-	project := r.URL.Query().Get("project")
-	ref := r.URL.Query().Get("ref")
-	labels, err := parseLabelFilters(r)
-	if err != nil {
-		return nil, err
-	}
-	filtered := []store.Run{}
-	for _, run := range runs {
-		if len(statuses) > 0 && !statuses[run.Status] {
-			continue
-		}
-		if project != "" && run.Project != project {
-			continue
-		}
-		if ref != "" && run.Ref != ref {
-			continue
-		}
-		match := true
-		for _, label := range labels {
-			found := false
-			for _, value := range run.Labels[label.namespace] {
-				if value == label.value {
-					found = true
-					break
-				}
-			}
-			if !found {
-				match = false
-				break
-			}
-		}
-		if match {
-			filtered = append(filtered, run)
-		}
-	}
-	return filtered, nil
-}
-
-func paginateRuns(runs []store.Run, r *http.Request) ([]store.Run, int, error) {
+// pageFromRequest turns GET /v1/runs query parameters into a store page.
+func pageFromRequest(r *http.Request) (store.Page, error) {
 	parse := func(key string) (int, error) {
 		value := r.URL.Query().Get(key)
 		if value == "" {
@@ -129,20 +83,24 @@ func paginateRuns(runs []store.Run, r *http.Request) ([]store.Run, int, error) {
 		}
 		return number, nil
 	}
-	limit, err := parse("limit")
-	if err != nil {
-		return nil, 0, err
+	page := store.Page{
+		Project: r.URL.Query().Get("project"),
+		Ref:     r.URL.Query().Get("ref"),
 	}
-	offset, err := parse("offset")
-	if err != nil {
-		return nil, 0, err
+	var err error
+	if page.Limit, err = parse("limit"); err != nil {
+		return store.Page{}, err
 	}
-	if offset > len(runs) {
-		offset = len(runs)
+	if page.Offset, err = parse("offset"); err != nil {
+		return store.Page{}, err
 	}
-	end := len(runs)
-	if limit > 0 && offset+limit < end {
-		end = offset + limit
+	for _, status := range strings.Split(r.URL.Query().Get("status"), ",") {
+		if status != "" {
+			page.Statuses = append(page.Statuses, status)
+		}
 	}
-	return runs[offset:end], len(runs), nil
+	if page.Labels, err = parseLabelFilters(r); err != nil {
+		return store.Page{}, err
+	}
+	return page, nil
 }

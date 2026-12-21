@@ -270,6 +270,98 @@ func (s *SQLite) List(ctx context.Context) ([]store.Run, error) {
 	return runs, ctx.Err()
 }
 
+// ListPage filters, counts and slices in SQL. Label filters need a JSON index
+// this schema does not have, so callers fall back to List for those.
+func (s *SQLite) ListPage(ctx context.Context, page store.Page) ([]store.Run, int, error) {
+	if len(page.Labels) > 0 {
+		return nil, 0, fmt.Errorf("%w: label filters", store.ErrUnsupportedPage)
+	}
+	where, args := pageWhere(page)
+	var total int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs`+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("store: count runs: %w", err)
+	}
+
+	query := runColumns + where + ` ORDER BY created_at ASC, id ASC`
+	queryArgs := append([]any(nil), args...)
+	switch {
+	case page.Limit > 0:
+		query += ` LIMIT ? OFFSET ?`
+		queryArgs = append(queryArgs, page.Limit, page.Offset)
+	case page.Offset > 0:
+		query += ` LIMIT -1 OFFSET ?`
+		queryArgs = append(queryArgs, page.Offset)
+	}
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	runs := []store.Run{}
+	for rows.Next() {
+		run, err := scanRun(rows)
+		if err != nil {
+			continue
+		}
+		runs = append(runs, run)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return runs, total, ctx.Err()
+}
+
+// Counts groups by project and status in SQL; an empty project is "default".
+func (s *SQLite) Counts(ctx context.Context) (map[string]map[string]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT project, status, COUNT(*) FROM runs GROUP BY project, status`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[string]map[string]int{}
+	for rows.Next() {
+		var project, status string
+		var count int
+		if err := rows.Scan(&project, &status, &count); err != nil {
+			return nil, err
+		}
+		if project == "" {
+			project = "default"
+		}
+		if counts[project] == nil {
+			counts[project] = map[string]int{}
+		}
+		counts[project][status] = count
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return counts, ctx.Err()
+}
+
+func pageWhere(page store.Page) (string, []any) {
+	var clauses []string
+	var args []any
+	if page.Project != "" {
+		clauses = append(clauses, "project = ?")
+		args = append(args, page.Project)
+	}
+	if page.Ref != "" {
+		clauses = append(clauses, "ref = ?")
+		args = append(args, page.Ref)
+	}
+	if len(page.Statuses) > 0 {
+		clauses = append(clauses, "status IN ("+strings.TrimSuffix(strings.Repeat("?,", len(page.Statuses)), ",")+")")
+		for _, status := range page.Statuses {
+			args = append(args, status)
+		}
+	}
+	if len(clauses) == 0 {
+		return "", args
+	}
+	return " WHERE " + strings.Join(clauses, " AND "), args
+}
+
 func (s *SQLite) Remove(ctx context.Context, id string) error {
 	if !validRunID(id) {
 		return fmt.Errorf("store: invalid run id %q", id)

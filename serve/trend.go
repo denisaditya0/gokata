@@ -122,10 +122,11 @@ func (s *Server) collectPoints(r *http.Request, window int) ([]trend.Point, erro
 	if err != nil {
 		return nil, err
 	}
-	runs, err = filterRuns(runs, r)
+	page, err := pageFromRequest(r)
 	if err != nil {
 		return nil, err
 	}
+	runs = page.Filter(runs)
 	runs = s.scopeToDefaultBranch(runs, r)
 	terminal := []store.Run{}
 	for _, run := range runs {

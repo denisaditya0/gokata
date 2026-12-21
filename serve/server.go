@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/denisaditya0/gokata/config"
@@ -43,6 +44,11 @@ type Server struct {
 	limits      endpointLimits
 	sse         sseGate
 	projections projectionCache
+
+	metricsMu     sync.Mutex
+	metricsAt     time.Time
+	metricsCounts map[string]map[string]int
+	now           func() time.Time // test seam for the metrics cache
 }
 
 func New(st store.Store, model suite.Model) *Server {
@@ -351,23 +357,40 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
+	page, err := pageFromRequest(r)
+	if err != nil {
+		http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	// Label filters fall back to List: no shipped backend indexes labels.
+	if len(page.Labels) == 0 {
+		if paged, ok := s.Store.(store.PagedStore); ok {
+			runs, total, err := paged.ListPage(r.Context(), page)
+			if err == nil {
+				writeRunPage(w, runs, total)
+				return
+			}
+			if !errors.Is(err, store.ErrUnsupportedPage) {
+				writeInternalError(w, err)
+				return
+			}
+		}
+	}
 	runs, err := s.Store.List(r.Context())
 	if err != nil {
 		writeInternalError(w, err)
 		return
 	}
-	runs, err = filterRuns(runs, r)
-	if err != nil {
-		http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	page, total, err := paginateRuns(runs, r)
-	if err != nil {
-		http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
-		return
+	window, total := page.Slice(page.Filter(runs))
+	writeRunPage(w, window, total)
+}
+
+func writeRunPage(w http.ResponseWriter, runs []store.Run, total int) {
+	if runs == nil {
+		runs = []store.Run{}
 	}
 	w.Header().Set("X-Total-Count", strconv.Itoa(total))
-	writeRedactedJSON(w, page)
+	writeRedactedJSON(w, runs)
 }
 
 func (s *Server) getRun(w http.ResponseWriter, r *http.Request) {

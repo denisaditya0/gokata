@@ -3,7 +3,9 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +172,75 @@ func TestSQLiteMigratesLegacyRunsTable(t *testing.T) {
 	}
 	if run.Project != "legacy" || run.Repo != "https://host/suite" || run.Ref != "main" {
 		t.Errorf("migrated identity = %q/%q/%q", run.Project, run.Repo, run.Ref)
+	}
+}
+
+func TestSQLiteListPageAndCounts(t *testing.T) {
+	ctx := context.Background()
+	db, err := NewSQLite(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	base := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	runs := []store.Run{
+		{ID: "run-01", Project: "core", Ref: "main", Status: "passed", CreatedAt: base},
+		{ID: "run-02", Ref: "dev", Status: "failed", CreatedAt: base.Add(time.Minute)},
+		{ID: "run-03", Project: "web", Ref: "main", Status: "error", CreatedAt: base.Add(2 * time.Minute)},
+		{ID: "run-04", Project: "core", Ref: "dev", Status: "passed", CreatedAt: base.Add(3 * time.Minute)},
+		{ID: "run-05", Ref: "main", Status: "failed", CreatedAt: base.Add(4 * time.Minute)},
+		{ID: "run-06", Project: "web", Ref: "dev", Status: "passed", CreatedAt: base.Add(5 * time.Minute)},
+	}
+	for _, run := range runs {
+		if err := db.Put(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := db.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := []store.Page{
+		{},
+		{Limit: 2},
+		{Limit: 2, Offset: 2},
+		{Limit: 2, Offset: 100},
+		{Project: "core"},
+		{Statuses: []string{"failed", "error"}},
+		{Ref: "main", Limit: 1, Offset: 1},
+	}
+	for i, page := range pages {
+		got, total, err := db.ListPage(ctx, page)
+		if err != nil {
+			t.Fatalf("page %d: %v", i, err)
+		}
+		want, wantTotal := page.Slice(page.Filter(all))
+		if total != wantTotal || len(got) != len(want) {
+			t.Fatalf("page %d: got %d/%d, want %d/%d", i, len(got), total, len(want), wantTotal)
+		}
+		for j := range got {
+			if got[j].ID != want[j].ID {
+				t.Fatalf("page %d: [%d] = %s, want %s", i, j, got[j].ID, want[j].ID)
+			}
+		}
+	}
+
+	if _, _, err := db.ListPage(ctx, store.Page{Labels: []store.LabelFilter{{Namespace: "stage", Value: "sit"}}}); !errors.Is(err, store.ErrUnsupportedPage) {
+		t.Errorf("label page error = %v, want ErrUnsupportedPage", err)
+	}
+
+	counts, err := db.Counts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]map[string]int{
+		"core":    {"passed": 2},
+		"default": {"failed": 2},
+		"web":     {"error": 1, "passed": 1},
+	}
+	if !reflect.DeepEqual(counts, want) {
+		t.Errorf("Counts = %v, want %v", counts, want)
 	}
 }
 

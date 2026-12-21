@@ -17,7 +17,11 @@ import (
 // FS stores runs under Root/runs/<id>, with artifacts beside run.json.
 type FS struct {
 	Root string
-	mu   sync.RWMutex
+
+	mu         sync.RWMutex
+	generation uint64
+	cache      []Run
+	cacheValid bool
 }
 
 var (
@@ -77,6 +81,7 @@ func windowsReserved(name string) bool {
 func (f *FS) Put(ctx context.Context, run Run) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.invalidateLocked()
 
 	dir, err := f.runDir(run.ID)
 	if err != nil {
@@ -121,8 +126,64 @@ func (f *FS) Get(ctx context.Context, id string) (Run, error) {
 }
 
 func (f *FS) List(ctx context.Context) ([]Run, error) {
-	// Hold the lock only for the directory snapshot; decoding 1000 records
-	// must not block concurrent artifact reads and writes.
+	runs, err := f.snapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append([]Run(nil), runs...), ctx.Err()
+}
+
+// ListPage filters and slices the cached run index. The filesystem backend
+// still decodes every run once; the index makes later pages O(1) in I/O.
+func (f *FS) ListPage(ctx context.Context, page Page) ([]Run, int, error) {
+	runs, err := f.snapshot(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	window, total := page.Slice(page.Filter(runs))
+	out := append([]Run(nil), window...)
+	if out == nil {
+		out = []Run{}
+	}
+	return out, total, ctx.Err()
+}
+
+// Counts reports project -> status -> count from the cached index.
+func (f *FS) Counts(ctx context.Context) (map[string]map[string]int, error) {
+	runs, err := f.snapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[string]map[string]int{}
+	for _, run := range runs {
+		project := run.Project
+		if project == "" {
+			project = "default"
+		}
+		if counts[project] == nil {
+			counts[project] = map[string]int{}
+		}
+		counts[project][run.Status]++
+	}
+	return counts, ctx.Err()
+}
+
+func (f *FS) invalidateLocked() {
+	f.generation++
+	f.cacheValid = false
+}
+
+// snapshot returns the sorted run index, scanning the directory once. A
+// mutation that lands during the scan bumps the generation, so its result is
+// not cached.
+func (f *FS) snapshot(ctx context.Context) ([]Run, error) {
+	f.mu.RLock()
+	cached, valid, generation := f.cache, f.cacheValid, f.generation
+	f.mu.RUnlock()
+	if valid {
+		return cached, ctx.Err()
+	}
+
 	f.mu.RLock()
 	entries, err := os.ReadDir(filepath.Join(f.Root, "runs"))
 	f.mu.RUnlock()
@@ -133,12 +194,19 @@ func (f *FS) List(ctx context.Context) ([]Run, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	f.mu.Lock()
+	if f.generation == generation {
+		f.cache, f.cacheValid = runs, true
+	}
+	f.mu.Unlock()
 	return runs, ctx.Err()
 }
 
 func (f *FS) Remove(ctx context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.invalidateLocked()
 
 	dir, err := f.runDir(id)
 	if err != nil {
@@ -197,6 +265,7 @@ func (f *FS) GetArtifact(ctx context.Context, id, name string) ([]byte, error) {
 func (f *FS) Retain(ctx context.Context, policy Policy) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.invalidateLocked()
 
 	if policy.MaxRuns < 0 || policy.MaxAge < 0 {
 		return 0, errors.New("store: negative retention policy")
