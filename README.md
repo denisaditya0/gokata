@@ -8,7 +8,7 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v1.3.3 (run operations, core static and HTTP hardening).** Authoring CLI, LSP, MCP tools,
+**Status: v1.3.4 (run operations, core static and HTTP hardening).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console, the phase 8 client layer, the phase 9 templ console and hardened
 deployment, the phase 10 schema and REST freeze, the phase 11 multi-repository
@@ -19,11 +19,11 @@ console, and `gokata import openapi` scenario scaffolds; `v1.3.1` fixed the
 console under `serve --repo`, and `v1.3.2` bounds and reuses project suite
 models. `v1.3.3` hardens the static model and the HTTP client: safe base URL
 joins, a capped `Retry-After`, CR/LF rejection, digit-safe endpoint names, a
-two-pass Go loader and service-qualified dataflow deps. From `v1.0.0`,
-breaking changes require a major version; `v1.1.0`-`v1.3.3`
-are additive (the `gokata_runs` metric was renamed).
+two-pass Go loader and service-qualified dataflow deps; `v1.3.4` regenerates
+the console snapshot. From `v1.0.0`, breaking changes require a major version;
+`v1.1.0`-`v1.3.4` are additive (the `gokata_runs` metric was renamed).
 See [DESIGN.md](DESIGN.md) §10 and [CHANGELOG.md](CHANGELOG.md). `@latest`
-resolves to `v1.3.3`.
+resolves to `v1.3.4`.
 
 ## Install
 
@@ -109,7 +109,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.3.3`).
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.3.4`).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON

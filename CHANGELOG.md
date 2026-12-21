@@ -3,6 +3,13 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.3.4] - 2026-12-21
+
+### Fixed
+
+- Regenerated `web/journey.json` for the service-qualified dataflow deps added
+  in `v1.3.3`; the dogfood dashboard contract was stale. No library change.
+
 ## [1.3.3] - 2026-12-21
 
 ### Fixed
