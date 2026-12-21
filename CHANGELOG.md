@@ -3,6 +3,40 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.3.0] - 2026-12-21
+
+### Added
+
+- `serve --retain-runs`, `--retain-age` and `--retain-interval` apply
+  `Store.Retain` at startup and on a ticker (off by default).
+- `gokata prune --workspace DIR --older-than DUR [--dry-run]` removes stale
+  checkouts and build directories and keeps every mirror.
+- `gokata gate` applies pass-rate, failure and flake policy to a stored run and
+  exits 3 on a violation; `--json` prints the verdict.
+- `?project=` on the suite/scenarios routes loads that project's model from its
+  `branch`, cached by commit; the console follows the switcher and offers the
+  project's branches/tags in the runs ref filter.
+- `gokata import openapi --spec FILE --service NAME` scaffolds one success
+  scenario per operation and reports unknown endpoints as findings (`--strict`
+  exits 3).
+
+### Changed
+
+- `gokata_runs_total` is renamed to the gauge `gokata_runs`: retention can lower
+  it. Update dashboards.
+- Suite pages default to the first configured project; a project without
+  `branch:` returns a configuration error for its model instead of an empty
+  page, and the old server-model notice is removed.
+
+### Fixed
+
+- The idempotency table no longer keeps one entry per key forever; keys older
+  than 24h are swept once the table grows past 1024.
+- Shutdown cancels queued runs as well as live ones, so nothing stays `queued`
+  until the next boot.
+- A retry-context test raced a 20ms deadline and flaked under parallel load; it
+  now cancels after the first request.
+
 ## [1.2.0] - 2026-12-21
 
 ### Added

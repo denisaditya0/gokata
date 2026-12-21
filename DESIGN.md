@@ -1,10 +1,10 @@
 # Gokata — Design Contract
 
-> Status: **`v1.2.0` run supervision, additive on the `v1.0.0` freeze and the
-> `v1.1.0` project model.** Suite schema (`suiteVersion: 1`), REST `/v1` and the
-> console pagination/filter contract are stable; breaking changes now require a
-> major version (D13). See `docs/migration-v1.0.0.md` and
-> `docs/release-notes/v1.2.0.md`.
+> Status: **`v1.3.0` run operations, additive on the `v1.0.0` freeze and the
+> `v1.1.0`/`v1.2.0` additions.** Suite schema (`suiteVersion: 1`), REST `/v1`
+> and the console pagination/filter contract are stable; breaking changes now
+> require a major version (D13). See `docs/migration-v1.0.0.md` and
+> `docs/release-notes/v1.3.0.md`.
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -1175,6 +1175,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **10** | Schema freeze (`v1.0.0`): real shadcn-templ components + Tailwind v4 CSS, deprecated aliases removed, migration guide, contract tests, user-facing changelog/release notes | strict SemVer from `v1.0.0` |
 | **11** | Multi-repo runner (`v1.1.0`): `serve --projects` with per-project git auth and branches, repo-keyed workspace, project/ref filters, console switcher | released as `v1.1.0` |
 | **12** | Run supervision (`v1.2.0`): deadlines and process-group termination, live extension, phase timings, supervisor with `--concurrency` and async trigger, `/v1/queue`, `/readyz`, `/metrics`, drain | released as `v1.2.0` |
+| **13** | Run operations (`v1.3.0`): scheduled retention, `gokata prune`, quality gates, per-project suite models, OpenAPI scenario scaffolds | released as `v1.3.0` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase progress is tracked by the unit tables in §10.2.
@@ -1412,6 +1413,23 @@ project or a repo URL.*
 *Gate: a hung suite ends as `timed_out` and releases its slot; a trigger with
 `--projects` returns before the run finishes; a restart leaves no non-terminal
 run.*
+
+#### Phase 13 - `v1.3.0`: run operations
+
+- **1.3.1** `serve --retain-*` applies retention at boot and on a ticker;
+  `gokata prune` removes stale checkouts/builds and keeps mirrors.
+- **1.3.2** `gokata gate`: pass-rate, failure and flake policy over a stored
+  run; exit 3 on violation.
+- **1.3.3** `?project=` suite models loaded from `branch` and cached by commit;
+  console follows the switcher, refs list in the runs filter.
+- **1.3.4** `gokata import openapi`: scenario scaffolds with findings for
+  unregistered endpoints.
+- **1.3.5** Closer: handoff, release notes, CHANGELOG, DESIGN/README/AGENTS,
+  demo pin `v1.3.0`, `v1.3.0`.
+
+*Gate: retention removes only old runs and is opt-in; a gate violation exits 3
+without changing the run; two projects serve different models; generated
+scenarios parse and only claim endpoints that exist.*
 
 ---
 

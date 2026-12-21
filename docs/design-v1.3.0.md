@@ -1,9 +1,8 @@
 # Design proposal — run operations (v1.3.0)
 
-> **Status: in progress — 1.3.1 (retention and prune), 1.3.2 (quality gates),
-> 1.3.3 (per-project suite models) and 1.3.4 (OpenAPI import) implemented.** Not
-> a milestone handoff; the `v1.3.0` handoff is written at the tag per
-> `docs/handoffs/README.md`. Review artifact per DESIGN §13.
+> **Status: delivered in `v1.3.0`** (units 1.3.1-1.3.5, see
+> `docs/handoffs/v1.3.0.md`). Not a milestone handoff; the tag-time handoff is
+> in `docs/handoffs/`. This document is the proposal record per DESIGN §13.
 
 ## Problem
 
