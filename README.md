@@ -1,5 +1,8 @@
 # gokata
 
+[![CI](https://github.com/denisaditya0/gokata/actions/workflows/ci.yml/badge.svg)](https://github.com/denisaditya0/gokata/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-denisaditya0.github.io%2Fgokata-blue)](https://denisaditya0.github.io/gokata/)
+
 Keyword-driven API test framework for Go, built on Ginkgo.
 
 Scenarios are data, keywords are Go, and the suite is checked **statically**
@@ -201,6 +204,7 @@ gokata suite --events events.jsonl --steps tests/steps > suite.json
 
 ## Docs
 
+- [Docs site](https://denisaditya0.github.io/gokata/) - landing page and live coverage report
 - [DESIGN.md](DESIGN.md) - the contract: vocabulary, suite model, run lifecycle, phases
 - [CHANGELOG.md](CHANGELOG.md) - user-facing release history
 - [docs/migration-v1.0.0.md](docs/migration-v1.0.0.md) - upgrading from `0.9.x`
