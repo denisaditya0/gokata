@@ -89,6 +89,7 @@ func (s *Server) Handler() http.Handler {
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", healthz)
 	root.HandleFunc("GET /readyz", s.readyz)
+	root.HandleFunc("GET /metrics", s.getMetrics)
 	root.Handle("/", api)
 	return securityHeaders(root)
 }

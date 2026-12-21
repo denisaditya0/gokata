@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -309,6 +310,45 @@ func TestPostRunReturnsBeforeCompletion(t *testing.T) {
 		current, err := st.Get(context.Background(), out["runId"])
 		return err == nil && current.Status == "passed"
 	})
+}
+
+func TestMetricsExposeRunsAndQueue(t *testing.T) {
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := st.Put(context.Background(), store.Run{ID: "run-m", Project: "core", Status: "passed", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	runner := &blockingRunner{gate: make(chan struct{}, 1), store: st}
+	projects, err := NewProjects(map[string]Runner{"core": runner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup := NewSupervisor(projects, st, 2, nil)
+	defer sup.Close(context.Background())
+
+	s := New(st, suite.Model{})
+	s.Runner = sup
+	rec := request(t, s.Handler(), "GET", "/metrics", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("metrics = %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/plain") {
+		t.Errorf("content type = %q", ct)
+	}
+	for _, want := range []string{
+		"gokata_up 1",
+		`gokata_runs_total{project="core",status="passed"} 1`,
+		"gokata_queue_slots 2",
+		"gokata_queue_running 0",
+		"gokata_queue_waiting 0",
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("metrics missing %q:\n%s", want, rec.Body.String())
+		}
+	}
 }
 
 func TestSupervisorReadiness(t *testing.T) {
