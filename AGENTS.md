@@ -58,7 +58,7 @@ DESIGN.md §13.
 | `httpx/` | HTTP client, base URL resolution, redaction; `httpx/request` pure request builder; `httpx/response` pure response value |
 | `validate/` | response assertions: Gomega via `checks` + strict JSON Schema |
 | `events/` | NDJSON event stream |
-| `serve/` | REST/SSE adapter, queue, project registry and auth, workspace runner wiring |
+| `serve/` | REST/SSE adapter, queue and supervisor, project registry and auth, workspace runner wiring |
 | `store/` | run Store port, filesystem backend, plugin registry; SQLite lives in `store/sqlite` |
 | `trend/` | pure run-history projections: pass-rate buckets, flake detection |
 | `report/` | run-result renderers (json/junit/markdown/html) + client templates |

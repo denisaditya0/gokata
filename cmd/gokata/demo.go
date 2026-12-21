@@ -122,7 +122,7 @@ bin/
 go 1.27.5
 
 require (
-	github.com/denisaditya0/gokata v1.1.0
+	github.com/denisaditya0/gokata v1.2.0
 	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 )
@@ -436,7 +436,7 @@ raw Gomega in keyword code. Events and the SQLite store live under reports/
 Zed:
 - .zed/tasks.json provides "gokata: lint suite" and "gokata: suite model"
   tasks; run them with task: spawn. The gokata CLI must be on PATH
-  (go install github.com/denisaditya0/gokata/cmd/gokata@v1.1.0). This suite has
+  (go install github.com/denisaditya0/gokata/cmd/gokata@v1.2.0). This suite has
   no scenario YAML, so YAML schema completion does not apply.
 
 Commands:

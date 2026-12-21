@@ -1,10 +1,8 @@
 # Design proposal — run supervision (v1.2.0)
 
-> **Status: in progress — 1.2.1 (deadlines and termination), 1.2.2 (live
-> deadline, phase timings), 1.2.3 (supervisor, async trigger, drain), 1.2.4
-> (metrics) and 1.2.5 (console honesty) implemented. Stale-slot heartbeats were
-> dropped: a separate heartbeat goroutine cannot detect a hung suite, and the
-> deadline already terminates it.**
+> **Status: delivered in `v1.2.0`** (units 1.2.1-1.2.6, see
+> `docs/handoffs/v1.2.0.md`). Not a milestone handoff; the tag-time handoff is
+> in `docs/handoffs/`. This document is the proposal record per DESIGN §13.
 > Not a milestone handoff; the `v1.2.0` handoff is written at the tag per
 > `docs/handoffs/README.md`. Review artifact per DESIGN §13.
 

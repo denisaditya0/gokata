@@ -3,6 +3,43 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.2.0] - 2026-12-21
+
+### Added
+
+- Run deadlines: `serve --run-timeout` (30m, `0` disables), a project's
+  `timeout:`, and a request `timeout` capped by `--max-run-timeout` (6h).
+  A fired deadline ends the run as `timed_out`.
+- `POST /v1/runs/{id}/deadline` sets or extends a live run's deadline.
+- `timings.json` and `GET /v1/runs/{id}/timings`: provisioning
+  (fetch/worktree), building (cache hit), running (setup/execute/teardown
+  derived from the report), collecting (events/report/artifacts) and the five
+  slowest specs.
+- `serve --concurrency` slots and per-project `max_concurrency`; with
+  `--projects`, `POST /v1/runs` returns once the run is queued.
+- `GET /v1/queue` (slots, running, waiting, live runs), `GET /readyz` and
+  `GET /metrics` (`gokata_up`, runs by project/status, queue gauges).
+- SIGTERM drains: live runs are cancelled before shutdown.
+- Console journey/scenarios pages state when they render the server-local suite
+  model with projects configured.
+
+### Changed
+
+- Stopping a suite sends SIGTERM to its process group, waits `--kill-grace`
+  (10s) and then SIGKILLs; Windows ends the tree with a bounded `taskkill`.
+- `--repo` and `--binary` keep the synchronous trigger; only `--projects` is
+  asynchronous.
+
+### Fixed
+
+- Runs interrupted by a restart are marked `error` with `interrupted.txt`
+  instead of staying `running` forever.
+- A run that times out while collecting is persisted instead of stranded.
+- A clean exit drains suite output fully; only a stopped process gets the short
+  collection window.
+- The Windows process-tree kill is bounded so a deadline is not delayed by a
+  slow process table.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added

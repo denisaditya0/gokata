@@ -1,9 +1,10 @@
 # Gokata — Design Contract
 
-> Status: **`v1.1.0` multi-repo runner, additive on the `v1.0.0` freeze.** Suite
-> schema (`suiteVersion: 1`), REST `/v1` and the console pagination/filter
-> contract are stable; breaking changes now require a major version (D13). See
-> `docs/migration-v1.0.0.md` and `docs/release-notes/v1.1.0.md`.
+> Status: **`v1.2.0` run supervision, additive on the `v1.0.0` freeze and the
+> `v1.1.0` project model.** Suite schema (`suiteVersion: 1`), REST `/v1` and the
+> console pagination/filter contract are stable; breaking changes now require a
+> major version (D13). See `docs/migration-v1.0.0.md` and
+> `docs/release-notes/v1.2.0.md`.
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -1166,6 +1167,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **9** | shadcn-style templ console pass and small deployment tweaks | released as `v0.9.0` |
 | **10** | Schema freeze (`v1.0.0`): real shadcn-templ components + Tailwind v4 CSS, deprecated aliases removed, migration guide, contract tests, user-facing changelog/release notes | strict SemVer from `v1.0.0` |
 | **11** | Multi-repo runner (`v1.1.0`): `serve --projects` with per-project git auth and branches, repo-keyed workspace, project/ref filters, console switcher | released as `v1.1.0` |
+| **12** | Run supervision (`v1.2.0`): deadlines and process-group termination, live extension, phase timings, supervisor with `--concurrency` and async trigger, `/v1/queue`, `/readyz`, `/metrics`, drain | released as `v1.2.0` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase progress is tracked by the unit tables in §10.2.
@@ -1386,6 +1388,23 @@ REST data, and the compose stack reports healthy with the hardened containers.*
 *Gate: one process serves several repositories; every `/v1` change is additive
 against the `v1.0.0` contract tests; a checkout's `gokata.yml` cannot name a
 project or a repo URL.*
+
+#### Phase 12 - `v1.2.0`: run supervision
+
+- **1.2.1** Deadlines (`--run-timeout`, project/request `timeout`), reachable
+  `timed_out`, SIGTERM→grace→SIGKILL process group, `timeout.txt`.
+- **1.2.2** `POST /v1/runs/{id}/deadline`, `timings.json` (provisioning/build
+  detail, setup/execute/teardown from the report, slowest specs).
+- **1.2.3** Supervisor: `--concurrency`, per-project caps, async trigger,
+  panic recovery, boot reconciliation, `/v1/queue`, `/readyz`, SIGTERM drain.
+- **1.2.4** `GET /metrics`: up, runs by project/status, queue gauges.
+- **1.2.5** Console says when journey/scenarios render the server-local model.
+- **1.2.6** Closer: handoff, release notes, CHANGELOG, DESIGN/README/AGENTS,
+  demo pin `v1.2.0`, `v1.2.0`.
+
+*Gate: a hung suite ends as `timed_out` and releases its slot; a trigger with
+`--projects` returns before the run finishes; a restart leaves no non-terminal
+run.*
 
 ---
 
