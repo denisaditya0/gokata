@@ -242,6 +242,7 @@ func (a *App) journey(w http.ResponseWriter, r *http.Request) {
 			filters[key] = values[0]
 		}
 	}
+	projects := a.projectList(authCtx(r))
 	head := ""
 	dirty := false
 	// Dev status is optional: any error just hides the panel.
@@ -249,7 +250,7 @@ func (a *App) journey(w http.ResponseWriter, r *http.Request) {
 		head, dirty = source.Head, source.Dirty
 	}
 	a.renderPage(w, r, http.StatusOK, "Journey",
-		views.JourneyPage(journey, coverage, q.Get("service"), filters, strings.TrimSpace(q.Get("q")), q.Get("node"), head, dirty, a.csrf))
+		views.JourneyPage(journey, coverage, q.Get("service"), filters, strings.TrimSpace(q.Get("q")), q.Get("node"), head, dirty, a.csrf, len(projects) > 0))
 }
 
 func (a *App) rebuildSource(w http.ResponseWriter, r *http.Request) {
@@ -528,7 +529,7 @@ func (a *App) scenarios(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.renderPage(w, r, http.StatusOK, "Scenarios",
-		views.ScenariosPage(scenarios, r.URL.Query().Get("written")))
+		views.ScenariosPage(scenarios, r.URL.Query().Get("written"), len(a.projectList(authCtx(r))) > 0))
 }
 
 func (a *App) authorForm(w http.ResponseWriter, r *http.Request) {

@@ -1,8 +1,10 @@
 # Design proposal — run supervision (v1.2.0)
 
 > **Status: in progress — 1.2.1 (deadlines and termination), 1.2.2 (live
-> deadline, phase timings) and 1.2.3 (supervisor, async trigger, drain)
-> implemented. Stale-slot heartbeats and metrics are 1.2.4.**
+> deadline, phase timings), 1.2.3 (supervisor, async trigger, drain), 1.2.4
+> (metrics) and 1.2.5 (console honesty) implemented. Stale-slot heartbeats were
+> dropped: a separate heartbeat goroutine cannot detect a hung suite, and the
+> deadline already terminates it.**
 > Not a milestone handoff; the `v1.2.0` handoff is written at the tag per
 > `docs/handoffs/README.md`. Review artifact per DESIGN §13.
 
@@ -27,7 +29,8 @@ fully control:
 | **1.2.1** | Run deadline (server/project/request), `timed_out` from provision/build/run, SIGTERM→grace→SIGKILL process group, `timeout.txt` | tests: a sleeping suite times out, a cancelled suite is not `timed_out`, a partial report cannot mark it passed |
 | **1.2.2** | `POST /v1/runs/{id}/deadline` (set/extend a live deadline), `timings.json` with fetch/worktree split, cache-hit flag, setup/execute/teardown and slowest specs, `GET /v1/runs/{id}/timings` | tests: extend keeps a run alive past its original limit; stage split derives from a report; large output survives a clean exit |
 | **1.2.3** | Supervisor: slot ownership, per-project `max_concurrency`, async `POST /v1/runs`, panic recovery per slot, boot reconciliation, SIGTERM drain, `GET /v1/queue`, `/readyz` | tests: a trigger returns while the run is queued; project caps hold; a panic frees its slot; interrupted runs become `error` at boot |
-| **1.2.4** | `GET /metrics` (runs by status/project, queue depth, run seconds) and stale-slot heartbeats in `runner.jsonl` | exposition format test; a stalled slot is terminated and marked `error` |
+| **1.2.4** | `GET /metrics` (up, runs by project/status, queue gauges) | exposition format test; probe routes stay additive |
+| **1.2.5** | Console honesty: journey/scenarios say they render the server-local model when projects are configured | test: both pages carry the notice with two projects |
 
 Not in this phase: process-isolated workers, a shared/remote queue, container
 per run, per-request deadlines beyond the cap.

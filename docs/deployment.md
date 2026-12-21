@@ -174,6 +174,10 @@ as soon as the run is queued: poll `GET /v1/runs/{id}` or follow
 `GET /v1/queue` shows slots, running and waiting runs; `GET /readyz` answers 503
 while the server drains.
 
+`GET /metrics` renders Prometheus text (outside auth, like the probes):
+`gokata_up`, `gokata_runs_total{project,status}` and, with the supervisor,
+`gokata_queue_slots`, `gokata_queue_running`, `gokata_queue_waiting`.
+
 On SIGTERM the server stops accepting work, cancels live runs, and shuts down.
 A hard kill leaves runs `running`/`queued`; the next start marks them `error`
 with `interrupted.txt`, so the console never shows a phantom run.

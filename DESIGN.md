@@ -929,6 +929,7 @@ breaking changes move to `/v2` (D13). Pinned by `serve/contract_test.go`.
 ```
 GET    /healthz                  unauthenticated liveness probe ("ok", outside /v1)
 GET    /readyz                   readiness: 503 while the server drains (1.2.3)
+GET    /metrics                  Prometheus text: up, runs by project/status, queue (1.2.4)
 GET    /v1/suite                 suite model (validate-mode output)
 GET    /v1/suite/mindmap         mermaid mindmap / markmap
 GET    /v1/suite/journey         graph.Journey JSON for the web console (0.6.12)
@@ -1104,7 +1105,8 @@ walks only those types, so adding a format never touches capture or the model.
    filters group flows; no production-traffic claim is made. With several
    configured projects the console offers a project switcher (`?project=` sets
    a cookie, so page links stay simple) and a `ref` filter on runs/trend/flakes
-   (1.1.6); the suite model itself still comes from server-local files.
+   (1.1.6); the suite model itself still comes from server-local files, and the
+   journey/scenarios pages say so instead of implying a project model (1.2.5).
 5. **History / trend** (0.5.1–0.5.2): runs over time from stored reports; pass
    rate per label, flake detection (same scenario passing and failing across a
    bounded window of runs). Pure `trend/` projections; no stored aggregates.

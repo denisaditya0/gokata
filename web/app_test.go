@@ -209,6 +209,20 @@ func postForm(t *testing.T, handler http.Handler, path string, form url.Values, 
 	return rec
 }
 
+func TestSuitePagesSayTheyUseTheServerModel(t *testing.T) {
+	_, server := newTestApp(t)
+	app := New(server.URL)
+	for _, path := range []string{"/", "/scenarios"} {
+		rec := getPage(t, app, path, "")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d", path, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), "local suite model") {
+			t.Errorf("GET %s does not say which model it renders", path)
+		}
+	}
+}
+
 func TestProjectSelectorUsesCookie(t *testing.T) {
 	api, server := newTestApp(t)
 	app := New(server.URL)
