@@ -1190,7 +1190,7 @@ runner. Phase progress is tracked by the unit tables in §10.2.
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
-| `ci.yml` | push + PR → `main` | `test`: gofmt · build · vet · `go test -race` (dry-run) · benchmark smoke (`-benchtime=1x`, no timing gate) · dogfood `suite` → `astx` → `lint` · templ drift; `container-smoke`: build both image targets and run a SHA-based suite |
+| `ci.yml` | push + PR → `main` | `test`: gofmt · build · vet · `go test -race` (dry-run) · benchmark smoke (`-benchtime=1x`, no timing gate) · dogfood `suite` → `astx` → `lint` · templ drift; `parallel-suite`: the reference suite under `ginkgo -procs=2`, asserting the merged event stream covers every registered scenario; `container-smoke`: build both image targets and run a SHA-based suite |
 | `release.yml` | milestone tag `v*` pushed by hand *(Stage B adds `*/v\*`)* | re-test → `gh release create --generate-notes` (source-only; `--prerelease` only for `-rc`/`-beta` tags) |
 
 A merge produces one `ci` run. A tag produces one `release` run. Merges are not tagged automatically.

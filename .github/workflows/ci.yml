@@ -66,6 +66,36 @@ jobs:
             go test ./tests/scenarios -run TestFeatures
           git diff --exit-code web/journey.json
 
+  parallel-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Ginkgo's parallel model is process-based: suite hooks must survive
+      # phase 1 on process 1, and each worker writes its own NDJSON stream.
+      - name: Reference suite on two processes
+        env:
+          GOKATA_MODE: scan
+          GOKATA_EVENTS_FILE: ${{ runner.temp }}/events.jsonl
+        run: go run github.com/onsi/ginkgo/v2/ginkgo -procs=2 --no-color ./tests/scenarios
+      - name: Worker streams merged and complete
+        env:
+          GOKATA_EVENTS_FILE: ${{ runner.temp }}/events.jsonl
+        run: |
+          test -s "$GOKATA_EVENTS_FILE"
+          if compgen -G "$GOKATA_EVENTS_FILE.*" > /dev/null; then
+            echo "per-worker event streams were not merged:"
+            ls -l "$GOKATA_EVENTS_FILE".*
+            exit 1
+          fi
+          model=$(go run ./cmd/gokata suite --events "$GOKATA_EVENTS_FILE")
+          expected=$(printf '%s' "$model" | jq '.scenarios | length')
+          actual=$(jq -r 'select(.type == "scenario_start") | .data.name' "$GOKATA_EVENTS_FILE" | sort -u | wc -l | tr -d ' ')
+          echo "scenarios in model: $expected, scenario_start in merged stream: $actual"
+          test "$expected" -eq "$actual"
+
   container-smoke:
     runs-on: ubuntu-latest
     steps:
