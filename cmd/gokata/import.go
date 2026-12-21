@@ -5,10 +5,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/denisaditya0/gokata/astx"
 	"github.com/denisaditya0/gokata/openapi"
 )
+
+// maxSpecBytes bounds an OpenAPI document; a spec is a local operator input
+// but parsing is still not fed an unbounded file.
+const maxSpecBytes = 16 << 20
 
 // runImport scaffolds scenarios from an OpenAPI document. Unknown endpoints are
 // reported, not hidden: the scaffold is where a keyword gets implemented.
@@ -26,9 +31,22 @@ func runImport(args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	if fs.NArg() > 0 {
+		fmt.Fprintln(os.Stderr, "import: unexpected arguments:", strings.Join(fs.Args(), " "))
+		return 2
+	}
 	if *specPath == "" || *service == "" {
 		fmt.Fprintln(os.Stderr, "import: --spec and --service are required")
 		return 2
+	}
+	info, err := os.Stat(*specPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "import: %v\n", err)
+		return 1
+	}
+	if info.Size() > maxSpecBytes {
+		fmt.Fprintf(os.Stderr, "import: spec is larger than %d bytes\n", maxSpecBytes)
+		return 1
 	}
 	data, err := os.ReadFile(*specPath)
 	if err != nil {

@@ -59,6 +59,27 @@ func TestRunImportStrictFindsMissingEndpoints(t *testing.T) {
 	}
 }
 
+func TestRunImportRejectsOversizedSpec(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.yml")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(maxSpecBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+	if code := runImport([]string{"--spec", path, "--service", "demo", "--steps", t.TempDir()}); code != 1 {
+		t.Errorf("oversized spec exit = %d, want 1", code)
+	}
+}
+
+func TestRunImportRejectsExtraArguments(t *testing.T) {
+	if code := runImport([]string{"openapi", "--spec", writeSpec(t), "--service", "demo", "stray"}); code != 2 {
+		t.Errorf("extra argument exit = %d, want 2", code)
+	}
+}
+
 func TestRunImportNeedsSpecAndService(t *testing.T) {
 	if code := runImport([]string{"--spec", writeSpec(t)}); code != 2 {
 		t.Errorf("missing service = %d, want 2", code)

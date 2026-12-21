@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sort"
 	"sync"
 	"time"
 
@@ -132,9 +133,11 @@ func (s *Supervisor) loop() {
 			s.live[next.run.ID] = &slot{project: next.project, startedAt: time.Now()}
 			s.running++
 			s.perProject[next.project]++
+			// Add while holding the lock: Close must never call Wait between
+			// the increment and the Add.
+			s.wg.Add(1)
 			s.mu.Unlock()
 
-			s.wg.Add(1)
 			go s.execute(next)
 		}
 
@@ -274,6 +277,7 @@ func (s *Supervisor) Queue() QueueSnapshot {
 	for id, slot := range s.live {
 		live = append(live, LiveRun{RunID: id, Project: slot.project, StartedAt: slot.startedAt})
 	}
+	sort.Slice(live, func(i, j int) bool { return live[i].RunID < live[j].RunID })
 	return QueueSnapshot{Slots: s.slots, Running: s.running, Waiting: len(s.pending), Live: live}
 }
 

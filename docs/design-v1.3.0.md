@@ -73,6 +73,26 @@ no cleanup path at all. `docs/deployment.md` told operators to prune by hand.
 - `/metrics` is unauthenticated by design (loopback assumption); add a separate
   bind if remote scraping is ever needed.
 
+## Post-1.3 audit (pre-1.4)
+
+**Fixed.** A project model read no longer runs full config validation: only
+`authoring.source` is read (bounded to 1 MiB), so a checkout's TLS file paths
+can neither fail the page nor be read from the console. Suite source directories
+are bounded (256 files / 16 MiB) before parsing. A loaded model is reused for
+`--model-refresh` (default 1m), so console pages stop fetching the remote on
+every request; `0` restores per-request checks. The supervisor registers its
+WaitGroup entry under the lock, removing an `Add`/`Wait` race at shutdown, and
+`/v1/queue` live entries are sorted. OpenAPI import rejects stray arguments and
+specs over 16 MiB.
+
+**Known and deferred.** `/v1/runs` and `/metrics` still scan the whole store per
+call; push filters/counters into the Store port when counts outgrow retention.
+Prune can race a live run using an old checkout (mtime bump on reuse is the
+proper fix). `maxPending` remains a flat 256 with no per-project share.
+`POST /v1/scenarios` writes server-local files even with projects configured.
+Windows tree termination is best-effort for grandchildren. `/metrics` stays
+unauthenticated by design (loopback assumption).
+
 ## Risks
 
 - A too-aggressive `--retain-runs` deletes flake history; the flag is opt-in and

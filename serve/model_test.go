@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
@@ -102,6 +103,81 @@ scenarios:
 
 	if _, err := runner.Model(context.Background(), "other"); !errors.Is(err, ErrUnknownProject) {
 		t.Errorf("unknown project error = %v", err)
+	}
+}
+
+func TestModelIgnoresUnrelatedTLSConfig(t *testing.T) {
+	repo, branch := scenarioRepoFixture(t)
+	if err := os.WriteFile(filepath.Join(repo, "gokata.yml"), []byte("authoring:\n  source: yaml\ntls:\n  ca_file: /definitely/missing.pem\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, repo, "add", "-A")
+	gitRun(t, repo, "commit", "-q", "-m", "tls config")
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{Store: st, Workspace: ws, RepoURL: repo, Project: "core", DefaultRef: branch}
+	model, err := runner.Model(context.Background(), "core")
+	if err != nil {
+		t.Fatalf("a model must not depend on TLS files: %v", err)
+	}
+	if len(model.Scenarios) != 1 {
+		t.Errorf("scenarios = %d", len(model.Scenarios))
+	}
+}
+
+func TestModelRefreshSkipsGit(t *testing.T) {
+	repo, branch := scenarioRepoFixture(t)
+	st, err := store.NewFS(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &LocalRunner{
+		Store: st, Workspace: ws, RepoURL: repo, Project: "core",
+		DefaultRef: branch, ModelRefresh: time.Minute,
+	}
+	if _, err := runner.Model(context.Background(), "core"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(repo, repo+"-gone"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.Model(context.Background(), "core"); err != nil {
+		t.Fatalf("cached model touched git: %v", err)
+	}
+	runner.ModelRefresh = 0
+	if _, err := runner.Model(context.Background(), "core"); err == nil {
+		t.Error("an unrefreshed model must reload and fail")
+	}
+}
+
+func TestDirWithinCaps(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.yml", "b.yml", "c.yml"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("0123456789"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := dirWithin(dir, 2, 1<<20); err == nil {
+		t.Error("file count cap not enforced")
+	}
+	if err := dirWithin(dir, 10, 15); err == nil {
+		t.Error("byte cap not enforced")
+	}
+	if err := dirWithin(dir, 10, 1<<20); err != nil {
+		t.Errorf("within caps rejected: %v", err)
+	}
+	if err := dirWithin(filepath.Join(dir, "missing"), 1, 1); err != nil {
+		t.Errorf("missing dir rejected: %v", err)
 	}
 }
 

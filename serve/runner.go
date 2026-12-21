@@ -81,6 +81,9 @@ type LocalRunner struct {
 	// LocalModel is the server-local suite model, served in the implicit
 	// repository mode where there is no branch to check out.
 	LocalModel suite.Model
+	// ModelRefresh reuses a loaded project model for this long before touching
+	// git again; zero re-checks on every request.
+	ModelRefresh time.Duration
 	// RunTimeout bounds a run after validation; zero disables the deadline.
 	RunTimeout time.Duration
 	// MaxRunTimeout caps a request-supplied timeout; zero means no cap.
@@ -96,6 +99,7 @@ type LocalRunner struct {
 	modelMu   sync.Mutex
 	modelSHA  string
 	modelData suite.Model
+	modelAt   time.Time
 }
 
 // runOptions is resolved per run: checkout config overrides server flags in

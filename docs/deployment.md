@@ -152,6 +152,13 @@ scoped to one repository.
   loads it from that branch's checkout, cached by commit, so a branch advance
   reloads. Without `branch`, suite pages for that project return an error rather
   than an empty model.
+- Suite models are reused for `--model-refresh` (1m default; `0` checks git on
+  every request), bounded to 256 files / 16 MiB before parsing, and read only
+  `authoring.source` from the checkout's config — a model page never validates
+  or loads the client's TLS files.
+- Scenario write-back (`POST /v1/scenarios`) remains server-local: with
+  `--projects`, author scenarios in the repository and let the next model load
+  pick them up.
 - `--repo` still works for one repository (implicit project `default`) and keeps
   using the ambient key or agent. `--dev` remains single-repository.
 
