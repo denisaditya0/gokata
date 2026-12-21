@@ -50,6 +50,7 @@ DESIGN.md §13.
 | `dsl/` | `Hit().FromService().WithCondition()` keyword builder |
 | `state/` | test context, fixture provider seam, mode flags |
 | `checks/` | assertion seam (real vs dry checker) |
+| `gate/` | quality policy over a stored run: pass rate, failures, flakes |
 | `lint/` | static K/E/W findings over model + keyword scan |
 | `secrets/` | `${VAR}` interpolation from env / mounted files |
 | `runner/`, `executor/` | run state machine and compiled-suite subprocess port |

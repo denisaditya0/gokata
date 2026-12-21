@@ -1064,6 +1064,8 @@ gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL | --projects F
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
+gokata gate   [runId] [--min-pass-rate 0.95] [--max-failures N] [--max-flakes N] [--require-pass=false] [--json]
+                                            # exit 3 when the policy fails, 1 when the run cannot be read
 gokata demo init [--dir DIR --module PATH] # scaffold a client suite (tooling verb)
 gokata prune  [--workspace DIR] [--older-than 168h] [--dry-run]
                                             # remove stale checkouts and build dirs; keeps the mirror

@@ -79,6 +79,8 @@ func main() {
 		os.Exit(runRun(args[1:]))
 	case "report":
 		os.Exit(runReport(args[1:]))
+	case "gate":
+		os.Exit(runGate(args[1:]))
 	case "demo":
 		os.Exit(runDemo(args[1:]))
 	case "prune":
@@ -107,6 +109,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL | --projects FILE --workspace DIR --suite-pkg PKG --data-env ENV --run-timeout DUR --concurrency N --retain-runs N --retain-age DUR --dev --pprof)")
 	fmt.Fprintln(w, "  run               execute a suite binary (--binary PATH --mode real|dry|scan --filter F --seed N --flake-attempts N --data-env ENV --store DIR --config FILE)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (--format json|junit|markdown|html --out FILE --store DIR --id ID --config FILE)")
+	fmt.Fprintln(w, "  gate [runId]      apply a quality policy (--min-pass-rate 0.95 --max-failures N --max-flakes N --require-pass=false --json); exit 3 on violation")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
 	fmt.Fprintln(w, "  prune             remove stale workspace checkouts and builds (--workspace DIR --older-than DUR --dry-run)")
 	fmt.Fprintln(w, "")
