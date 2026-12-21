@@ -1,10 +1,11 @@
 # Gokata — Design Contract
 
-> Status: **`v1.3.0` run operations, additive on the `v1.0.0` freeze and the
-> `v1.1.0`/`v1.2.0` additions.** Suite schema (`suiteVersion: 1`), REST `/v1`
-> and the console pagination/filter contract are stable; breaking changes now
-> require a major version (D13). See `docs/migration-v1.0.0.md` and
-> `docs/release-notes/v1.3.0.md`.
+> Status: **`v1.3.1` run operations plus a `--repo` console fix, additive on the
+> `v1.0.0` freeze and the `v1.1.0`/`v1.2.0` additions.** Suite schema
+> (`suiteVersion: 1`), REST `/v1` and the console pagination/filter contract are
+> stable; breaking changes now require a major version (D13). See
+> `docs/migration-v1.0.0.md`, `docs/release-notes/v1.3.0.md` and
+> `docs/release-notes/v1.3.1.md`.
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test

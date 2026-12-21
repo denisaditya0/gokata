@@ -3,6 +3,16 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.3.1] - 2026-12-21
+
+### Fixed
+
+- `serve --repo`: the console's journey and scenarios pages returned 400 because
+  the implicit `default` project asked for a per-project suite model and a
+  `--repo` runner has no branch. A runner now falls back to the server-local
+  model when no branch is configured; `--projects` without `branch:` still
+  reports a configuration error.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added

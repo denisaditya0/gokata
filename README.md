@@ -8,17 +8,18 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v1.3.0 (run operations).** Authoring CLI, LSP, MCP tools,
+**Status: v1.3.1 (run operations, `--repo` console fix).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console, the phase 8 client layer, the phase 9 templ console and hardened
 deployment, the phase 10 schema and REST freeze, the phase 11 multi-repository
 runner, and the phase 12 supervision layer (deadlines, timings, async trigger,
 queue, metrics, drain). Phase 13 adds run operations: opt-in retention and
 `gokata prune`, `gokata gate` quality policy, per-project suite models in the
-console, and `gokata import openapi` scenario scaffolds. From `v1.0.0`, breaking
-changes require a major version; `v1.1.0`–`v1.3.0` are additive (the
-`gokata_runs` metric was renamed). See [DESIGN.md](DESIGN.md) §10 and
-[CHANGELOG.md](CHANGELOG.md). `@latest` resolves to `v1.3.0`.
+console, and `gokata import openapi` scenario scaffolds; `v1.3.1` fixes the
+console under `serve --repo`. From `v1.0.0`, breaking changes require a major
+version; `v1.1.0`–`v1.3.1` are additive (the `gokata_runs` metric was renamed).
+See [DESIGN.md](DESIGN.md) §10 and [CHANGELOG.md](CHANGELOG.md). `@latest`
+resolves to `v1.3.1`.
 
 ## Install
 
@@ -104,7 +105,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.3.0`).
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.3.1`).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON
