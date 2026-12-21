@@ -582,6 +582,12 @@ func runSuite(args []string) int {
 		model.Keywords = astx.ModelKeywords(scan.Keywords)
 	}
 	if eventsPath != "" {
+		// Parallel suites write one stream per worker; fold them before reading
+		// so a run never silently loses the scenarios on workers > 1.
+		if err := events.Merge(eventsPath); err != nil {
+			fmt.Fprintf(os.Stderr, "suite: events: %v\n", err)
+			return 1
+		}
 		records, err := events.ReadFile(eventsPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "suite: %v\n", err)

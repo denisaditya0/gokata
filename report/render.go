@@ -14,7 +14,7 @@ import (
 	"github.com/denisaditya0/gokata/events"
 )
 
-// Renderer produces one report format from a normalised result.
+// Renderer produces one report format from a normalized result.
 type Renderer func(RunResult) ([]byte, error)
 
 var (

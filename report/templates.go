@@ -79,7 +79,7 @@ func ApplyTemplates(plugins map[string]map[string]any, suiteRoot string) error {
 	return nil
 }
 
-// EncodeTemplates serialises a template set for the run artifact.
+// EncodeTemplates serializes a template set for the run artifact.
 func EncodeTemplates(templates Templates) ([]byte, error) {
 	return json.Marshal(templates)
 }

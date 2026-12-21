@@ -3,8 +3,8 @@
 package registry
 
 import (
+	"errors"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -61,9 +61,11 @@ func Conditions(endpoint string) []string {
 	return declared[endpoint]
 }
 
-// ValidateServices fails fast when a required service was never registered
-// (typically a missing blank import in the suite bootstrap).
-func ValidateServices(services ...string) {
+// ValidateServices reports the required services that were never registered
+// (typically a missing blank import in the suite bootstrap). It returns an
+// error instead of exiting: an os.Exit inside SynchronizedBeforeSuite phase 1
+// leaves the other parallel processes waiting for a server that never reports.
+func ValidateServices(services ...string) error {
 	mu.RLock()
 	var missing []string
 	for _, s := range services {
@@ -72,15 +74,15 @@ func ValidateServices(services ...string) {
 		}
 	}
 	mu.RUnlock()
-	if len(missing) > 0 {
-		fmt.Printf("\n❌ Services not registered: %v\n\n", missing)
-		fmt.Println("   Add blank imports in 0_suite_test.go:")
-		for _, s := range missing {
-			fmt.Printf("     _ \"github.com/denisaditya0/gokata/tests/steps/service/%s\"\n", s)
-		}
-		fmt.Println()
-		os.Exit(1)
+	if len(missing) == 0 {
+		return nil
 	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "registry: services not registered: %s; add a blank import for each in the suite bootstrap", strings.Join(missing, ", "))
+	for _, s := range missing {
+		fmt.Fprintf(&b, "\n  _ \"github.com/denisaditya0/gokata/tests/steps/service/%s\"", s)
+	}
+	return errors.New(b.String())
 }
 
 // ToPascalCase maps a kebab-case endpoint onto its Execute method name:

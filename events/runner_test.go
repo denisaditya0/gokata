@@ -35,6 +35,44 @@ func TestAppendTruncateAndMerge(t *testing.T) {
 	}
 }
 
+func TestMergeWithoutPartsLeavesStreamAlone(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "events.jsonl")
+	if err := Truncate(base); err != nil {
+		t.Fatal(err)
+	}
+	if err := Append(base, EventSuiteStart, map[string]any{"mode": "real"}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Merge(base); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Errorf("serial merge rewrote the stream:\n before %s\n after  %s", before, after)
+	}
+}
+
+func TestStreamPathRunnerOwnedSingleFile(t *testing.T) {
+	oldArgs := os.Args
+	defer func() { os.Args = oldArgs }()
+	os.Args = []string{"suite", "--ginkgo.parallel.process=3"}
+
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	t.Setenv("GOKATA_EVENTS_FILE", path)
+	t.Setenv("GOKATA_EVENTS_OWNER", "runner")
+	if got := streamPath(); got != path {
+		t.Errorf("runner-owned streamPath = %q, want %q", got, path)
+	}
+}
+
 func TestStreamPathDoesNotDoubleSuffix(t *testing.T) {
 	t.Setenv("GOKATA_EVENTS_OWNER", "auto")
 	oldArgs := os.Args

@@ -89,6 +89,10 @@ func Path() string {
 
 // streamPath gives each Ginkgo worker its own file even when a hand-written
 // suite relies on lazy initialization instead of generated hooks.
+//
+// Runner-owned streams stay on one path: the runner rejects procs > 1
+// (serve/server.go, mcp/tools.go), so a single writer is guaranteed. Enabling
+// parallel runs there means this suffixing must cover runner mode too.
 func streamPath() string {
 	base := Path()
 	if base == "" || Owner() == "runner" {

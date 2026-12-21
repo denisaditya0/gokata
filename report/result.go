@@ -23,7 +23,7 @@ type Spec struct {
 	Flaky    bool   `json:"flaky,omitempty"`
 }
 
-// RunResult is the normalised run: a stable shape independent of renderer.
+// RunResult is the normalized run: a stable shape independent of renderer.
 type RunResult struct {
 	RunID      string         `json:"runId"`
 	Suite      string         `json:"suite,omitempty"`

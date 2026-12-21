@@ -98,7 +98,7 @@ the file.
   a client suite can read the runner's git credential from its own process env.
 
 - `--repo` remains valid and becomes one implicit project named `default`, and
-  keeps its current single-key/agent behaviour.
+  keeps its current single-key/agent behavior.
 - A project's `repo` is part of its identity. Changing it is a new project; run
   history never carries over silently. This is a stronger, clearer version of
   today's `bindRepo` marker.
@@ -169,7 +169,7 @@ GET    /v1/runs/flakes?project=&ref=
 ```
 
 Defaulting rule: with one project, `project` may be omitted everywhere and
-behaviour is identical to v1.0.0. With more than one, `project` is required on
+behavior is identical to v1.0.0. With more than one, `project` is required on
 writes and optional on reads. `serve/contract_test.go` runs a zero-project
 server, so it must keep passing unmodified.
 
@@ -179,7 +179,7 @@ server, so it must keep passing unmodified.
 |---|---|---|
 | **1.1.1** | `Project`/`Repo`/`Ref` fields; stop overloading `SHA`; project label on runs | all existing tests green; run JSON additive |
 | **1.1.2** | repo-keyed workspace, per-repo locks, wipe note | test: two repos, same SHA string, separate checkouts and binaries |
-| **1.1.3** | `--projects` registry with per-project `auth`; `--repo` as implicit `default` | tests: single-project behaviour byte-identical; checkout config cannot add a project; credential vars absent from build and suite env |
+| **1.1.3** | `--projects` registry with per-project `auth`; `--repo` as implicit `default` | tests: single-project behavior byte-identical; checkout config cannot add a project; credential vars absent from build and suite env |
 | **1.1.4** | named refs: validation, always-fetch, `branch` default, `--end-of-options`, `/refs` | tests: branch advance is re-fetched, leading `-` rejected, tag resolves, default branch runs |
 | **1.1.5** | store filters (`project`, `ref`), sqlite identity columns + migration, idempotency namespacing, scoped trend/flakes | tests: histories do not mix; sqlite round-trips identity; same key in two projects = two runs |
 | **1.1.6** | console project switcher (cookie) and `ref` filter on runs/trend/flakes | tests: selector redirects and sets the cookie; project/ref reach the API; layout renders the switcher |

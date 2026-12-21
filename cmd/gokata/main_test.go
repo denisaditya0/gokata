@@ -1,8 +1,12 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/serve"
 )
 
@@ -45,5 +49,42 @@ func TestLoopbackBindAndOpenWarning(t *testing.T) {
 	}
 	if openBind("127.0.0.1:8080", nil) {
 		t.Error("loopback bind without auth should not warn")
+	}
+}
+
+func TestRunSuiteMergesParallelEventFiles(t *testing.T) {
+	dir := t.TempDir()
+	scenarios := filepath.Join(dir, "scenarios")
+	if err := os.Mkdir(scenarios, 0755); err != nil {
+		t.Fatal(err)
+	}
+	body := "scenarios:\n  - scenario: Login\n    steps:\n      - {endpoint: login, service: auth, condition: success}\n"
+	if err := os.WriteFile(filepath.Join(scenarios, "auth.yml"), []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	base := filepath.Join(dir, "events.jsonl")
+	part := base + ".2"
+	writeRecord := func(path, name string) {
+		line := fmt.Sprintf(`{"type":"scenario_start","timestamp":"2026-12-21T00:00:00Z","data":{"name":%q}}`+"\n", name)
+		if err := os.WriteFile(path, []byte(line), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeRecord(base, "Login")
+	writeRecord(part, "Logout")
+
+	if code := runSuite([]string{"--events", base, scenarios}); code != 0 {
+		t.Fatalf("runSuite exit = %d", code)
+	}
+	if _, err := os.Stat(part); !os.IsNotExist(err) {
+		t.Errorf("worker event file was not merged: %v", err)
+	}
+	records, err := events.ReadFile(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 2 {
+		t.Errorf("records = %d, want 2 (base + worker)", len(records))
 	}
 }

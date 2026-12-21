@@ -485,7 +485,7 @@ func TestClientRetryRespectsContext(t *testing.T) {
 		t.Fatalf("retry context error = %v", resp.Error)
 	}
 	if hits.Load() != 1 {
-		t.Errorf("hits = %d, want 1 before backoff canceled", hits.Load())
+		t.Errorf("hits = %d, want 1 before backoff cancelled", hits.Load())
 	}
 }
 

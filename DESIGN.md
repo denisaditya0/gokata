@@ -100,6 +100,10 @@ Forbidden shorthand:
 3. New names get added here first — the Katalon template's hard-coded
    lowercase/verb rules were exactly this, just enforced at runtime instead of
    review time.
+4. The nouns (run vs runner, fixture vs data, check vs assert), the frozen wire
+   names and the v2 rename list live in
+   [docs/vocabulary.md](docs/vocabulary.md). Check it before naming anything
+   new.
 
 ---
 

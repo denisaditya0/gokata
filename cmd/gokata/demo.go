@@ -354,7 +354,9 @@ import (
 // supplies them when it launches the suite.
 var _ = SynchronizedBeforeSuite(
 	func() []byte {
-		registry.ValidateServices("demo", "user", "product")
+		if err := registry.ValidateServices("demo", "user", "product"); err != nil {
+			Fail(err.Error())
+		}
 		return nil
 	},
 	func([]byte) {

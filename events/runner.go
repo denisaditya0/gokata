@@ -55,7 +55,8 @@ func Append(path, eventType string, data interface{}) error {
 }
 
 // Merge folds Ginkgo per-process event files into base, ordered by timestamp,
-// and removes the parts. It is safe to call when no parts exist.
+// and removes the parts. It is a no-op when no parts exist, so a caller on the
+// serial path never rewrites the stream.
 func Merge(base string) error {
 	paths := []string{base}
 	for i := 2; i <= 256; i++ {
@@ -63,6 +64,9 @@ func Merge(base string) error {
 		if _, err := os.Stat(part); err == nil {
 			paths = append(paths, part)
 		}
+	}
+	if len(paths) == 1 {
+		return nil
 	}
 	type entry struct {
 		at   time.Time

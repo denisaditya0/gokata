@@ -118,9 +118,9 @@ func TestInterpolateRespectsCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := Interpolate(ctx, Env{}, "${GOKATA_TEST_USER}"); !errors.Is(err, context.Canceled) {
-		t.Errorf("canceled = %v", err)
+		t.Errorf("cancelled = %v", err)
 	}
 	if _, err := (Env{}).Lookup(ctx, "GOKATA_TEST_ABSENT"); !errors.Is(err, context.Canceled) {
-		t.Errorf("canceled with missing var = %v", err)
+		t.Errorf("cancelled with missing var = %v", err)
 	}
 }
