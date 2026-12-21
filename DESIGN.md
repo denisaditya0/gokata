@@ -1188,6 +1188,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **11** | Multi-repo runner (`v1.1.0`): `serve --projects` with per-project git auth and branches, repo-keyed workspace, project/ref filters, console switcher | released as `v1.1.0` |
 | **12** | Run supervision (`v1.2.0`): deadlines and process-group termination, live extension, phase timings, supervisor with `--concurrency` and async trigger, `/v1/queue`, `/readyz`, `/metrics`, drain | released as `v1.2.0` |
 | **13** | Run operations (`v1.3.0`): scheduled retention, `gokata prune`, quality gates, per-project suite models, OpenAPI scenario scaffolds | released as `v1.3.0` |
+| **14** | Run operations II (`v1.4.0`): store-side paging and counters, parallel runner via the suite-pinned Ginkgo CLI, prune mtime safety and `stderr.txt` artifacts | candidate — see `docs/design-v1.4.0.md` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase progress is tracked by the unit tables in §10.2.
@@ -1442,6 +1443,26 @@ run.*
 *Gate: retention removes only old runs and is opt-in; a gate violation exits 3
 without changing the run; two projects serve different models; generated
 scenarios parse and only claim endpoints that exist.*
+
+#### Phase 14 - `v1.4.x`: run operations II (scale & ops)
+
+Units close as the release **`v1.4.0`** (phase-unit numbering).
+
+- **1.4.1** Optional `store.PagedStore`/`store.CounterStore`; filesystem and
+  sqlite implement them; `serve` uses them behind the existing `limit`/`offset`
+  and `/metrics`, falling back to `List` for plugins.
+- **1.4.2** Runner parallelism: `--procs` runs the suite-pinned Ginkgo CLI
+  (built from the checkout, cached by SHA), per-worker event streams merge,
+  aggregated `--json-report`, process-group termination; `--binary` stays
+  serial.
+- **1.4.3** Prune safety: checkout/build mtime bump on reuse; bounded
+  executor output; `stderr.txt` stored when a run leaves no report.
+- **1.4.4** Closer: handoff, release notes, CHANGELOG, DESIGN/README/AGENTS,
+  demo pin `v1.4.0`, `v1.4.0`.
+
+*Gate: paged and scanned listings agree over 1,000 runs; a two-process run
+yields one merged stream and one report; a crashed suite leaves a diagnosable
+artifact; `prune` cannot remove a recently reused checkout.*
 
 ---
 
