@@ -63,6 +63,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/suite/keywords", s.getKeywords)
 	mux.HandleFunc("GET /v1/projects", s.listProjects)
 	mux.HandleFunc("GET /v1/projects/{p}/refs", s.listProjectRefs)
+	mux.HandleFunc("GET /v1/queue", s.getQueue)
 	mux.HandleFunc("GET /v1/scenarios", s.listScenarios)
 	mux.HandleFunc("POST /v1/scenarios", s.writeScenario)
 	mux.HandleFunc("POST /v1/lint", s.postLint)
@@ -87,6 +88,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	root := http.NewServeMux()
 	root.HandleFunc("GET /healthz", healthz)
+	root.HandleFunc("GET /readyz", s.readyz)
 	root.Handle("/", api)
 	return securityHeaders(root)
 }
@@ -94,6 +96,30 @@ func (s *Server) Handler() http.Handler {
 func healthz(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte("ok\n"))
+}
+
+// readyz reports whether the runner can accept work; a draining server does not.
+func (s *Server) readyz(w http.ResponseWriter, _ *http.Request) {
+	healthy := true
+	if reporter, ok := s.Runner.(HealthReporter); ok {
+		healthy = reporter.Healthy()
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if !healthy {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte("draining\n"))
+		return
+	}
+	_, _ = w.Write([]byte("ok\n"))
+}
+
+func (s *Server) getQueue(w http.ResponseWriter, r *http.Request) {
+	reporter, ok := s.Runner.(QueueReporter)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, http.StatusOK, reporter.Queue())
 }
 
 func securityHeaders(next http.Handler) http.Handler {

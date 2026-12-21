@@ -928,6 +928,7 @@ breaking changes move to `/v2` (D13). Pinned by `serve/contract_test.go`.
 
 ```
 GET    /healthz                  unauthenticated liveness probe ("ok", outside /v1)
+GET    /readyz                   readiness: 503 while the server drains (1.2.3)
 GET    /v1/suite                 suite model (validate-mode output)
 GET    /v1/suite/mindmap         mermaid mindmap / markmap
 GET    /v1/suite/journey         graph.Journey JSON for the web console (0.6.12)
@@ -940,6 +941,7 @@ POST   /v1/lint                  {suite} → findings[]        (same engine as g
 POST   /v1/runs                  {project?, ref?, timeout?, mode, filter, labels?, emits, procs?, seed?, flakeAttempts?} → {runId}
 GET    /v1/projects              configured project names, sorted (1.1.3)
 GET    /v1/projects/{p}/refs     branches, tags and the project's default branch (1.1.4); ?refresh=1 refetches
+GET    /v1/queue                 slots, running, waiting and live runs (1.2.3)
 GET    /v1/runs?status=&label=&project=&ref=&limit=&offset=
                                  recent runs + states (filters/pagination; X-Total-Count)
 GET    /v1/runs/trend?window=&buckets=&label=&project=&ref=
@@ -991,8 +993,14 @@ A named ref is always refetched and resolved to its commit, so a branch run is
 never a stale tip; `ref` may be omitted only when the project sets `branch`.
 A commit ref is fetched only when the mirror lacks it (1.1.4).
 
-Concurrency = a semaphore around `spawn`. Isolation = separate OS process per
-run (package-level globals in `state/` are process-wide, not cross-run persistent).
+Concurrency = a supervisor around `spawn`: `--concurrency` slots globally and
+`max_concurrency` per project. With `--projects`, `POST /v1/runs` returns once
+the run is queued (1.2.3), so a trigger never holds a connection for the length
+of a suite; poll `GET /v1/runs/{id}` or follow its SSE stream. `--repo` and
+`--binary` stay synchronous. A restart marks runs left non-terminal as `error`
+with `interrupted.txt`; SIGTERM drains: live runs are cancelled, then requests
+are shut down. Isolation = separate OS process per run (package-level globals in
+`state/` are process-wide, not cross-run persistent).
 
 **Security surface (0.8.6).** `ref` on `POST /v1/runs` is validated as a commit,
 branch or tag name (git ref rules, no option-like values) in the request
@@ -1049,7 +1057,7 @@ gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 # Emits are environment variables (GOKATA_EMIT), not a `scan` verb:
 #   GOKATA_MODE=scan GOKATA_EMIT=graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata gen    [--scenarios DIR] [--out FILE] [--package NAME]  # generate Ginkgo registrations
-gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL | --projects FILE] [--workspace DIR] [--suite-pkg PKG] [--data-env ENV] [--run-timeout DUR] [--max-run-timeout DUR] [--kill-grace DUR] [--dev] [--pprof]
+gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL | --projects FILE] [--workspace DIR] [--suite-pkg PKG] [--data-env ENV] [--run-timeout DUR] [--max-run-timeout DUR] [--kill-grace DUR] [--concurrency N] [--dev] [--pprof]
 # --projects FILE: several repositories, each with suite_pkg and auth; --repo stays one project named "default"
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR

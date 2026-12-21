@@ -22,12 +22,13 @@ import (
 
 // Project is one repository the server can run.
 type Project struct {
-	Name     string
-	Repo     string
-	Branch   string
-	SuitePkg string
-	Timeout  time.Duration
-	Auth     workspace.Auth
+	Name           string
+	Repo           string
+	Branch         string
+	SuitePkg       string
+	Timeout        time.Duration
+	MaxConcurrency int
+	Auth           workspace.Auth
 }
 
 // ErrUnknownProject reports a request for a project the server does not have.
@@ -66,11 +67,12 @@ type projectsFile struct {
 }
 
 type projectConfig struct {
-	Repo     string     `yaml:"repo"`
-	Branch   string     `yaml:"branch"`
-	SuitePkg string     `yaml:"suite_pkg"`
-	Timeout  string     `yaml:"timeout"`
-	Auth     authConfig `yaml:"auth"`
+	Repo           string     `yaml:"repo"`
+	Branch         string     `yaml:"branch"`
+	SuitePkg       string     `yaml:"suite_pkg"`
+	Timeout        string     `yaml:"timeout"`
+	MaxConcurrency int        `yaml:"max_concurrency"`
+	Auth           authConfig `yaml:"auth"`
 }
 
 type authConfig struct {
@@ -134,6 +136,9 @@ func LoadProjects(path string) ([]Project, error) {
 				return nil, fmt.Errorf("%s: project %q: timeout must be a positive duration such as 30m", path, name)
 			}
 		}
+		if entry.MaxConcurrency < 0 {
+			return nil, fmt.Errorf("%s: project %q: max_concurrency must be non-negative", path, name)
+		}
 		auth := workspace.Auth{
 			SSHKeyFile: resolvePath(base, entry.Auth.SSHKeyFile),
 			TokenFile:  resolvePath(base, entry.Auth.TokenFile),
@@ -146,7 +151,10 @@ func LoadProjects(path string) ([]Project, error) {
 		if err := checkSecrets(auth); err != nil {
 			return nil, fmt.Errorf("%s: project %q: %w", path, name, err)
 		}
-		out = append(out, Project{Name: name, Repo: entry.Repo, Branch: branch, SuitePkg: pkg, Timeout: timeout, Auth: auth})
+		out = append(out, Project{
+			Name: name, Repo: entry.Repo, Branch: branch, SuitePkg: pkg,
+			Timeout: timeout, MaxConcurrency: entry.MaxConcurrency, Auth: auth,
+		})
 	}
 	return out, nil
 }

@@ -167,6 +167,17 @@ Older suites can set `events.owner: hooks` and `data.source: hooks` to keep
 client hooks in charge. Pass a fixture environment with `--data-env` on the
 runner or via the `run_context` label on `POST /v1/runs`.
 
+`--concurrency` sets how many runs execute at once across all projects
+(`max_concurrency` caps one project). With `--projects`, `POST /v1/runs` returns
+as soon as the run is queued: poll `GET /v1/runs/{id}` or follow
+`/v1/runs/{id}/events`. `--repo` and `--binary` keep the synchronous trigger.
+`GET /v1/queue` shows slots, running and waiting runs; `GET /readyz` answers 503
+while the server drains.
+
+On SIGTERM the server stops accepting work, cancels live runs, and shuts down.
+A hard kill leaves runs `running`/`queued`; the next start marks them `error`
+with `interrupted.txt`, so the console never shows a phantom run.
+
 ## Deadlines and termination
 
 `serve --run-timeout 30m` bounds a run after validation; `0` disables it. A

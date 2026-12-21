@@ -2,17 +2,21 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/denisaditya0/gokata/astx"
@@ -98,7 +102,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (--json --scenarios DIR --steps DIR --config FILE)")
 	fmt.Fprintln(w, "  gen               YAML-authoritative suites only: render Go registrations (--scenarios DIR --out FILE --package NAME)")
-	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL | --projects FILE --workspace DIR --suite-pkg PKG --data-env ENV --dev --pprof)")
+	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL | --projects FILE --workspace DIR --suite-pkg PKG --data-env ENV --run-timeout DUR --concurrency N --dev --pprof)")
 	fmt.Fprintln(w, "  run               execute a suite binary (--binary PATH --mode real|dry|scan --filter F --seed N --flake-attempts N --data-env ENV --store DIR --config FILE)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (--format json|junit|markdown|html --out FILE --store DIR --id ID --config FILE)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
@@ -124,6 +128,7 @@ func runServe(args []string) int {
 	runTimeout := fs.Duration("run-timeout", 30*time.Minute, "run deadline after validation (0 disables)")
 	maxRunTimeout := fs.Duration("max-run-timeout", 6*time.Hour, "cap for a request-supplied timeout (0 disables the cap)")
 	killGrace := fs.Duration("kill-grace", 10*time.Second, "how long a stopped suite may take to exit before it is killed")
+	concurrency := fs.Int("concurrency", 1, "runs executed at once across all projects")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -133,6 +138,10 @@ func runServe(args []string) int {
 	}
 	if *runTimeout < 0 || *maxRunTimeout < 0 || *killGrace < 0 {
 		fmt.Fprintln(os.Stderr, "serve: --run-timeout, --max-run-timeout and --kill-grace must be non-negative")
+		return 2
+	}
+	if *concurrency < 1 {
+		fmt.Fprintln(os.Stderr, "serve: --concurrency must be at least 1")
 		return 2
 	}
 	if *maxRunTimeout > 0 && *runTimeout > *maxRunTimeout {
@@ -317,7 +326,11 @@ func runServe(args []string) int {
 			fmt.Fprintf(os.Stderr, "serve: %v\n", err)
 			return 1
 		}
-		srv.Runner = group
+		caps := make(map[string]int, len(list))
+		for _, p := range list {
+			caps[p.Name] = p.MaxConcurrency
+		}
+		srv.Runner = serve.NewSupervisor(group, st, *concurrency, caps)
 	}
 	// Optional auth: set GOKATA_AUTH_USER plus a password (or password file).
 	auth, err := serve.BasicAuthFromEnv()
@@ -330,9 +343,44 @@ func runServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "gokata: warning: non-loopback bind without authentication; set GOKATA_AUTH_* or put auth/TLS in front")
 	}
 	fmt.Fprintf(os.Stderr, "gokata: serving /v1 on %s\n", *addr)
-	if err := http.ListenAndServe(*addr, srv.Handler()); err != nil {
-		fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+	return serveHTTP(srv, *addr)
+}
+
+// serveHTTP runs the API until a signal arrives, then drains requests and live
+// runs before returning.
+func serveHTTP(srv *serve.Server, addr string) int {
+	if recovered, err := serve.RecoverRuns(context.Background(), srv.Store); err != nil {
+		fmt.Fprintf(os.Stderr, "serve: recover interrupted runs: %v\n", err)
 		return 1
+	} else if recovered > 0 {
+		fmt.Fprintf(os.Stderr, "gokata: marked %d interrupted run(s) as error\n", recovered)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	server := &http.Server{Addr: addr, Handler: srv.Handler()}
+	failed := make(chan error, 1)
+	go func() { failed <- server.ListenAndServe() }()
+
+	select {
+	case err := <-failed:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintf(os.Stderr, "serve: %v\n", err)
+			return 1
+		}
+	case <-ctx.Done():
+		fmt.Fprintln(os.Stderr, "gokata: draining")
+		last := context.Background()
+		if closer, ok := srv.Runner.(interface{ Close(context.Context) error }); ok {
+			drainCtx, cancel := context.WithTimeout(last, 20*time.Second)
+			_ = closer.Close(drainCtx)
+			cancel()
+		}
+		shutdownCtx, cancel := context.WithTimeout(last, 20*time.Second)
+		_ = server.Shutdown(shutdownCtx)
+		cancel()
+		<-failed
 	}
 	return 0
 }
