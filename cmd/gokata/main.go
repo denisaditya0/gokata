@@ -81,6 +81,8 @@ func main() {
 		os.Exit(runReport(args[1:]))
 	case "demo":
 		os.Exit(runDemo(args[1:]))
+	case "prune":
+		os.Exit(runPrune(args[1:]))
 	case "askpass":
 		// Internal: git runs this as GIT_ASKPASS. Not listed in usage.
 		os.Exit(runAskpass(args[1:]))
@@ -102,10 +104,11 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  astx [path]       extract keywords from Go source (default ./tests/steps)")
 	fmt.Fprintln(w, "  lint              lint scenarios + keywords (--json --scenarios DIR --steps DIR --config FILE)")
 	fmt.Fprintln(w, "  gen               YAML-authoritative suites only: render Go registrations (--scenarios DIR --out FILE --package NAME)")
-	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL | --projects FILE --workspace DIR --suite-pkg PKG --data-env ENV --run-timeout DUR --concurrency N --dev --pprof)")
+	fmt.Fprintln(w, "  serve             REST /v1 on --addr (flags: --store DIR --scenarios DIR --steps DIR --binary PATH | --repo URL | --projects FILE --workspace DIR --suite-pkg PKG --data-env ENV --run-timeout DUR --concurrency N --retain-runs N --retain-age DUR --dev --pprof)")
 	fmt.Fprintln(w, "  run               execute a suite binary (--binary PATH --mode real|dry|scan --filter F --seed N --flake-attempts N --data-env ENV --store DIR --config FILE)")
 	fmt.Fprintln(w, "  report [runId]    render a stored run (--format json|junit|markdown|html --out FILE --store DIR --id ID --config FILE)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
+	fmt.Fprintln(w, "  prune             remove stale workspace checkouts and builds (--workspace DIR --older-than DUR --dry-run)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "emits use GOKATA_MODE/GOKATA_EMIT; see DESIGN.md §10.2 for the phase log")
 }
@@ -129,6 +132,9 @@ func runServe(args []string) int {
 	maxRunTimeout := fs.Duration("max-run-timeout", 6*time.Hour, "cap for a request-supplied timeout (0 disables the cap)")
 	killGrace := fs.Duration("kill-grace", 10*time.Second, "how long a stopped suite may take to exit before it is killed")
 	concurrency := fs.Int("concurrency", 1, "runs executed at once across all projects")
+	retainRuns := fs.Int("retain-runs", 0, "keep at most N runs (0 = no count limit)")
+	retainAge := fs.Duration("retain-age", 0, "drop runs older than this (0 = no age limit)")
+	retainInterval := fs.Duration("retain-interval", time.Hour, "how often retention runs")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -142,6 +148,10 @@ func runServe(args []string) int {
 	}
 	if *concurrency < 1 {
 		fmt.Fprintln(os.Stderr, "serve: --concurrency must be at least 1")
+		return 2
+	}
+	if *retainRuns < 0 || *retainAge < 0 || *retainInterval <= 0 {
+		fmt.Fprintln(os.Stderr, "serve: retention values must be non-negative and --retain-interval positive")
 		return 2
 	}
 	if *maxRunTimeout > 0 && *runTimeout > *maxRunTimeout {
@@ -343,12 +353,12 @@ func runServe(args []string) int {
 		fmt.Fprintln(os.Stderr, "gokata: warning: non-loopback bind without authentication; set GOKATA_AUTH_* or put auth/TLS in front")
 	}
 	fmt.Fprintf(os.Stderr, "gokata: serving /v1 on %s\n", *addr)
-	return serveHTTP(srv, *addr)
+	return serveHTTP(srv, *addr, store.Policy{MaxRuns: *retainRuns, MaxAge: *retainAge}, *retainInterval)
 }
 
 // serveHTTP runs the API until a signal arrives, then drains requests and live
 // runs before returning.
-func serveHTTP(srv *serve.Server, addr string) int {
+func serveHTTP(srv *serve.Server, addr string, policy store.Policy, retainInterval time.Duration) int {
 	if recovered, err := serve.RecoverRuns(context.Background(), srv.Store); err != nil {
 		fmt.Fprintf(os.Stderr, "serve: recover interrupted runs: %v\n", err)
 		return 1
@@ -358,6 +368,9 @@ func serveHTTP(srv *serve.Server, addr string) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if policy.MaxRuns > 0 || policy.MaxAge > 0 {
+		go serve.RunRetention(ctx, srv.Store, policy, retainInterval)
+	}
 
 	server := &http.Server{Addr: addr, Handler: srv.Handler()}
 	failed := make(chan error, 1)

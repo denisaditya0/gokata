@@ -1059,12 +1059,14 @@ gokata suite  [path] --events F --steps DIR   # suite model, optionally enriched
 # Emits are environment variables (GOKATA_EMIT), not a `scan` verb:
 #   GOKATA_MODE=scan GOKATA_EMIT=graph,mindmap,dataflow,coverage,dashboard,events,suite
 gokata gen    [--scenarios DIR] [--out FILE] [--package NAME]  # generate Ginkgo registrations
-gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL | --projects FILE] [--workspace DIR] [--suite-pkg PKG] [--data-env ENV] [--run-timeout DUR] [--max-run-timeout DUR] [--kill-grace DUR] [--concurrency N] [--dev] [--pprof]
+gokata serve  [--addr 127.0.0.1:8080] [--binary PATH | --repo URL | --projects FILE] [--workspace DIR] [--suite-pkg PKG] [--data-env ENV] [--run-timeout DUR] [--max-run-timeout DUR] [--kill-grace DUR] [--concurrency N] [--retain-runs N] [--retain-age DUR] [--retain-interval DUR] [--dev] [--pprof]
 # --projects FILE: several repositories, each with suite_pkg and auth; --repo stays one project named "default"
 gokata-web    [--addr 127.0.0.1:8081] --api http://127.0.0.1:8080   # separate console
 gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV] --store DIR
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
 gokata demo init [--dir DIR --module PATH] # scaffold a client suite (tooling verb)
+gokata prune  [--workspace DIR] [--older-than 168h] [--dry-run]
+                                            # remove stale checkouts and build dirs; keeps the mirror
 ```
 
 `run-tests.bat` becomes a thin shim over `gokata run` (or is deleted once CI

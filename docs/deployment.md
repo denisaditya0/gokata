@@ -151,6 +151,25 @@ scoped to one repository.
 - `--repo` still works for one repository (implicit project `default`) and keeps
   using the ambient key or agent. `--dev` remains single-repository.
 
+## Retention and pruning
+
+Serve retention keeps the store bounded:
+`serve --retain-runs 200 --retain-age 720h` (both `0` by default, no limit) runs
+at startup and every `--retain-interval` (1h). Removed runs take their artifacts
+with them.
+
+Workspace checkouts and builds are pruned separately, while the server is idle:
+
+```bash
+gokata prune --workspace /var/lib/gokata/workspace --older-than 168h --dry-run
+gokata prune --workspace /var/lib/gokata/workspace --older-than 168h
+```
+
+It removes `checkouts/<repo>/<sha>` and `bin/<repo>/<sha>/<hash>` entries older
+than the age and keeps every mirror; a pruned checkout is refetched and rebuilt
+on the next run. A reused checkout keeps its original mtime, so run this from a
+cron while no suite is executing, or with a generous age.
+
 The `--binary` path stays available for pre-built suites:
 
 ```bash
