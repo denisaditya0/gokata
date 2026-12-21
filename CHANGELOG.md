@@ -3,6 +3,23 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.3.2] - 2026-12-21
+
+### Fixed
+
+- Console project model pages no longer fetch the remote on every request:
+  models are reused for `--model-refresh` (1m default).
+- Model loading reads only `authoring.source` from a checkout; it no longer
+  validates or reads the client's TLS `ca_file`/`cert_file`.
+- Suite source directories are bounded at 256 files / 16 MiB before parsing.
+- The supervisor registers its WaitGroup entry under the dispatch lock,
+  removing an `Add`/`Wait` race at shutdown; `/v1/queue` live runs are sorted.
+- `gokata import openapi` rejects specs over 16 MiB and stray arguments.
+
+### Changed
+
+- `serve --model-refresh DUR` controls project model reuse.
+
 ## [1.3.1] - 2026-12-21
 
 ### Fixed
