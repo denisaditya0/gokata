@@ -639,8 +639,9 @@ Top-level `ordered: true` on a scenario file puts the generated service
 `Describe` under Ginkgo's `Ordered` decorator, so its specs keep declaration
 order; per-scenario `serial: true` is hoisted to that container (Ginkgo rejects
 a `Serial` spec inside an ordered container that is not itself serial). Go-mode
-suites mark their own `Describe(..., Ordered)` and set `Scenario.Ordered` so
-`RunScenarios` does not attach the per-spec `Serial` decorator.
+suites call `suite.RunOrderedScenarios`, which emits that container and hoists
+`Serial`; setting `Scenario.Ordered` alone orders nothing, it only suppresses
+the per-spec `Serial` decorator.
 
 **Fixture lookup (D8, revised 0.6.21):** `state.DataProvider` resolves blocks.
 The default YAML provider selects in order: `fixture` label, `data` label,

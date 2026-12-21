@@ -124,6 +124,10 @@ func LabelsFor(sc Scenario) []string {
 // RunScenarios registers and runs scenarios under a service label (typically the
 // Describe container's label). The service is stored on every scenario so
 // external tooling (graph builder / REST API) can scan it without running.
+//
+// Scenario.Ordered is a hint, not a container: RunScenarios only suppresses the
+// per-spec Serial decorator. A hand-written Go suite that wants declaration
+// order must use RunOrderedScenarios.
 func RunScenarios(service string, scenarios []Scenario) {
 	for i := range scenarios {
 		scenarios[i].Service = service
@@ -177,6 +181,23 @@ func RunScenarios(service string, scenarios []Scenario) {
 		args = append(args, runFunc)
 		It(sc.Name, args...)
 	}
+}
+
+// RunOrderedScenarios registers scenarios inside a Ginkgo Ordered container, so
+// their declaration order is preserved. Use it from hand-written Go suites: a
+// Scenario.Ordered flag alone cannot order anything, because RunScenarios never
+// sees the container. The generated YAML path (gokata gen) emits the same
+// container.
+func RunOrderedScenarios(service string, scenarios []Scenario) {
+	serial := false
+	for _, sc := range scenarios {
+		serial = serial || sc.Serial
+	}
+	args := []any{Label(service), Ordered}
+	if serial {
+		args = append(args, Serial)
+	}
+	Describe(service, append(args, func() { RunScenarios(service, scenarios) })...)
 }
 
 func buildLabels(groups ...[]string) []string {
