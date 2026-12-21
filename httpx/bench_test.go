@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/httpx/response"
 	"github.com/denisaditya0/gokata/state"
@@ -58,9 +59,10 @@ func BenchmarkClientDryRun(b *testing.B) {
 
 func BenchmarkRedactJSON(b *testing.B) {
 	raw := []byte(`{"user":"emily","password":"secret","note":"https://user:secret@example.test/x?token=abc"}`)
+	redactor := events.NewRedactor()
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = redactJSON(nil, raw)
+		_ = redactJSON(redactor, nil, raw)
 	}
 }

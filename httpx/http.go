@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 
 	"github.com/denisaditya0/gokata/events"
@@ -28,6 +29,7 @@ var (
 func DefaultClient() *Client {
 	defaultClientOnce.Do(func() {
 		defaultClient = NewClient(GetConfig())
+		defaultClient.ConfigError = ConfigError()
 	})
 	return defaultClient
 }
@@ -47,7 +49,9 @@ func CloseHTTPConnections() {
 // --- URL resolution ---
 
 // resolveURL joins a relative target to base by concatenation, keeping any
-// path prefix in the base; absolute targets pass through unchanged.
+// path prefix in the base; absolute targets pass through unchanged. Exactly one
+// slash separates base and target, so `https://host` + `users` cannot become
+// the host `hostusers`.
 func resolveURL(base, target string) (string, error) {
 	ref, err := url.Parse(target)
 	if err != nil {
@@ -56,7 +60,15 @@ func resolveURL(base, target string) (string, error) {
 	if ref.IsAbs() {
 		return target, nil
 	}
-	return base + target, nil
+	base = strings.TrimSuffix(base, "/")
+	switch {
+	case target == "":
+		return base, nil
+	case strings.HasPrefix(target, "/"), strings.HasPrefix(target, "?"), strings.HasPrefix(target, "#"):
+		return base + target, nil
+	default:
+		return base + "/" + target, nil
+	}
 }
 
 // --- Redaction (§5.3) ---
@@ -67,13 +79,13 @@ func resolveURL(base, target string) (string, error) {
 
 // redactJSON marshals a redacted view of v for display. Non-JSON bodies are
 // still passed through text redaction before reaching the console.
-func redactJSON(v interface{}, raw []byte) []byte {
+func redactJSON(r events.Redactor, v interface{}, raw []byte) []byte {
 	if v != nil {
-		if b, err := json.Marshal(events.Redact(v)); err == nil {
+		if b, err := json.Marshal(r.Value(v)); err == nil {
 			return b
 		}
 	}
-	return []byte(events.RedactText(string(raw)))
+	return []byte(r.Text(string(raw)))
 }
 
 // --- HTTP Executor ---

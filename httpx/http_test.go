@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/denisaditya0/gokata/events"
 	"github.com/denisaditya0/gokata/httpx/request"
 	"github.com/denisaditya0/gokata/httpx/response"
 	"github.com/denisaditya0/gokata/state"
@@ -44,7 +45,7 @@ func TestRedactJSONFallbackMasksText(t *testing.T) {
 		"https://user:hunter22@example.com/x",
 	}
 	for _, raw := range cases {
-		out := string(redactJSON(nil, []byte(raw)))
+		out := string(redactJSON(events.NewRedactor(), nil, []byte(raw)))
 		if strings.Contains(out, "hunter22") || strings.Contains(out, "abcdefghijklmnopqrst") {
 			t.Errorf("%q was not redacted: %q", raw, out)
 		}
@@ -77,6 +78,10 @@ func TestResolveURL(t *testing.T) {
 		{"http://localhost:8080", "/auth/login", "http://localhost:8080/auth/login"},
 		{"http://localhost:8080/api", "/auth/login?x=1", "http://localhost:8080/api/auth/login?x=1"},
 		{"http://localhost:8080", "http://other/x", "http://other/x"},
+		{"http://localhost:8080", "users", "http://localhost:8080/users"},
+		{"http://localhost:8080/", "/users", "http://localhost:8080/users"},
+		{"http://localhost:8080/api/", "users?x=1", "http://localhost:8080/api/users?x=1"},
+		{"http://localhost:8080/api", "?x=1", "http://localhost:8080/api?x=1"},
 	}
 	for _, tc := range cases {
 		got, err := resolveURL(tc.base, tc.target)

@@ -113,6 +113,24 @@ func TestBuildMultipartBody(t *testing.T) {
 	}
 }
 
+func TestBuildRejectsHeaderInjection(t *testing.T) {
+	if _, err := New("POST", "/upload").
+		Multipart(map[string]string{"f": "v"}, File{Field: "f", Name: "a\r\nX-Injected: 1", Data: []byte("x")}).
+		Build(); err == nil {
+		t.Error("multipart file name with CRLF must fail")
+	}
+	if _, err := New("POST", "/upload").
+		Multipart(map[string]string{"f": "v"}, File{Field: "f", Name: "a.txt", ContentType: "text/plain\r\nX-Injected: 1", Data: []byte("x")}).
+		Build(); err == nil {
+		t.Error("multipart content type with CRLF must fail")
+	}
+	if _, err := New("POST", "/upload").
+		Raw("text/plain\r\nX-Injected: 1", []byte("x")).
+		Build(); err == nil {
+		t.Error("raw content type with CRLF must fail")
+	}
+}
+
 func TestMultipartDefaultFileContentType(t *testing.T) {
 	header := multipartHeader(File{Field: "f", Name: "x.bin"})
 	if got := header.Get("Content-Type"); got != "application/octet-stream" {

@@ -168,6 +168,15 @@ func TestRetryPolicyDelay(t *testing.T) {
 	}
 }
 
+func TestConfigErrorSurfacesInBaseURLError(t *testing.T) {
+	SetBaseURLResolver(nil)
+	c := &Client{ConfigError: errors.New("bad yaml: line 2")}
+	_, err := c.resolveBaseURL(context.Background(), "")
+	if err == nil || !strings.Contains(err.Error(), "bad yaml") {
+		t.Fatalf("error = %v, want the config error included", err)
+	}
+}
+
 func TestRetryAfterDuration(t *testing.T) {
 	now := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
 	cases := []struct {
@@ -181,6 +190,8 @@ func TestRetryAfterDuration(t *testing.T) {
 		{"negative", http.Header{"Retry-After": {"-5"}}, 0, false},
 		{"date", http.Header{"Retry-After": {now.Add(3 * time.Second).Format(http.TimeFormat)}}, 3 * time.Second, true},
 		{"past date", http.Header{"Retry-After": {now.Add(-3 * time.Second).Format(http.TimeFormat)}}, 0, true},
+		{"huge seconds", http.Header{"Retry-After": {"99999999999999"}}, maxRetryAfter, true},
+		{"far date", http.Header{"Retry-After": {now.Add(1000 * time.Hour).Format(http.TimeFormat)}}, maxRetryAfter, true},
 		{"garbage", http.Header{"Retry-After": {"soon"}}, 0, false},
 		{"empty", http.Header{"Retry-After": {""}}, 0, false},
 		{"nil header", nil, 0, false},
@@ -387,6 +398,19 @@ func TestClientCookieJar(t *testing.T) {
 	resp := c.do(checkReq, false)
 	if resp.Error != nil || string(resp.RawBody) != "sid=abc" {
 		t.Errorf("cookie echo = %q, %v", resp.RawBody, resp.Error)
+	}
+}
+
+func TestProxyFuncRejectsInvalid(t *testing.T) {
+	req, err := http.NewRequest("GET", "http://target.example", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := proxyFunc("://bad")(req); err == nil {
+		t.Error("invalid proxy must error instead of silently using the environment proxy")
+	}
+	if proxyFunc("") != nil {
+		t.Error("empty proxy must keep environment proxy settings")
 	}
 }
 

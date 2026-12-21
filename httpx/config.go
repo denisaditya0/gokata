@@ -12,6 +12,7 @@ const defaultTimeout = 30 * time.Second
 
 var (
 	cfg     *config.Config
+	cfgErr  error
 	cfgOnce sync.Once
 )
 
@@ -21,6 +22,7 @@ func GetConfig() *config.Config {
 	cfgOnce.Do(func() {
 		loaded, err := config.Load("")
 		if err != nil || loaded == nil {
+			cfgErr = err
 			loaded = &config.Config{Timeout: "30s"}
 		}
 		if url := os.Getenv("BASE_URL"); url != "" {
@@ -30,6 +32,9 @@ func GetConfig() *config.Config {
 	})
 	return cfg
 }
+
+// ConfigError reports why gokata.yml fell back to defaults, if it did.
+func ConfigError() error { return cfgErr }
 
 func GetTimeout() time.Duration {
 	return parseTimeout(GetConfig().Timeout)

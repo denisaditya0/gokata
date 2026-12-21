@@ -191,6 +191,9 @@ func (r *Request) body() ([]byte, string, error) {
 	case bodyMultipart:
 		return r.multipartBody()
 	case bodyRaw:
+		if !validHeaderValue(r.rawType) {
+			return nil, "", fmt.Errorf("request: content type must not contain CR or LF")
+		}
 		return r.rawBody, r.rawType, nil
 	default:
 		return nil, "", nil
@@ -198,6 +201,8 @@ func (r *Request) body() ([]byte, string, error) {
 }
 
 var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
+
+func validHeaderValue(s string) bool { return !strings.ContainsAny(s, "\r\n") }
 
 func (r *Request) multipartBody() ([]byte, string, error) {
 	var buf bytes.Buffer
@@ -222,6 +227,10 @@ func (r *Request) multipartBody() ([]byte, string, error) {
 	for _, file := range files {
 		if file.Field == "" {
 			return nil, "", fmt.Errorf("request: multipart file %q has no field name", file.Name)
+		}
+		// Values land in a header; CR/LF would inject headers or parts.
+		if !validHeaderValue(file.Field) || !validHeaderValue(file.Name) || !validHeaderValue(file.ContentType) {
+			return nil, "", fmt.Errorf("request: multipart file %q: field, name and content type must not contain CR or LF", file.Name)
 		}
 		part, err := w.CreatePart(multipartHeader(file))
 		if err != nil {

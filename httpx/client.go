@@ -26,6 +26,9 @@ const (
 	defaultRetryBase   = 250 * time.Millisecond
 	defaultRetryMax    = 5 * time.Second
 	defaultRetryJitter = 0.2
+	// maxRetryAfter caps a server's Retry-After so a bad header cannot overflow
+	// the duration or park a run for longer than a day.
+	maxRetryAfter = 24 * time.Hour
 )
 
 // RetryPolicy controls automatic retries. Only idempotent methods are retried,
@@ -100,13 +103,20 @@ func retryAfterDuration(header http.Header, now time.Time) (time.Duration, bool)
 		if seconds < 0 {
 			return 0, false
 		}
+		if int64(seconds) > int64(maxRetryAfter/time.Second) {
+			return maxRetryAfter, true
+		}
 		return time.Duration(seconds) * time.Second, true
 	}
 	if when, err := http.ParseTime(value); err == nil {
-		if d := when.Sub(now); d > 0 {
-			return d, true
+		d := when.Sub(now)
+		if d <= 0 {
+			return 0, true
 		}
-		return 0, true
+		if d > maxRetryAfter {
+			d = maxRetryAfter
+		}
+		return d, true
 	}
 	return 0, false
 }
@@ -166,6 +176,10 @@ type Client struct {
 	Jar             http.CookieJar
 	Log             bool
 	Sign            func(*http.Request) error
+	// ConfigError is why gokata.yml fell back to defaults, if it did. It is
+	// appended to base URL errors so a broken config is not reported as a
+	// missing base_url.
+	ConfigError error
 }
 
 // NewClient maps gokata.yml settings onto a Client. Missing options keep their
@@ -214,7 +228,11 @@ func proxyFunc(raw string) func(*http.Request) (*url.URL, error) {
 	}
 	proxyURL, err := url.Parse(raw)
 	if err != nil || proxyURL.Hostname() == "" {
-		return nil
+		// Fail the request instead of silently falling back to an environment
+		// proxy the operator did not ask for.
+		return func(*http.Request) (*url.URL, error) {
+			return nil, fmt.Errorf("httpx: invalid proxy %q", raw)
+		}
 	}
 	proxyURL.Scheme = strings.ToLower(proxyURL.Scheme)
 	return http.ProxyURL(proxyURL)
@@ -276,11 +294,13 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	if req == nil || req.URL == nil {
 		return &response.Response{Error: fmt.Errorf("httpx: request has no URL")}
 	}
+	// One environment snapshot per exchange: redaction scans os.Environ().
+	redactor := events.NewRedactor()
 	if dryRun {
 		// Non-real run: no network. Return an empty stub for the request and
 		// proceed so validators still run and *record* their assertions.
 		if c.Log {
-			consolef("    ▷ (dry-run) %s %s\n", req.Method, events.RedactURL(req.URL.String()))
+			consolef("    ▷ (dry-run) %s %s\n", req.Method, redactor.URL(req.URL.String()))
 		}
 		return &response.Response{StatusCode: 0, Header: http.Header{}, Body: map[string]any{}}
 	}
@@ -324,9 +344,9 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	}
 
 	if c.Log {
-		consolef("    ▶ %s %s\n", req.Method, events.RedactURL(req.URL.String()))
+		consolef("    ▶ %s %s\n", req.Method, redactor.URL(req.URL.String()))
 		if len(reqBodyBytes) > 0 {
-			consolef("      Request: %s\n", redactJSON(reqBody, reqBodyBytes))
+			consolef("      Request: %s\n", redactJSON(redactor, reqBody, reqBodyBytes))
 		}
 	}
 
@@ -374,7 +394,7 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	}
 	if err != nil {
 		if c.Log {
-			consolef("      ✗ Error: %s\n", events.RedactText(err.Error()))
+			consolef("      ✗ Error: %s\n", redactor.Text(err.Error()))
 		}
 		return &response.Response{Error: err}
 	}
@@ -390,14 +410,14 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	if readErr != nil {
 		result.Error = readErr
 		if c.Log {
-			consolef("      ✗ Error: %s\n", events.RedactText(readErr.Error()))
+			consolef("      ✗ Error: %s\n", redactor.Text(readErr.Error()))
 		}
 		return result
 	}
 
 	if c.Log {
 		consolef("    ◀ %d (%s)\n", resp.StatusCode, duration.Round(time.Millisecond))
-		display := redactJSON(result.Body, rawBody)
+		display := redactJSON(redactor, result.Body, rawBody)
 		if len(display) > 0 && len(display) < 500 {
 			consolef("      Response: %s\n", display)
 		} else if len(display) >= 500 {
@@ -409,10 +429,10 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 	logEntry := StepLog{
 		Step:     state.CurrentStep(),
 		Method:   req.Method,
-		URL:      events.RedactURL(req.URL.String()),
-		Request:  events.Redact(reqBody),
+		URL:      redactor.URL(req.URL.String()),
+		Request:  redactor.Value(reqBody),
 		Status:   resp.StatusCode,
-		Response: events.Redact(result.Body),
+		Response: redactor.Value(result.Body),
 		Duration: duration.Round(time.Millisecond).String(),
 	}
 	scenarioLogs = appendScenarioLog(logEntry)
@@ -472,10 +492,18 @@ func (c *Client) resolveBaseURL(ctx context.Context, service string) (string, er
 	if c.BaseURL != "" {
 		return c.BaseURL, nil
 	}
+	hint := c.configHint()
 	if service != "" {
-		return "", fmt.Errorf("httpx: no base URL for service %q: set base_url, service_base_urls, or a base URL resolver", service)
+		return "", fmt.Errorf("httpx: no base URL for service %q: set base_url, service_base_urls, or a base URL resolver%s", service, hint)
 	}
-	return "", fmt.Errorf("httpx: no base URL for relative request: set base_url, service_base_urls, or a base URL resolver")
+	return "", fmt.Errorf("httpx: no base URL for relative request: set base_url, service_base_urls, or a base URL resolver%s", hint)
+}
+
+func (c *Client) configHint() string {
+	if c.ConfigError == nil {
+		return ""
+	}
+	return fmt.Sprintf(" (gokata.yml: %v)", c.ConfigError)
 }
 
 func callBaseURLResolver(ctx context.Context, resolver BaseURLResolver, service string) (string, error) {

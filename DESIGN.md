@@ -302,7 +302,10 @@ onto one client. `timeout` is the default per-request deadline, applied only
 when the request context has no deadline. `retry` is the number of extra
 attempts for idempotent methods (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`,
 `TRACE`) on `429`/`5xx` responses or transport errors; `Retry-After` wins over
-exponential backoff with jitter. TLS and proxy come from the client transport
+exponential backoff with jitter and is capped at 24h, so a broken header cannot
+overflow the duration or park a run for days. A base URL and a relative target
+are joined with exactly one slash, so a missing `/` cannot turn the host into a
+longer name. TLS and proxy come from the client transport
 (environment proxy by default), cookies from its jar, and a signing hook can
 set headers before the first attempt. Request bodies are buffered once for
 retries/logging; a body read failure returns an error response instead of
