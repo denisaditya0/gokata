@@ -1066,6 +1066,8 @@ gokata run    --binary PATH [--mode real|dry|scan] [--filter F] [--data-env ENV]
 gokata report [runId] [--format json|junit|markdown|html] [--out FILE]
 gokata gate   [runId] [--min-pass-rate 0.95] [--max-failures N] [--max-flakes N] [--require-pass=false] [--json]
                                             # exit 3 when the policy fails, 1 when the run cannot be read
+gokata import openapi --spec FILE --service NAME [--steps DIR] [--out FILE] [--force] [--strict]
+                                            # scaffold success scenarios; unknown endpoints are findings
 gokata demo init [--dir DIR --module PATH] # scaffold a client suite (tooling verb)
 gokata prune  [--workspace DIR] [--older-than 168h] [--dry-run]
                                             # remove stale checkouts and build dirs; keeps the mirror

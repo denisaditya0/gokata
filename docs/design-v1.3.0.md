@@ -1,7 +1,7 @@
 # Design proposal — run operations (v1.3.0)
 
-> **Status: in progress — 1.3.1 (retention and prune), 1.3.2 (quality gates) and
-> 1.3.3 (per-project suite models, refs list in the console) implemented.** Not
+> **Status: in progress — 1.3.1 (retention and prune), 1.3.2 (quality gates),
+> 1.3.3 (per-project suite models) and 1.3.4 (OpenAPI import) implemented.** Not
 > a milestone handoff; the `v1.3.0` handoff is written at the tag per
 > `docs/handoffs/README.md`. Review artifact per DESIGN §13.
 
@@ -22,7 +22,7 @@ no cleanup path at all. `docs/deployment.md` told operators to prune by hand.
 > coverage gate needs the suite model, so it moved to the lint side rather than
 > pretending a run report carries coverage.
 | **1.3.3** | Per-project suite models loaded from `branch` and cached by SHA; console notice removed; `/refs` dropdown | tests: two projects render their own model; a branch advance reloads |
-| **1.3.4** | `gokata import openapi`: scaffold scenarios per operation, report endpoints missing from the keyword registry | tests: a spec produces scenarios and findings; output lints clean |
+| **1.3.4** | `gokata import openapi`: scaffold scenarios per operation, report endpoints missing from the keyword registry | tests: a spec produces scenarios and findings; generated YAML parses and lints |
 
 ## Decisions taken
 
