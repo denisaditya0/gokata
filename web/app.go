@@ -170,9 +170,23 @@ func activeNav(title string) string {
 	}
 }
 
+// effectiveProject is the project the console shows: the cookie, else the
+// first configured project, so suite pages never fall back to an empty local
+// model while projects exist.
+func (a *App) effectiveProject(ctx context.Context, r *http.Request) string {
+	if project := currentProject(r); project != "" {
+		return project
+	}
+	projects := a.projectList(ctx)
+	if len(projects) > 0 {
+		return projects[0]
+	}
+	return ""
+}
+
 func (a *App) renderPage(w http.ResponseWriter, r *http.Request, status int, title string, content templ.Component) {
 	var body bytes.Buffer
-	chrome := views.Layout(title, activeNav(title), a.projectList(authCtx(r)), currentProject(r), content)
+	chrome := views.Layout(title, activeNav(title), a.projectList(authCtx(r)), a.effectiveProject(authCtx(r), r), content)
 	if err := chrome.Render(r.Context(), &body); err != nil {
 		http.Error(w, "gokata-web: render failed", http.StatusInternalServerError)
 		return
@@ -224,11 +238,12 @@ func authCtx(r *http.Request) context.Context {
 }
 
 func (a *App) journey(w http.ResponseWriter, r *http.Request) {
-	journey, err := a.client.Journey(authCtx(r))
+	project := a.effectiveProject(authCtx(r), r)
+	journey, err := a.client.Journey(authCtx(r), project)
 	if a.apiFailure(w, r, err) {
 		return
 	}
-	coverage, err := a.client.Coverage(authCtx(r))
+	coverage, err := a.client.Coverage(authCtx(r), project)
 	if a.apiFailure(w, r, err) {
 		return
 	}
@@ -242,7 +257,6 @@ func (a *App) journey(w http.ResponseWriter, r *http.Request) {
 			filters[key] = values[0]
 		}
 	}
-	projects := a.projectList(authCtx(r))
 	head := ""
 	dirty := false
 	// Dev status is optional: any error just hides the panel.
@@ -250,7 +264,7 @@ func (a *App) journey(w http.ResponseWriter, r *http.Request) {
 		head, dirty = source.Head, source.Dirty
 	}
 	a.renderPage(w, r, http.StatusOK, "Journey",
-		views.JourneyPage(journey, coverage, q.Get("service"), filters, strings.TrimSpace(q.Get("q")), q.Get("node"), head, dirty, a.csrf, len(projects) > 0))
+		views.JourneyPage(journey, coverage, q.Get("service"), filters, strings.TrimSpace(q.Get("q")), q.Get("node"), head, dirty, a.csrf))
 }
 
 func (a *App) rebuildSource(w http.ResponseWriter, r *http.Request) {
@@ -310,7 +324,7 @@ func (a *App) runs(w http.ResponseWriter, r *http.Request) {
 	if ref != "" {
 		params.Set("ref", ref)
 	}
-	if project := currentProject(r); project != "" {
+	if project := a.effectiveProject(authCtx(r), r); project != "" {
 		params.Set("project", project)
 	}
 	params.Set("limit", strconv.Itoa(limit))
@@ -319,7 +333,37 @@ func (a *App) runs(w http.ResponseWriter, r *http.Request) {
 	if a.apiFailure(w, r, err) {
 		return
 	}
-	a.renderPage(w, r, http.StatusOK, "Runs", views.RunsPage(runs, total, limit, offset, status, label, ref))
+	a.renderPage(w, r, http.StatusOK, "Runs", views.RunsPage(runs, total, limit, offset, status, label, ref, a.refOptions(authCtx(r), a.effectiveProject(authCtx(r), r), ref)))
+}
+
+// refOptions lists a project's branches and tags for the console filter, and
+// keeps a temporarily missing value selectable. Errors hide the list.
+func (a *App) refOptions(ctx context.Context, project, selected string) []string {
+	if project == "" {
+		return nil
+	}
+	refs, err := a.client.Refs(ctx, project)
+	if err != nil {
+		return nil
+	}
+	options := make([]string, 0, len(refs.Branches)+len(refs.Tags)+1)
+	seen := map[string]bool{}
+	add := func(name string) {
+		if name != "" && !seen[name] {
+			seen[name] = true
+			options = append(options, name)
+		}
+	}
+	if selected != "" {
+		add(selected)
+	}
+	for _, name := range refs.Branches {
+		add(name)
+	}
+	for _, name := range refs.Tags {
+		add(name)
+	}
+	return options
 }
 
 func (a *App) run(w http.ResponseWriter, r *http.Request) {
@@ -489,7 +533,7 @@ func (a *App) trend(w http.ResponseWriter, r *http.Request) {
 	if ref != "" {
 		params.Set("ref", ref)
 	}
-	if project := currentProject(r); project != "" {
+	if project := a.effectiveProject(authCtx(r), r); project != "" {
 		params.Set("project", project)
 	}
 	bucketsData, err := a.client.Trend(authCtx(r), params.Encode())
@@ -513,7 +557,7 @@ func (a *App) flakes(w http.ResponseWriter, r *http.Request) {
 	if ref != "" {
 		params.Set("ref", ref)
 	}
-	if project := currentProject(r); project != "" {
+	if project := a.effectiveProject(authCtx(r), r); project != "" {
 		params.Set("project", project)
 	}
 	flakes, err := a.client.Flakes(authCtx(r), params.Encode())
@@ -524,12 +568,12 @@ func (a *App) flakes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) scenarios(w http.ResponseWriter, r *http.Request) {
-	scenarios, err := a.client.Scenarios(authCtx(r))
+	scenarios, err := a.client.Scenarios(authCtx(r), a.effectiveProject(authCtx(r), r))
 	if a.apiFailure(w, r, err) {
 		return
 	}
 	a.renderPage(w, r, http.StatusOK, "Scenarios",
-		views.ScenariosPage(scenarios, r.URL.Query().Get("written"), len(a.projectList(authCtx(r))) > 0))
+		views.ScenariosPage(scenarios, r.URL.Query().Get("written")))
 }
 
 func (a *App) authorForm(w http.ResponseWriter, r *http.Request) {

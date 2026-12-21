@@ -16,6 +16,7 @@ import (
 	"github.com/denisaditya0/gokata/report"
 	"github.com/denisaditya0/gokata/runner"
 	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/suite"
 	"github.com/denisaditya0/gokata/workspace"
 )
 
@@ -88,6 +89,10 @@ type LocalRunner struct {
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
 	clocks map[string]*runClock
+
+	modelMu   sync.Mutex
+	modelSHA  string
+	modelData suite.Model
 }
 
 // runOptions is resolved per run: checkout config overrides server flags in

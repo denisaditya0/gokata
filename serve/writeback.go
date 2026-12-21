@@ -22,8 +22,13 @@ type ScenarioWrite struct {
 
 var scenarioFilePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+\.ya?ml$`)
 
-func (s *Server) listScenarios(w http.ResponseWriter, _ *http.Request) {
-	data, err := redactJSON(s.Model.Scenarios)
+func (s *Server) listScenarios(w http.ResponseWriter, r *http.Request) {
+	model, err := s.projectModel(r)
+	if err != nil {
+		writeModelError(w, err)
+		return
+	}
+	data, err := redactJSON(model.Scenarios)
 	if err != nil {
 		writeInternalError(w, err)
 		return

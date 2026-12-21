@@ -14,6 +14,7 @@ import (
 	"github.com/denisaditya0/gokata/graph"
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
+	"github.com/denisaditya0/gokata/workspace"
 )
 
 type fakeAPI struct {
@@ -27,6 +28,7 @@ type fakeAPI struct {
 	runStatus      string
 	eventHold      bool
 	runsQuery      url.Values
+	journeyProject string
 }
 
 func (f *fakeAPI) status() string {
@@ -49,9 +51,14 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch {
 	case path == "/v1/suite/journey":
+		f.journeyProject = r.URL.Query().Get("project")
+		name := "Login"
+		if f.journeyProject != "" {
+			name = "Login-" + f.journeyProject
+		}
 		f.writeJSON(w, graph.Journey{
 			Scenarios: []graph.Scenario{{
-				Name: "Login", Service: "auth", Services: []string{"auth"},
+				Name: name, Service: "auth", Services: []string{"auth"},
 				Labels: []string{"tier:smoke"}, LabelGroups: map[string][]string{"tier": {"smoke"}},
 				Steps: []graph.Step{{Node: "n1", Service: "auth", Endpoint: "login", Condition: "success",
 					Asserts: []suite.Assert{{Kind: "status", Expected: 200}}}},
@@ -143,9 +150,15 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, f.scenarioBody)
 	case path == "/v1/scenarios":
-		f.writeJSON(w, []suite.Scenario{{Name: "Login", Service: "auth", Steps: []suite.Step{
+		name := "Login"
+		if project := r.URL.Query().Get("project"); project != "" {
+			name = "Login-" + project
+		}
+		f.writeJSON(w, []suite.Scenario{{Name: name, Service: "auth", Steps: []suite.Step{
 			{Service: "auth", Endpoint: "login", Condition: "success"},
 		}}})
+	case strings.HasPrefix(path, "/v1/projects/") && strings.HasSuffix(path, "/refs"):
+		f.writeJSON(w, workspace.Refs{Default: "main", Branches: []string{"main", "feat/x"}, Tags: []string{"v1"}})
 	case path == "/v1/projects":
 		f.writeJSON(w, []string{"alpha", "beta"})
 	default:
@@ -209,17 +222,63 @@ func postForm(t *testing.T, handler http.Handler, path string, form url.Values, 
 	return rec
 }
 
-func TestSuitePagesSayTheyUseTheServerModel(t *testing.T) {
-	_, server := newTestApp(t)
+func TestSuitePagesFollowTheSelectedProject(t *testing.T) {
+	api, server := newTestApp(t)
 	app := New(server.URL)
 	for _, path := range []string{"/", "/scenarios"} {
-		rec := getPage(t, app, path, "")
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: projectCookie, Value: "beta"})
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("GET %s = %d", path, rec.Code)
+			t.Fatalf("GET %s = %d %s", path, rec.Code, rec.Body.String())
 		}
-		if !strings.Contains(rec.Body.String(), "local suite model") {
-			t.Errorf("GET %s does not say which model it renders", path)
+		if strings.Contains(rec.Body.String(), "local suite model") {
+			t.Errorf("GET %s still carries the old server-model notice", path)
 		}
+	}
+	if api.journeyProject != "beta" {
+		t.Errorf("journey requested project %q, want beta", api.journeyProject)
+	}
+	rec := getPageWithCookie(t, app, "/scenarios", projectCookie, "beta")
+	if !strings.Contains(rec.Body.String(), "Login-beta") {
+		t.Error("scenarios did not load the project's model")
+	}
+}
+
+func getPageWithCookie(t *testing.T, handler http.Handler, path, name, value string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.AddCookie(&http.Cookie{Name: name, Value: value})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestConsoleDefaultsToFirstProject(t *testing.T) {
+	api, server := newTestApp(t)
+	rec := getPage(t, New(server.URL), "/", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("journey = %d", rec.Code)
+	}
+	if api.journeyProject != "alpha" {
+		t.Errorf("journey requested project %q, want the first configured one", api.journeyProject)
+	}
+}
+
+func TestRunsOfferProjectRefs(t *testing.T) {
+	_, server := newTestApp(t)
+	app := New(server.URL)
+	req := httptest.NewRequest(http.MethodGet, "/runs", nil)
+	req.AddCookie(&http.Cookie{Name: projectCookie, Value: "beta"})
+	rec := httptest.NewRecorder()
+	app.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("runs = %d %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `name="ref"`) || !strings.Contains(body, `value="feat/x"`) {
+		t.Errorf("ref filter is not the project's list")
 	}
 }
 

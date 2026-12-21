@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/suite"
 	"github.com/denisaditya0/gokata/workspace"
 )
 
@@ -217,6 +218,20 @@ func (p *Projects) ResolveProject(name string) (string, error) {
 		return "", fmt.Errorf("%w %q", ErrUnknownProject, name)
 	}
 	return name, nil
+}
+
+// DefaultBranch implements ProjectDefaults.
+// Model implements ProjectModelLoader.
+func (p *Projects) Model(ctx context.Context, project string) (suite.Model, error) {
+	runner, ok := p.byName[project]
+	if !ok {
+		return suite.Model{}, fmt.Errorf("%w %q", ErrUnknownProject, project)
+	}
+	loader, ok := runner.(ProjectModelLoader)
+	if !ok {
+		return suite.Model{}, fmt.Errorf("serve: project %q cannot load a suite model", project)
+	}
+	return loader.Model(ctx, project)
 }
 
 // Refs implements ProjectRefs.

@@ -18,6 +18,7 @@ import (
 	"github.com/denisaditya0/gokata/store"
 	"github.com/denisaditya0/gokata/suite"
 	"github.com/denisaditya0/gokata/trend"
+	"github.com/denisaditya0/gokata/workspace"
 )
 
 // Client is a thin REST client. All methods bound response sizes and accept a
@@ -143,16 +144,31 @@ func (c *Client) Rebuild(ctx context.Context) (int, string, string, error) {
 	return resp.StatusCode, strings.TrimSpace(string(body)), resp.Header.Get("WWW-Authenticate"), err
 }
 
-func (c *Client) Journey(ctx context.Context) (graph.Journey, error) {
+func (c *Client) Journey(ctx context.Context, project string) (graph.Journey, error) {
 	var journey graph.Journey
-	_, err := c.getJSON(ctx, "/v1/suite/journey", &journey)
+	_, err := c.getJSON(ctx, withProject("/v1/suite/journey", project), &journey)
 	return journey, err
 }
 
-func (c *Client) Coverage(ctx context.Context) (graph.Coverage, error) {
+func (c *Client) Coverage(ctx context.Context, project string) (graph.Coverage, error) {
 	var coverage graph.Coverage
-	_, err := c.getJSON(ctx, "/v1/suite/coverage", &coverage)
+	_, err := c.getJSON(ctx, withProject("/v1/suite/coverage", project), &coverage)
 	return coverage, err
+}
+
+// Refs lists a project's branches and tags for the console's ref filter.
+func (c *Client) Refs(ctx context.Context, project string) (workspace.Refs, error) {
+	var refs workspace.Refs
+	path := "/v1/projects/" + url.PathEscape(project) + "/refs"
+	_, err := c.getJSON(ctx, path, &refs)
+	return refs, err
+}
+
+func withProject(path, project string) string {
+	if project == "" {
+		return path
+	}
+	return path + "?project=" + url.QueryEscape(project)
 }
 
 // Runs returns a page of runs and the total count from X-Total-Count.
@@ -242,9 +258,9 @@ func (c *Client) Flakes(ctx context.Context, query string) ([]trend.Flake, error
 	return payload.Flakes, err
 }
 
-func (c *Client) Scenarios(ctx context.Context) ([]suite.Scenario, error) {
+func (c *Client) Scenarios(ctx context.Context, project string) ([]suite.Scenario, error) {
 	var scenarios []suite.Scenario
-	_, err := c.getJSON(ctx, "/v1/scenarios", &scenarios)
+	_, err := c.getJSON(ctx, withProject("/v1/scenarios", project), &scenarios)
 	return scenarios, err
 }
 

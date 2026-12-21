@@ -148,6 +148,10 @@ scoped to one repository.
   so client test code cannot read them.
 - A project's `repo` is its identity. Changing it means a new project name;
   history does not follow.
+- `branch` also supplies the suite model the console shows: `?project=<name>`
+  loads it from that branch's checkout, cached by commit, so a branch advance
+  reloads. Without `branch`, suite pages for that project return an error rather
+  than an empty model.
 - `--repo` still works for one repository (implicit project `default`) and keeps
   using the ambient key or agent. `--dev` remains single-repository.
 

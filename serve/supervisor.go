@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/denisaditya0/gokata/store"
+	"github.com/denisaditya0/gokata/suite"
 	"github.com/denisaditya0/gokata/workspace"
 )
 
@@ -299,6 +300,11 @@ func (s *Supervisor) ResolveProject(name string) (string, error) {
 }
 
 func (s *Supervisor) Names() []string { return s.projects.Names() }
+
+// Model implements ProjectModelLoader.
+func (s *Supervisor) Model(ctx context.Context, project string) (suite.Model, error) {
+	return s.projects.Model(ctx, project)
+}
 
 func (s *Supervisor) Refs(ctx context.Context, project string, refresh bool) (workspace.Refs, error) {
 	return s.projects.Refs(ctx, project, refresh)

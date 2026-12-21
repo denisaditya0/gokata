@@ -134,8 +134,13 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 // getJourney exposes the redacted journey projection for the web app.
-func (s *Server) getJourney(w http.ResponseWriter, _ *http.Request) {
-	data, err := s.projections.journeyBytes(s.Model, func(model suite.Model) ([]byte, error) {
+func (s *Server) getJourney(w http.ResponseWriter, r *http.Request) {
+	model, err := s.projectModel(r)
+	if err != nil {
+		writeModelError(w, err)
+		return
+	}
+	data, err := s.projections.journeyBytes(model, func(model suite.Model) ([]byte, error) {
 		return render.JourneyJSON(graph.BuildJourney(model))
 	})
 	if err != nil {
@@ -148,8 +153,13 @@ func (s *Server) getJourney(w http.ResponseWriter, _ *http.Request) {
 
 // getCoverage exposes the suite-only coverage matrix (K002/K008/K003) for
 // the console's coverage-gap view. It is a projection, not live traffic.
-func (s *Server) getCoverage(w http.ResponseWriter, _ *http.Request) {
-	data, err := s.projections.coverageBytes(s.Model, func(model suite.Model) ([]byte, error) {
+func (s *Server) getCoverage(w http.ResponseWriter, r *http.Request) {
+	model, err := s.projectModel(r)
+	if err != nil {
+		writeModelError(w, err)
+		return
+	}
+	data, err := s.projections.coverageBytes(model, func(model suite.Model) ([]byte, error) {
 		return redactJSON(graph.BuildCoverage(model))
 	})
 	if err != nil {
@@ -161,7 +171,12 @@ func (s *Server) getCoverage(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) getModel(w http.ResponseWriter, r *http.Request) {
-	data, err := s.Model.RedactedJSON()
+	model, err := s.projectModel(r)
+	if err != nil {
+		writeModelError(w, err)
+		return
+	}
+	data, err := model.RedactedJSON()
 	if err != nil {
 		writeInternalError(w, err)
 		return
@@ -170,13 +185,23 @@ func (s *Server) getModel(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-func (s *Server) getMindmap(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) getMindmap(w http.ResponseWriter, r *http.Request) {
+	model, err := s.projectModel(r)
+	if err != nil {
+		writeModelError(w, err)
+		return
+	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte(events.RedactText(render.MindmapMermaid(graph.BuildMindmap(s.Model)))))
+	_, _ = w.Write([]byte(events.RedactText(render.MindmapMermaid(graph.BuildMindmap(model)))))
 }
 
-func (s *Server) getKeywords(w http.ResponseWriter, _ *http.Request) {
-	data, err := redactJSON(s.Model.Keywords)
+func (s *Server) getKeywords(w http.ResponseWriter, r *http.Request) {
+	model, err := s.projectModel(r)
+	if err != nil {
+		writeModelError(w, err)
+		return
+	}
+	data, err := redactJSON(model.Keywords)
 	if err != nil {
 		writeInternalError(w, err)
 		return

@@ -182,7 +182,7 @@ func SourcePanel(head string, dirty bool, csrf string) templ.Component {
 	})
 }
 
-func JourneyPage(j graph.Journey, cov graph.Coverage, service string, filters map[string]string, search, selectedNode string, head string, dirty bool, csrf string, serverModelOnly bool) templ.Component {
+func JourneyPage(j graph.Journey, cov graph.Coverage, service string, filters map[string]string, search, selectedNode string, head string, dirty bool, csrf string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -199,12 +199,6 @@ func JourneyPage(j graph.Journey, cov graph.Coverage, service string, filters ma
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		if serverModelOnly {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<p class=\"mb-4 rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground\">This page renders the server's local suite model. Run history follows the project switcher; a project's own suite model is not loaded yet.</p>")
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-		}
 		templ_7745c5c3_Err = Dashboard(j, cov, service, filters, search, selectedNode).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err

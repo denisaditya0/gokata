@@ -249,7 +249,7 @@ func runServe(args []string) int {
 	}
 	model := suite.BuildModel(parsed)
 	if scan, scanErr := astx.ScanDir(*steps); scanErr == nil {
-		model.Keywords = astxKeywords(scan.Keywords)
+		model.Keywords = astx.ModelKeywords(scan.Keywords)
 	} else {
 		fmt.Fprintf(os.Stderr, "serve: keyword scan: %v\n", scanErr)
 	}
@@ -571,7 +571,7 @@ func runSuite(args []string) int {
 			fmt.Fprintf(os.Stderr, "suite: %v\n", err)
 			return 1
 		}
-		model.Keywords = astxKeywords(scan.Keywords)
+		model.Keywords = astx.ModelKeywords(scan.Keywords)
 	}
 	if eventsPath != "" {
 		records, err := events.ReadFile(eventsPath)
@@ -589,53 +589,4 @@ func runSuite(args []string) int {
 	}
 	fmt.Println(string(data))
 	return 0
-}
-
-// astxKeywords converts static extraction into the suite-model shape (the
-// declared condition list wins over the literal cases, per D11).
-func astxKeywords(in []astx.Keyword) []suite.Keyword {
-	out := make([]suite.Keyword, 0, len(in))
-	for _, k := range in {
-		conditions := k.EffectiveConditions()
-		out = append(out, suite.Keyword{
-			Service:    k.Service,
-			Endpoint:   k.Endpoint,
-			Conditions: conditions,
-			Requires:   k.Requires,
-			Produces:   k.Produces,
-			Fixtures:   k.Fixtures,
-			Asserts:    astxAsserts(k.Asserts),
-			Branches:   astxBranches(k.Branches),
-			Source:     k.Source,
-		})
-	}
-	return out
-}
-
-func astxAsserts(in []astx.Assert) []suite.Assert {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]suite.Assert, len(in))
-	for i, a := range in {
-		out[i] = suite.Assert{Kind: a.Kind, Path: a.Path, Expected: a.Expected}
-	}
-	return out
-}
-
-func astxBranches(in []astx.Branch) []suite.Branch {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]suite.Branch, len(in))
-	for i, b := range in {
-		out[i] = suite.Branch{
-			Condition: b.Condition,
-			Requires:  b.Requires,
-			Produces:  b.Produces,
-			Fixtures:  b.Fixtures,
-			Asserts:   astxAsserts(b.Asserts),
-		}
-	}
-	return out
 }
