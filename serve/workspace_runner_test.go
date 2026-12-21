@@ -166,9 +166,13 @@ func TestWorkspaceRunnerRunsByRef(t *testing.T) {
 	if err != nil {
 		t.Fatalf("timings artifact missing: %v", err)
 	}
-	for _, phase := range []string{"validating", "provisioning", "building", "running", "collecting", "total"} {
-		if !strings.Contains(string(timings), `"`+phase+`"`) {
-			t.Errorf("timings missing %q: %s", phase, timings)
+	for _, key := range []string{
+		`"validating"`, `"provisioning"`, `"building"`, `"running"`, `"collecting"`,
+		`"total_ms"`, `"fetch_ms"`, `"worktree_ms"`, `"cache_hit"`,
+		`"setup_ms"`, `"execute_wall_ms"`, `"events_ms"`, `"report_ms"`, `"artifacts_ms"`,
+	} {
+		if !strings.Contains(string(timings), key) {
+			t.Errorf("timings missing %s: %s", key, timings)
 		}
 	}
 }

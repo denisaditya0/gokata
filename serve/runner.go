@@ -171,6 +171,8 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 
 	storeCtx := context.WithoutCancel(runCtx)
 	machine := runner.New()
+	tel := workspace.NewTelemetry()
+	runCtx = workspace.WithTelemetry(runCtx, tel)
 	opts := runOptions{
 		eventsOwner: r.EventsOwner, dataSource: r.DataSource,
 		dataEnv: r.DataEnv, runContext: r.RunContext,
@@ -282,10 +284,10 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 	}
-	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates, machine, timings)
+	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates, machine, timings, tel)
 }
 
-func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine, timings *runTimings) error {
+func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine, timings *runTimings, tel *workspace.Telemetry) error {
 	storeCtx := context.WithoutCancel(runCtx)
 	timings.mark("building")
 	if templates != nil {
@@ -358,9 +360,11 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 	if err := r.advance(storeCtx, &run, machine, runner.Running); err != nil {
 		return r.fail(storeCtx, runCtx, run, machine, err)
 	}
+	processStart := time.Now()
 	result, err := (executor.Cmd{}).Execute(runCtx, executor.Request{
 		Binary: binary, Args: args, Env: env, Dir: dir, KillGrace: r.KillGrace,
 	})
+	processEnd := time.Now()
 	timings.mark("running")
 	if err := r.advance(storeCtx, &run, machine, runner.Collecting); err != nil {
 		return r.fail(storeCtx, runCtx, run, machine, err)
@@ -376,9 +380,19 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 	if data, readErr := os.ReadFile(eventsPath); readErr == nil {
 		_ = r.Store.PutArtifact(storeCtx, run.ID, "events.jsonl", data)
 	}
+	timings.mark("events")
 	if data, readErr := os.ReadFile(reportPath); readErr == nil {
 		_ = r.Store.PutArtifact(storeCtx, run.ID, "ginkgo.json", data)
+		setup, busy, wall, teardown, slowest := executionStages(data, processStart, processEnd)
+		timings.set("setup_ms", setup)
+		timings.set("execute_busy_ms", busy)
+		timings.set("execute_wall_ms", wall)
+		timings.set("teardown_ms", teardown)
+		if len(slowest) > 0 {
+			timings.set("slowest_specs", slowest)
+		}
 	}
+	timings.mark("report")
 	status := "error"
 	if err == nil {
 		status = "failed"
@@ -407,8 +421,8 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 		status = string(runner.TimedOut)
 		_ = r.Store.PutArtifact(storeCtx, run.ID, "timeout.txt", []byte(timeoutText(runCtx)))
 	}
-	timings.mark("collecting")
-	if data, jsonErr := json.MarshalIndent(timings.snapshot(), "", "  "); jsonErr == nil {
+	timings.mark("artifacts")
+	if data, jsonErr := json.MarshalIndent(timings.report(tel.Snapshot()), "", "  "); jsonErr == nil {
 		_ = r.Store.PutArtifact(storeCtx, run.ID, "timings.json", data)
 	}
 	return r.finish(storeCtx, run, machine, status, err)

@@ -9,6 +9,7 @@ func TestTimedOutFromBuildPhases(t *testing.T) {
 	for _, steps := range [][]State{
 		{Validating, Provisioning, TimedOut},
 		{Validating, Provisioning, Building, TimedOut},
+		{Validating, Provisioning, Building, Running, Collecting, TimedOut},
 	} {
 		m := New()
 		for _, step := range steps {

@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/denisaditya0/gokata/secrets"
 )
@@ -131,9 +132,11 @@ func (w *Workspace) Checkout(ctx context.Context, url, ref string, auth Auth) (s
 		needFetch = git(ctx, w.Root, "-C", mirror, "cat-file", "-e", name+"^{commit}") != nil
 	}
 	if needFetch {
+		fetchStart := time.Now()
 		if err := w.fetch(ctx, mirror, url, auth); err != nil {
 			return "", "", err
 		}
+		record(ctx, "fetch_ms", time.Since(fetchStart).Milliseconds())
 	}
 	sha, err := w.resolveRef(ctx, mirror, name, isCommit)
 	if err != nil {
@@ -156,10 +159,12 @@ func (w *Workspace) Checkout(ctx context.Context, url, ref string, auth Auth) (s
 		return "", "", fmt.Errorf("workspace: create checkouts: %w", err)
 	}
 	_ = git(ctx, w.Root, "-C", mirror, "worktree", "prune")
+	worktreeStart := time.Now()
 	if err := git(ctx, w.Root, "-C", mirror, "worktree", "add", "--detach", path, sha); err != nil {
 		_ = os.RemoveAll(path)
 		return "", "", fmt.Errorf("workspace: worktree %s: %w", sha, err)
 	}
+	record(ctx, "worktree_ms", time.Since(worktreeStart).Milliseconds())
 	return path, sha, nil
 }
 
@@ -268,8 +273,10 @@ func (w *Workspace) build(ctx context.Context, repo, checkout, cacheID, pkg stri
 	mu.Lock()
 	defer mu.Unlock()
 	if _, err := os.Stat(bin); err == nil {
+		record(ctx, "build_cache_hit", true)
 		return bin, nil
 	}
+	record(ctx, "build_cache_hit", false)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", fmt.Errorf("workspace: create bin: %w", err)
 	}

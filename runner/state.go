@@ -27,7 +27,7 @@ var next = map[State][]State{
 	Provisioning: {Building, Error, TimedOut, Cancelled},
 	Building:     {Running, Error, TimedOut, Cancelled},
 	Running:      {Collecting, Passed, Failed, TimedOut, Error, Cancelled},
-	Collecting:   {Passed, Failed, Error, Cancelled},
+	Collecting:   {Passed, Failed, TimedOut, Error, Cancelled},
 }
 
 // Terminal reports whether a state ends a run.

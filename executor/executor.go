@@ -141,9 +141,15 @@ func (Cmd) Execute(ctx context.Context, req Request) (Result, error) {
 		readers.Wait()
 		close(collected)
 	}()
+	// A clean exit drains fully: output must not be truncated just because it
+	// is large. Only a stopped process gets a short collection window.
+	window := 30 * time.Second
+	if terminated {
+		window = 250 * time.Millisecond
+	}
 	select {
 	case <-collected:
-	case <-time.After(250 * time.Millisecond):
+	case <-time.After(window):
 		_ = stdoutR.Close()
 		_ = stderrR.Close()
 		<-collected

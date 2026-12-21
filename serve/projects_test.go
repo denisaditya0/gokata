@@ -348,6 +348,37 @@ func TestRunRequestTimeoutValidation(t *testing.T) {
 	}
 }
 
+func TestExecutionStagesSplitTheSuiteWallTime(t *testing.T) {
+	processStart := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
+	processEnd := processStart.Add(10 * time.Second)
+	raw := []byte(`{"SpecReports":[
+		{"LeafNodeText":"A","StartTime":"2026-12-20T10:00:02Z","RunTime":3000000000},
+		{"LeafNodeText":"B","StartTime":"2026-12-20T10:00:05Z","RunTime":2000000000}]}`)
+
+	setup, busy, wall, teardown, slowest := executionStages(raw, processStart, processEnd)
+	if setup != 2000 {
+		t.Errorf("setup = %d, want 2000", setup)
+	}
+	if busy != 5000 {
+		t.Errorf("busy = %d, want 5000", busy)
+	}
+	if wall != 5000 {
+		t.Errorf("wall = %d, want 5000", wall)
+	}
+	if teardown != 3000 {
+		t.Errorf("teardown = %d, want 3000", teardown)
+	}
+	if len(slowest) != 2 || slowest[0].Name != "A" || slowest[0].MS != 3000 {
+		t.Errorf("slowest = %+v", slowest)
+	}
+}
+
+func TestExecutionStagesToleratesMissingReport(t *testing.T) {
+	if setup, busy, wall, teardown, slowest := executionStages(nil, time.Now(), time.Now()); setup != 0 || busy != 0 || wall != 0 || teardown != 0 || slowest != nil {
+		t.Errorf("empty report produced %d/%d/%d/%d %v", setup, busy, wall, teardown, slowest)
+	}
+}
+
 func TestTimingsEndpoint(t *testing.T) {
 	st, err := store.NewFS(t.TempDir())
 	if err != nil {

@@ -27,6 +27,11 @@ func TestHelperProcess(t *testing.T) {
 	case "partial":
 		fmt.Println("before timeout")
 		time.Sleep(3 * time.Second)
+	case "large":
+		chunk := strings.Repeat("x", 1023)
+		for i := 0; i < 512; i++ {
+			fmt.Println(chunk)
+		}
 	case "envcheck":
 		for _, name := range []string{"GOKATA_AUTH_PASSWORD", "GOKATA_GIT_TOKEN_FILE", "GIT_ASKPASS", "GIT_SSH_COMMAND"} {
 			if os.Getenv(name) != "" {
@@ -104,6 +109,16 @@ func TestExecuteTerminatesOnDeadline(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("termination took %s", elapsed)
+	}
+}
+
+func TestCmdKeepsLargeOutputOnCleanExit(t *testing.T) {
+	result, err := (Cmd{}).Execute(context.Background(), helperRequest("large", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(result.Stdout); got < 512*1024 {
+		t.Errorf("stdout = %d bytes, want at least 512KB", got)
 	}
 }
 

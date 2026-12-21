@@ -842,9 +842,18 @@ SIGKILLs. On Windows the tree is ended with `taskkill /T /F`.
 **Live deadline and timings (1.2.2).** `POST /v1/runs/{id}/deadline` with
 `{"timeout":"45m"}` or `{"extend":"10m"}` changes a live run's limit, bounded by
 `--max-run-timeout`; the response carries the limit and what remains. Every run
-also writes `timings.json` (validating, provisioning, building, running,
-collecting, total, milliseconds) and `GET /v1/runs/{id}/timings` returns it, so
-"why did this take 15 minutes" is answerable after the fact.
+writes `timings.json` and `GET /v1/runs/{id}/timings` returns it:
+
+- `validating` — suite-model checks;
+- `provisioning` — total, plus `fetch_ms` and `worktree_ms`;
+- `building` — total and `cache_hit`;
+- `running` — total, split into `setup_ms`, `execute_wall_ms`,
+  `execute_busy_ms`, `teardown_ms` from the report's spec start times;
+- `collecting` — total, split into `events_ms`, `report_ms`, `artifacts_ms`;
+- `slowest_specs` — the five longest specs.
+
+Execution stages are derived from Ginkgo's own report, never from client
+instrumentation; suite setup and teardown are the gaps around the spec span.
 
 **Test outcome ≠ infra outcome** — CI and the dashboard must treat them
 differently (a red build is not the same as a broken runner).
