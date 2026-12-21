@@ -74,6 +74,9 @@ type Finding struct {
 type Scan struct {
 	Keywords []Keyword `json:"keywords"`
 	Findings []Finding `json:"findings,omitempty"`
+	// Services lists every service directory that contains Go source, including
+	// directories with no Execute* method (K005).
+	Services []string `json:"services,omitempty"`
 }
 
 // ScanDir walks root and extracts every Execute* method as a keyword.
@@ -82,6 +85,7 @@ func ScanDir(root string) (*Scan, error) {
 	scan := &Scan{}
 	fset := token.NewFileSet()
 	declared := map[string][]string{} // service\x00endpoint -> conditions
+	services := map[string]bool{}
 
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -90,11 +94,17 @@ func ScanDir(root string) (*Scan, error) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		return scanFile(scan, declared, fset, path, filepath.Base(filepath.Dir(path)))
+		service := filepath.Base(filepath.Dir(path))
+		services[service] = true
+		return scanFile(scan, declared, fset, path, service)
 	})
 	if err != nil {
 		return nil, err
 	}
+	for name := range services {
+		scan.Services = append(scan.Services, name)
+	}
+	sort.Strings(scan.Services)
 
 	// Declarations may live in another file of the same package (usually
 	// init.go), so they are applied after the whole walk.

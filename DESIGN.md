@@ -736,8 +736,8 @@ finished stream with astx detail offline. Events carry the step identity
 | `K001` | error | keyword declares a condition with no implemented branch *(needs declared conditions — see D11)* |
 | `K002` | warning | keyword registered but referenced by no scenario (dead detail) |
 | `K003` | warning | keyword produces a context key no scenario consumes |
-| `K004` | error | keyword requires a fixture key no scenario's `data:` provides |
-| `K005` | error | service registered with no keywords |
+| `K004` | error | keyword requires a fixture key no scenario's `data:` provides *(only when at least one scenario selects a fixture block; a hook-based suite gets `W104`)* |
+| `K005` | error | service directory contains Go source but no `Execute*` method |
 | `K006` | error | raw Gomega (`Expect`/`gomega.`) inside keyword code - must use `validate.*` or `checks.Assert(check, fn)` *(custom validators belong in top-level `validate`; no escape hatch is implemented)* |
 | `K007` | warning | not statically analyzable: non-literal `case`, unnamed condition parameter, or nested `switch` on the condition — declare conditions with `RegisterConditions` |
 | `K008` | warning | branch condition is not referenced by any scenario (dead condition) |
@@ -753,7 +753,7 @@ finished stream with astx detail offline. Events carry the step identity
 | `W105` | warning | step reads a context key before any step *in this scenario* produces it (ordering smell, not a typo) |
 | `E005` | error | duplicate scenario name (fixture lookup is name-keyed) |
 | `E006` | error | label namespace undeclared in `gokata.yml`, or value violates its `enum`/`pattern` *(message lists valid values)* |
-| `E007` | error | data file references `${VAR}` not present in the run environment |
+| `E007` | error *(validate-time)* | data file references `${VAR}` not present in the run environment — reported by `validate`/`secrets`, not by `gokata lint` |
 | `W101` | warning | scenario declares no labels → never matches any run filter |
 | `W103` | warning | explicit `data:` key declared but no matching block exists in any `tests/data/**/*.yaml` (0.7.5; skipped when `data.source: hooks`) |
 | `W104` | warning | scenario reads test data (`TestContext.TD*`, static via AST) but selects no fixture: no `data:` key, no `fixture`/`data` label, and no block named after the scenario (0.7.5; skipped when `data.source: hooks`) |

@@ -648,6 +648,83 @@ scenarios:
 	}
 }
 
+func TestKeywordFixtureKeyNoScenarioProvidesIsK004(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `package a
+func (s Steps) ExecuteX(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		_ = ctx.TDString("ghost")
+	}
+}`,
+		"scenarios/a.yml": `scenarios:
+  - scenario: uses fixture
+    labels: {stage: [sit]}
+    data: known
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+		"tests/data/sit.yaml": `known:
+  id: 1
+`,
+	})
+	f := mustFind(t, r, "K004")
+	if f.Severity != Error || !strings.Contains(f.Message, "ghost") {
+		t.Errorf("K004 = %+v, want error mentioning ghost", f)
+	}
+}
+
+func TestFixturelessSuiteSkipsK004(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `package a
+func (s Steps) ExecuteX(condition string) {
+	ctx := Ctx()
+	switch condition {
+	case "ok":
+		_ = ctx.TDString("ghost")
+	}
+}`,
+		"scenarios/a.yml": `scenarios:
+  - scenario: reads data
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	})
+	if hasCode(r, "K004") {
+		t.Errorf("fixture-less suite must not report K004:\n%s", r.Text())
+	}
+	if !hasCode(r, "W104") {
+		t.Errorf("fixture-less suite should report W104:\n%s", r.Text())
+	}
+}
+
+func TestServiceWithoutKeywordsIsK005(t *testing.T) {
+	r := lintTemp(t, map[string]string{
+		"steps/a/kw.go": `package a
+func (s Steps) ExecuteX(condition string) {
+	switch condition {
+	case "ok":
+	}
+}`,
+		"steps/empty/init.go": `package empty
+
+func init() {}
+`,
+		"scenarios/a.yml": `scenarios:
+  - scenario: uses x
+    labels: {stage: [sit]}
+    steps:
+      - {endpoint: x, service: a, condition: ok}
+`,
+	})
+	f := mustFind(t, r, "K005")
+	if f.Where != "empty" || !strings.Contains(f.Message, "empty") {
+		t.Errorf("K005 = %+v, want the service name", f)
+	}
+}
+
 // --- helpers ---
 
 func lintTempCfg(t *testing.T, files map[string]string, cfg *config.Config) *Report {

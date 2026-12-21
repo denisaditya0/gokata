@@ -77,9 +77,14 @@ func RunPathsWithConfig(scenariosDir, stepsDir string, cfg *config.Config) (*Rep
 	report := Run(suite.BuildModel(scenarios), scan, cfg)
 	if cfg.Data.Source != "hooks" {
 		dataDir := filepath.Join(root, "tests", "data")
-		keys := loadDataKeys(dataDir)
+		blocks := loadDataBlocks(dataDir)
+		keys := make(map[string]bool, len(blocks))
+		for name := range blocks {
+			keys[name] = true
+		}
 		checkDataKeys(report, scenarios, keys, dataDir)
 		checkFixtureReads(report, scenarios, scan, keys)
+		checkKeywordFixtures(report, scenarios, scan, blocks)
 	}
 	if cfg.Authoring.Source == "go" {
 		return report, nil // no YAML/Go drift to check
@@ -200,9 +205,10 @@ func registeredScenarios(dir string) map[string]bool {
 	return out
 }
 
-// loadDataKeys collects top-level fixture blocks from every env file.
-func loadDataKeys(dataDir string) map[string]bool {
-	keys := map[string]bool{}
+// loadDataBlocks collects every fixture block from every env file, keyed by
+// block name (the value a scenario selects) and holding the block's keys.
+func loadDataBlocks(dataDir string) map[string]map[string]bool {
+	blocks := map[string]map[string]bool{}
 	_ = filepath.WalkDir(dataDir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return nil
@@ -219,12 +225,69 @@ func loadDataKeys(dataDir string) map[string]bool {
 		if err := yaml.Unmarshal(raw, &doc); err != nil {
 			return nil
 		}
-		for key := range doc {
-			keys[key] = true
+		for name, value := range doc {
+			set := blocks[name]
+			if set == nil {
+				set = map[string]bool{}
+				blocks[name] = set
+			}
+			if fields, ok := value.(map[string]any); ok {
+				for key := range fields {
+					set[key] = true
+				}
+			}
 		}
 		return nil
 	})
-	return keys
+	return blocks
+}
+
+// scenarioBlock resolves the block a scenario selects, in provider order:
+// fixture label, data label, explicit data key, then the scenario name. A
+// missing block falls through, matching state.YAMLProvider.
+func scenarioBlock(sc suite.Scenario, blocks map[string]map[string]bool) map[string]bool {
+	for _, name := range []string{firstLabel(sc.Labels, "fixture"), firstLabel(sc.Labels, "data"), sc.Data, sc.Name} {
+		if name == "" {
+			continue
+		}
+		if block, ok := blocks[name]; ok {
+			return block
+		}
+	}
+	return nil
+}
+
+func firstLabel(labels map[string][]string, name string) string {
+	if len(labels[name]) == 0 {
+		return ""
+	}
+	return labels[name][0]
+}
+
+// checkKeywordFixtures reports a TD* key no scenario can provide (K004). A
+// suite whose scenarios select no block is fixture-less (hooks own the data)
+// and gets W104 instead, so K004 never fires on a suite with no fixtures.
+func checkKeywordFixtures(report *Report, scenarios []suite.Scenario, scan *astx.Scan, blocks map[string]map[string]bool) {
+	provided := map[string]bool{}
+	for _, sc := range scenarios {
+		for key := range scenarioBlock(sc, blocks) {
+			provided[key] = true
+		}
+	}
+	if len(provided) == 0 {
+		return
+	}
+	for _, kw := range scan.Keywords {
+		where := kw.Service + "/" + kw.Endpoint
+		file, line := splitSource(kw.Source)
+		for _, key := range kw.Fixtures {
+			if provided[key] {
+				continue
+			}
+			report.add(Finding{Code: "K004", Severity: Error, File: file, Line: line, Where: where,
+				Message: fmt.Sprintf("requires fixture key %q but no scenario's data provides it", key)})
+		}
+	}
 }
 
 // checkDataKeys keeps scenarios minimal: a data: key or fixture/data label
@@ -306,6 +369,18 @@ func Run(model suite.Model, scan *astx.Scan, cfg *config.Config) *Report {
 	}
 
 	used, usedConditions := referencedKeywords(model)
+
+	serviceKeywords := map[string]bool{}
+	for _, kw := range scan.Keywords {
+		serviceKeywords[kw.Service] = true
+	}
+	for _, service := range scan.Services {
+		if serviceKeywords[service] {
+			continue
+		}
+		r.add(Finding{Code: "K005", Severity: Error, Where: service,
+			Message: fmt.Sprintf("service %q registers no keywords; add an Execute* method or remove the directory", service)})
+	}
 
 	for _, kw := range scan.Keywords {
 		where := kw.Service + "/" + kw.Endpoint
