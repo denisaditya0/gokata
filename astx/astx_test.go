@@ -262,6 +262,10 @@ func TestCamelToKebab(t *testing.T) {
 		"GetProduct":     "get-product",
 		"SearchProducts": "search-products",
 		"GetHTTPStatus":  "get-http-status",
+		"GetHTTP2Status": "get-http2-status",
+		"GetV2User":      "get-v2-user",
+		"GetS3Bucket":    "get-s3-bucket",
+		"ListV1Items":    "list-v1-items",
 		"Login":          "login",
 	}
 	for in, want := range cases {

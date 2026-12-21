@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // LoadAuthored reads scenarios from the configured authoring surface. Go mode
@@ -21,26 +22,64 @@ func LoadAuthored(source, yamlDir, goDir string) ([]Scenario, error) {
 
 // LoadScenarioGoDir builds the suite model from suite.RunScenarios calls in Go
 // source. Fixtures still live in tests/data and are resolved at run time.
+//
+// Variables are collected before any call is resolved: a RunScenarios call may
+// name a variable declared in a later file, and file order must not decide what
+// the model contains. An argument that cannot be resolved is an error, never a
+// silently dropped scenario.
 func LoadScenarioGoDir(dir string) ([]Scenario, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, err
 	}
-	var out []Scenario
-	vars := map[string][]Scenario{}
+	fset := token.NewFileSet()
+	type sourceFile struct {
+		path string
+		file *ast.File
+	}
+	files := make([]sourceFile, 0, len(paths))
 	for _, path := range paths {
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		file, err := parser.ParseFile(fset, path, nil, 0)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		ast.Inspect(file, func(node ast.Node) bool {
-			if assign, ok := node.(*ast.AssignStmt); ok && len(assign.Lhs) > 0 && len(assign.Rhs) > 0 {
-				if ident, ok := assign.Lhs[0].(*ast.Ident); ok {
-					if lit, ok := assign.Rhs[0].(*ast.CompositeLit); ok {
-						vars[ident.Name] = scenarioList(lit, "")
+		files = append(files, sourceFile{path: path, file: file})
+	}
+
+	vars := map[string][]Scenario{}
+	for _, src := range files {
+		ast.Inspect(src.file, func(node ast.Node) bool {
+			switch decl := node.(type) {
+			case *ast.AssignStmt:
+				if len(decl.Lhs) == 0 || len(decl.Rhs) == 0 {
+					return true
+				}
+				ident, ok := decl.Lhs[0].(*ast.Ident)
+				if !ok {
+					return true
+				}
+				if lit, ok := decl.Rhs[0].(*ast.CompositeLit); ok {
+					vars[ident.Name] = scenarioList(lit, "")
+				}
+			case *ast.ValueSpec:
+				// Package-level `var shared = []suite.Scenario{...}`.
+				for i, name := range decl.Names {
+					if i >= len(decl.Values) {
+						break
+					}
+					if lit, ok := decl.Values[i].(*ast.CompositeLit); ok {
+						vars[name.Name] = scenarioList(lit, "")
 					}
 				}
 			}
+			return true
+		})
+	}
+
+	var out []Scenario
+	var unresolved []string
+	for _, src := range files {
+		ast.Inspect(src.file, func(node ast.Node) bool {
 			call, ok := node.(*ast.CallExpr)
 			if !ok || !isRunScenarios(call.Fun) || len(call.Args) < 2 {
 				return true
@@ -51,14 +90,29 @@ func LoadScenarioGoDir(dir string) ([]Scenario, error) {
 			case *ast.CompositeLit:
 				list = scenarioList(arg, service)
 			case *ast.Ident:
-				list = vars[arg.Name]
+				declared, ok := vars[arg.Name]
+				if !ok {
+					unresolved = append(unresolved, fmt.Sprintf(
+						"%s:%d: RunScenarios(%q, %s): no scenario list named %s",
+						src.path, fset.Position(call.Pos()).Line, service, arg.Name, arg.Name))
+					return true
+				}
+				list = append([]Scenario(nil), declared...)
 				for i := range list {
 					list[i].Service = service
 				}
+			default:
+				unresolved = append(unresolved, fmt.Sprintf(
+					"%s:%d: RunScenarios(%q, ...): pass a []suite.Scenario literal or variable",
+					src.path, fset.Position(call.Pos()).Line, service))
+				return true
 			}
 			out = append(out, list...)
 			return true
 		})
+	}
+	if len(unresolved) > 0 {
+		return nil, fmt.Errorf("scenario registration:\n  %s", strings.Join(unresolved, "\n  "))
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%s: no RunScenarios registrations found", dir)

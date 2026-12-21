@@ -250,7 +250,10 @@ func scenarioDeps(steps []Step) []Dep {
 		st := &steps[i]
 		for _, key := range st.Requires {
 			if j, ok := producedAt[key]; ok {
-				deps = append(deps, Dep{From: steps[j].Endpoint, To: st.Endpoint, Key: key})
+				deps = append(deps, Dep{
+					From: steps[j].Endpoint, To: st.Endpoint, Key: key,
+					FromService: steps[j].Service, ToService: st.Service,
+				})
 			}
 		}
 		for _, key := range st.Produces {

@@ -691,7 +691,8 @@ Reserved for later (do not implement yet, but do not paint us into a corner):
         { "endpoint": "get-product", "service": "products", "condition": "success",
           "requires": ["token"], "produces": ["product_title"] }
       ],
-      "deps": [ {"from":"login","to":"get-product","key":"token"} ]   // dataflow edges
+      "deps": [ {"from":"login","to":"get-product","key":"token",
+               "fromService":"auth","toService":"products"} ]   // dataflow edges
     }
   ],
   "nodes": [ {"id":"n_auth_login_success","label":"login/success","service":"auth"} ],

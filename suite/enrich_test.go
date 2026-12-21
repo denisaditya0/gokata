@@ -78,7 +78,7 @@ func TestCaptureEnrichesKeywordsStepsAndDeps(t *testing.T) {
 	if !reflect.DeepEqual(sc.Steps[1].Requires, []string{"token"}) {
 		t.Errorf("step requires = %v, want [token]", sc.Steps[1].Requires)
 	}
-	want := Dep{From: "login", To: "get-product", Key: "token"}
+	want := Dep{From: "login", To: "get-product", Key: "token", FromService: "auth", ToService: "products"}
 	if len(sc.Deps) != 1 || sc.Deps[0] != want {
 		t.Errorf("deps = %+v, want [%+v]", sc.Deps, want)
 	}

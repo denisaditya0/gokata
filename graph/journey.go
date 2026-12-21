@@ -46,9 +46,11 @@ type Step struct {
 
 // Dep is a context edge: To reads a key that From wrote.
 type Dep struct {
-	From string `json:"from"`
-	To   string `json:"to"`
-	Key  string `json:"key"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Key         string `json:"key"`
+	FromService string `json:"fromService,omitempty"`
+	ToService   string `json:"toService,omitempty"`
 }
 
 // Node is a step identity shared by every scenario that walks it.
@@ -167,7 +169,7 @@ func journeyDeps(in []suite.Dep) []Dep {
 	}
 	out := make([]Dep, len(in))
 	for i, d := range in {
-		out[i] = Dep{From: d.From, To: d.To, Key: d.Key}
+		out[i] = Dep{From: d.From, To: d.To, Key: d.Key, FromService: d.FromService, ToService: d.ToService}
 	}
 	return out
 }

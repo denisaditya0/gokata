@@ -38,11 +38,15 @@ type Keyword struct {
 }
 
 // Dep is a dataflow edge between two steps in one scenario: the step at To
-// reads a context key that the step at From wrote.
+// reads a context key that the step at From wrote. Services qualify the
+// endpoints, because one journey can touch the same endpoint name in two
+// services.
 type Dep struct {
-	From string `json:"from"`
-	To   string `json:"to"`
-	Key  string `json:"key"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Key         string `json:"key"`
+	FromService string `json:"fromService,omitempty"`
+	ToService   string `json:"toService,omitempty"`
 }
 
 // Model is the versioned JSON form of a suite. Generated, never hand-edited.

@@ -52,6 +52,30 @@ func TestBuildDataflowKeysUsesAndEdges(t *testing.T) {
 	}
 }
 
+func TestBuildDataflowKeepsSameEndpointInTwoServices(t *testing.T) {
+	m := suite.Model{
+		SuiteVersion: suite.ModelVersion,
+		Scenarios: []suite.Scenario{{
+			Name: "E2E",
+			Steps: []suite.Step{
+				{Service: "user", Endpoint: "get-user", Condition: "success"},
+				{Service: "admin", Endpoint: "get-user", Condition: "success"},
+			},
+			Deps: []suite.Dep{
+				{From: "get-user", To: "get-user", Key: "token", FromService: "user", ToService: "admin"},
+				{From: "get-user", To: "get-user", Key: "token", FromService: "admin", ToService: "user"},
+			},
+		}},
+	}
+	d := BuildDataflow(m)
+	if len(d.Edges) != 2 {
+		t.Fatalf("edges = %+v, want one per service pair", d.Edges)
+	}
+	if d.Edges[0].FromService == d.Edges[1].FromService {
+		t.Errorf("edges lost their service: %+v", d.Edges)
+	}
+}
+
 func TestBuildDataflowEmptyModel(t *testing.T) {
 	d := BuildDataflow(suite.Model{})
 	if len(d.Keys) != 0 || len(d.Edges) != 0 {

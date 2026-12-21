@@ -35,10 +35,12 @@ type Use struct {
 
 // FlowEdge is a producer → consumer link observed in one scenario.
 type FlowEdge struct {
-	From     string `json:"from"`
-	To       string `json:"to"`
-	Key      string `json:"key"`
-	Scenario string `json:"scenario"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Key         string `json:"key"`
+	Scenario    string `json:"scenario"`
+	FromService string `json:"fromService,omitempty"`
+	ToService   string `json:"toService,omitempty"`
 }
 
 // BuildDataflow projects the captured model onto keys and their uses. Scenario
@@ -70,13 +72,16 @@ func BuildDataflow(m suite.Model) Dataflow {
 			}
 		}
 		for _, dep := range sc.Deps {
-			id := dep.From + "\x00" + dep.To + "\x00" + dep.Key + "\x00" + sc.Name
+			// Endpoints alone are ambiguous: one journey can touch the same
+			// endpoint name in two services.
+			id := dep.FromService + "\x00" + dep.From + "\x00" + dep.ToService + "\x00" + dep.To + "\x00" + dep.Key + "\x00" + sc.Name
 			if seenEdge[id] {
 				continue
 			}
 			seenEdge[id] = true
 			d.Edges = append(d.Edges, FlowEdge{
 				From: dep.From, To: dep.To, Key: dep.Key, Scenario: sc.Name,
+				FromService: dep.FromService, ToService: dep.ToService,
 			})
 		}
 	}

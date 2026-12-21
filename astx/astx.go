@@ -186,7 +186,9 @@ func declaredConditions(file *ast.File) map[string][]string {
 }
 
 // CamelToKebab converts an exported method suffix to its endpoint form:
-// GetProduct -> get-product, GetHTTPStatus -> get-http-status.
+// GetProduct -> get-product, GetHTTPStatus -> get-http-status, GetHTTP2Status ->
+// get-http2-status. A digit never starts a new word: only a lowercase letter
+// ends an acronym.
 func CamelToKebab(s string) string {
 	var b strings.Builder
 	runes := []rune(s)
@@ -197,7 +199,7 @@ func CamelToKebab(s string) string {
 		}
 		if i > 0 {
 			prev := runes[i-1]
-			nextLower := i+1 < len(runes) && !unicodeIsUpper(runes[i+1])
+			nextLower := i+1 < len(runes) && unicodeIsLower(runes[i+1])
 			if !unicodeIsUpper(prev) || nextLower {
 				b.WriteByte('-')
 			}
@@ -208,6 +210,8 @@ func CamelToKebab(s string) string {
 }
 
 func unicodeIsUpper(r rune) bool { return r >= 'A' && r <= 'Z' }
+
+func unicodeIsLower(r rune) bool { return r >= 'a' && r <= 'z' }
 
 func firstParam(fn *ast.FuncDecl) string {
 	if fn.Type.Params == nil {
