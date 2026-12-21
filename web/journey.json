@@ -370,8 +370,10 @@
       "deps": [
         {
           "from": "login",
+          "fromService": "auth",
           "key": "token",
-          "to": "get-product"
+          "to": "get-product",
+          "toService": "products"
         }
       ],
       "id": "start_E2E__Login_then_get_product",
