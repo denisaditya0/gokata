@@ -32,6 +32,12 @@ jobs:
           go test ./... -count=1 -coverpkg=./... -coverprofile=coverage.out
           go tool cover -func=coverage.out > docs/coverage.txt
           go tool cover -html=coverage.out -o docs/coverage.html
+      - name: Console demo snapshot
+        env:
+          GOKATA_MODE: scan
+        run: |
+          go run ./scripts/pagesdemo
+          git diff --exit-code -- docs/demo
       - uses: actions/configure-pages@v5
         with:
           enablement: true
