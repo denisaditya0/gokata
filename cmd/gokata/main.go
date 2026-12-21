@@ -264,7 +264,7 @@ func runServe(args []string) int {
 	switch {
 	case *binary != "":
 		srv.Runner = &serve.LocalRunner{
-			Binary: *binary, Store: st,
+			Binary: *binary, Store: st, LocalModel: model,
 			RunTimeout: *runTimeout, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace,
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 			DataEnv: *dataEnv, RunContext: cfg.RunContext,
@@ -289,7 +289,7 @@ func runServe(args []string) int {
 			return 1
 		}
 		runner := &serve.LocalRunner{
-			Store: st, Workspace: ws, RepoURL: repoURL, SuitePkg: *suitePkg,
+			Store: st, Workspace: ws, RepoURL: repoURL, SuitePkg: *suitePkg, LocalModel: model,
 			Project:    "default",
 			RunTimeout: *runTimeout, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace,
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,

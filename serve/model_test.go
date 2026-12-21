@@ -105,6 +105,22 @@ scenarios:
 	}
 }
 
+func TestRepoModeServesLocalModel(t *testing.T) {
+	ws, err := workspace.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := suite.Model{SuiteVersion: suite.ModelVersion, Scenarios: []suite.Scenario{{Name: "Local"}}}
+	runner := &LocalRunner{Workspace: ws, RepoURL: "local", Project: "default", LocalModel: local}
+	got, err := runner.Model(context.Background(), "default")
+	if err != nil {
+		t.Fatalf("fallback model: %v", err)
+	}
+	if len(got.Scenarios) != 1 || got.Scenarios[0].Name != "Local" {
+		t.Errorf("model = %+v", got.Scenarios)
+	}
+}
+
 func TestProjectModelNeedsBranch(t *testing.T) {
 	repo, _ := scenarioRepoFixture(t)
 	st, err := store.NewFS(t.TempDir())

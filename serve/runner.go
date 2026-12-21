@@ -78,6 +78,9 @@ type LocalRunner struct {
 
 	// DefaultRef runs when a request omits ref; empty keeps ref required.
 	DefaultRef string
+	// LocalModel is the server-local suite model, served in the implicit
+	// repository mode where there is no branch to check out.
+	LocalModel suite.Model
 	// RunTimeout bounds a run after validation; zero disables the deadline.
 	RunTimeout time.Duration
 	// MaxRunTimeout caps a request-supplied timeout; zero means no cap.

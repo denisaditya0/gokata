@@ -51,6 +51,9 @@ func (r *LocalRunner) Model(ctx context.Context, project string) (suite.Model, e
 		return suite.Model{}, fmt.Errorf("serve: this runner has no repository")
 	}
 	if r.DefaultRef == "" {
+		if r.LocalModel.SuiteVersion != 0 {
+			return r.LocalModel, nil
+		}
 		return suite.Model{}, fmt.Errorf("serve: project %q needs branch to load its suite model", r.Project)
 	}
 	checkout, sha, err := r.Workspace.Checkout(ctx, r.RepoURL, r.DefaultRef, r.Auth)
