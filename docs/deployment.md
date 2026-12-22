@@ -220,6 +220,14 @@ as soon as the run is queued: poll `GET /v1/runs/{id}` or follow
 `GET /v1/queue` shows slots, running and waiting runs; `GET /readyz` answers 503
 while the server drains.
 
+`--max-procs` caps `procs` on `POST /v1/runs` (default: the host's CPU count).
+A run with `procs > 1` executes the suite's **own** Ginkgo CLI on that checkout
+(built from the suite module and cached by SHA, so the parallel protocol matches
+the suite's ginkgo version). Each worker writes its own event stream and the
+runner merges them under `events.jsonl`; the CLI writes one aggregated
+`ginkgo.json`. `--binary` runs stay serial because the suite's module is
+unknown; `procs` is capped, never silently ignored.
+
 `GET /metrics` renders Prometheus text (outside auth, like the probes):
 `gokata_up`, `gokata_runs{project,status}` and, with the supervisor,
 `gokata_queue_slots`, `gokata_queue_running`, `gokata_queue_waiting`.

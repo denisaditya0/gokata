@@ -40,6 +40,9 @@ type Server struct {
 	Auth         Middleware
 	Source       *SourceService // nil outside --dev mode
 	Pprof        bool           // opt-in /debug/pprof/ on the API mux
+	// MaxProcs caps RunRequest.Procs; zero leaves the cap to the runner
+	// (runtime.NumCPU()).
+	MaxProcs int
 
 	limits      endpointLimits
 	sse         sseGate
@@ -294,6 +297,9 @@ func (s *Server) postRun(w http.ResponseWriter, r *http.Request) {
 	if err := validateRunRequest(req); err != nil {
 		http.Error(w, "runs: "+err.Error(), http.StatusBadRequest)
 		return
+	}
+	if s.MaxProcs > 0 && req.Procs > s.MaxProcs {
+		req.Procs = s.MaxProcs
 	}
 	if validator, ok := s.Runner.(RequestValidator); ok {
 		if err := validator.ValidateRequest(req); err != nil {
@@ -722,10 +728,10 @@ func validateRunRequest(req RunRequest) error {
 	if len(req.IdempotencyKey) > 128 {
 		return fmt.Errorf("idempotencyKey must be at most 128 characters")
 	}
-	// Ginkgo parallelism is a CLI concern; a single suite binary cannot accept
-	// --ginkgo.procs. Reject procs > 1 instead of spawning a broken process.
-	if req.Procs < 0 || req.Procs > 1 {
-		return fmt.Errorf("procs must be 0 or 1")
+	// Parallel runs go through the suite-pinned Ginkgo CLI in the runner;
+	// --binary runs reject procs > 1 in LocalRunner.
+	if req.Procs < 0 {
+		return fmt.Errorf("procs must be non-negative")
 	}
 	if req.Seed < 0 {
 		return fmt.Errorf("seed must be non-negative")

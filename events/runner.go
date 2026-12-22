@@ -19,6 +19,21 @@ func Truncate(path string) error {
 	return file.Close()
 }
 
+// Reset truncates base and removes per-worker part files, so a run never
+// inherits a previous stream.
+func Reset(base string) error {
+	if err := Truncate(base); err != nil {
+		return err
+	}
+	for i := 2; i <= 256; i++ {
+		path := base + "." + strconv.Itoa(i)
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("events: reset %s: %w", path, err)
+		}
+	}
+	return nil
+}
+
 // Append writes one event to path without touching process-global state. The
 // runner uses it for suite boundaries around the subprocess.
 func Append(path, eventType string, data interface{}) error {

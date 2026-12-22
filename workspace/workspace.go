@@ -303,6 +303,67 @@ func (w *Workspace) build(ctx context.Context, repo, checkout, cacheID, pkg stri
 	return bin, nil
 }
 
+// Tool builds a command with `go build` and caches it by repo, package and
+// checkout identity. The parallel runner uses it for the suite-pinned Ginkgo
+// CLI, which must come from the suite's module for version parity.
+func (w *Workspace) Tool(ctx context.Context, repo, checkout, cacheID, pkg string) (string, error) {
+	if pkg == "" {
+		return "", fmt.Errorf("workspace: empty tool package")
+	}
+	return w.buildTool(ctx, repo, checkout, cacheID, pkg)
+}
+
+// DevTool is Tool keyed by working-tree content.
+func (w *Workspace) DevTool(ctx context.Context, repo, checkout, pkg string) (string, error) {
+	key, err := w.SourceKey(ctx, checkout)
+	if err != nil {
+		return "", err
+	}
+	return w.buildTool(ctx, repo, checkout, "dev-"+shortHash(key), pkg)
+}
+
+func (w *Workspace) buildTool(ctx context.Context, repo, checkout, cacheID, pkg string) (string, error) {
+	id := w.repoID(repo)
+	cacheKey := id + "|build|" + pkg + "|" + runtime.Version() + "|" + runtime.GOOS + "/" + runtime.GOARCH
+	dir := filepath.Join(w.Root, "bin", id, cacheID, shortHash(cacheKey))
+	bin := filepath.Join(dir, "tool")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	mu := w.builds.get(cacheKey)
+	mu.Lock()
+	defer mu.Unlock()
+	if _, err := os.Stat(bin); err == nil {
+		record(ctx, "build_cache_hit", true)
+		return bin, nil
+	}
+	record(ctx, "build_cache_hit", false)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", fmt.Errorf("workspace: create bin: %w", err)
+	}
+	tmpFile, err := os.CreateTemp(dir, "tool-*.tmp")
+	if err != nil {
+		return "", fmt.Errorf("workspace: build temp %s: %w", cacheID, err)
+	}
+	tmp := tmpFile.Name()
+	if err := tmpFile.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return "", fmt.Errorf("workspace: build temp %s: %w", cacheID, err)
+	}
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", tmp, pkg)
+	cmd.Dir = checkout
+	cmd.Env = withoutAuthEnv(os.Environ())
+	if out, err := cmd.CombinedOutput(); err != nil {
+		_ = os.Remove(tmp)
+		return "", fmt.Errorf("workspace: build tool %s: %w: %s", pkg, err, redactSecrets(string(out)))
+	}
+	if err := os.Rename(tmp, bin); err != nil {
+		_ = os.Remove(tmp)
+		return "", fmt.Errorf("workspace: cache tool %s: %w", cacheID, err)
+	}
+	return bin, nil
+}
+
 func withoutAuthEnv(env []string) []string {
 	out := []string{}
 	for _, entry := range env {

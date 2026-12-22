@@ -60,16 +60,41 @@ func TestMergeWithoutPartsLeavesStreamAlone(t *testing.T) {
 	}
 }
 
-func TestStreamPathRunnerOwnedSingleFile(t *testing.T) {
+func TestStreamPathRunnerOwnedSuffixesInParallel(t *testing.T) {
 	oldArgs := os.Args
 	defer func() { os.Args = oldArgs }()
-	os.Args = []string{"suite", "--ginkgo.parallel.process=3"}
-
 	path := filepath.Join(t.TempDir(), "events.jsonl")
 	t.Setenv("GOKATA_EVENTS_FILE", path)
 	t.Setenv("GOKATA_EVENTS_OWNER", "runner")
+
+	os.Args = []string{"suite", "--ginkgo.parallel.process=3"}
+	if want := path + ".3"; streamPath() != want {
+		t.Errorf("runner-owned parallel streamPath = %q, want %q", streamPath(), want)
+	}
+
+	os.Args = []string{"suite"}
 	if got := streamPath(); got != path {
-		t.Errorf("runner-owned streamPath = %q, want %q", got, path)
+		t.Errorf("serial runner-owned streamPath = %q, want %q", got, path)
+	}
+}
+
+func TestResetRemovesWorkerParts(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "events.jsonl")
+	if err := os.WriteFile(base, []byte("stale\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(base+".2", []byte("stale\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reset(base); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(base); err != nil || len(data) != 0 {
+		t.Errorf("base after reset = %q, %v", data, err)
+	}
+	if _, err := os.Stat(base + ".2"); !os.IsNotExist(err) {
+		t.Errorf("part file survived reset: %v", err)
 	}
 }
 

@@ -87,15 +87,13 @@ func Path() string {
 	return os.Getenv("GOKATA_EVENTS_FILE")
 }
 
-// streamPath gives each Ginkgo worker its own file even when a hand-written
-// suite relies on lazy initialization instead of generated hooks.
-//
-// Runner-owned streams stay on one path: the runner rejects procs > 1
-// (serve/server.go, mcp/tools.go), so a single writer is guaranteed. Enabling
-// parallel runs there means this suffixing must cover runner mode too.
+// streamPath gives each Ginkgo worker its own file when Ginkgo reports a
+// parallel process index in the arguments. Runner-owned streams write the base
+// file on process 1 and part files elsewhere; the runner merges them after the
+// run, so a unit test asserting single-file runner mode must use one process.
 func streamPath() string {
 	base := Path()
-	if base == "" || Owner() == "runner" {
+	if base == "" {
 		return base
 	}
 	for _, arg := range os.Args {

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -138,6 +139,7 @@ func runServe(args []string) int {
 	maxRunTimeout := fs.Duration("max-run-timeout", 6*time.Hour, "cap for a request-supplied timeout (0 disables the cap)")
 	killGrace := fs.Duration("kill-grace", 10*time.Second, "how long a stopped suite may take to exit before it is killed")
 	concurrency := fs.Int("concurrency", 1, "runs executed at once across all projects")
+	maxProcs := fs.Int("max-procs", runtime.NumCPU(), "cap on suite processes per run (0 = runtime.NumCPU())")
 	modelRefresh := fs.Duration("model-refresh", time.Minute, "reuse a project suite model this long before checking git (0 = every request)")
 	retainRuns := fs.Int("retain-runs", 0, "keep at most N runs (0 = no count limit)")
 	retainAge := fs.Duration("retain-age", 0, "drop runs older than this (0 = no age limit)")
@@ -159,6 +161,10 @@ func runServe(args []string) int {
 	}
 	if *modelRefresh < 0 {
 		fmt.Fprintln(os.Stderr, "serve: --model-refresh must be non-negative")
+		return 2
+	}
+	if *maxProcs < 0 {
+		fmt.Fprintln(os.Stderr, "serve: --max-procs must be non-negative")
 		return 2
 	}
 	if *retainRuns < 0 || *retainAge < 0 || *retainInterval <= 0 {
@@ -262,6 +268,7 @@ func runServe(args []string) int {
 		fmt.Fprintf(os.Stderr, "serve: keyword scan: %v\n", scanErr)
 	}
 	srv := serve.New(st, model)
+	srv.MaxProcs = *maxProcs
 	srv.ScenariosDir = *scenarios
 	srv.StepsDir = *steps
 	srv.ConfigPath = cfg.Path
@@ -270,7 +277,7 @@ func runServe(args []string) int {
 	case *binary != "":
 		srv.Runner = &serve.LocalRunner{
 			Binary: *binary, Store: st, LocalModel: model,
-			RunTimeout: *runTimeout, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace,
+			RunTimeout: *runTimeout, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace, MaxProcs: *maxProcs,
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 			DataEnv: *dataEnv, RunContext: cfg.RunContext,
 		}
@@ -296,7 +303,7 @@ func runServe(args []string) int {
 		runner := &serve.LocalRunner{
 			Store: st, Workspace: ws, RepoURL: repoURL, SuitePkg: *suitePkg, LocalModel: model, ModelRefresh: *modelRefresh,
 			Project:    "default",
-			RunTimeout: *runTimeout, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace,
+			RunTimeout: *runTimeout, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace, MaxProcs: *maxProcs,
 			EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 			DataEnv: *dataEnv, RunContext: cfg.RunContext, Dev: *dev,
 		}
@@ -337,7 +344,7 @@ func runServe(args []string) int {
 			runners[p.Name] = &serve.LocalRunner{
 				Store: st, Workspace: ws, RepoURL: p.Repo, SuitePkg: p.SuitePkg,
 				Project: p.Name, DefaultRef: p.Branch, Auth: p.Auth,
-				RunTimeout: limit, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace, ModelRefresh: *modelRefresh,
+				RunTimeout: limit, MaxRunTimeout: *maxRunTimeout, KillGrace: *killGrace, ModelRefresh: *modelRefresh, MaxProcs: *maxProcs,
 				EventsOwner: cfg.Events.Owner, DataSource: cfg.Data.Source,
 				DataEnv: *dataEnv, RunContext: cfg.RunContext,
 			}

@@ -64,17 +64,24 @@ func request(t *testing.T, h http.Handler, method, path, body string) *httptest.
 	return rec
 }
 
-func TestRunRequestRejectsParallelProcs(t *testing.T) {
-	if err := validateRunRequest(RunRequest{Procs: 1}); err != nil {
-		t.Errorf("procs=1 should be accepted: %v", err)
+func TestRunRequestValidatesProcs(t *testing.T) {
+	for _, req := range []RunRequest{{Procs: 0}, {Procs: 1}, {Procs: 4}} {
+		if err := validateRunRequest(req); err != nil {
+			t.Errorf("procs=%d should be accepted: %v", req.Procs, err)
+		}
 	}
-	if err := validateRunRequest(RunRequest{Procs: 4}); err == nil {
-		t.Error("procs>1 should be rejected: ginkgo.procs is CLI-only")
+	if err := validateRunRequest(RunRequest{Procs: -1}); err == nil {
+		t.Error("negative procs must be rejected")
 	}
-	s, _ := testServer(t)
-	rec := request(t, s.Handler(), "POST", "/v1/runs", `{"procs":4}`)
-	if rec.Code != http.StatusBadRequest {
-		t.Errorf("POST procs=4 = %d %s", rec.Code, rec.Body.String())
+
+	s, runner := testServer(t)
+	s.MaxProcs = 2
+	rec := request(t, s.Handler(), "POST", "/v1/runs", `{"procs":8}`)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("POST procs=8 = %d %s", rec.Code, rec.Body.String())
+	}
+	if runner.lastReq.Procs != 2 {
+		t.Errorf("runner procs = %d, want the server cap 2", runner.lastReq.Procs)
 	}
 }
 

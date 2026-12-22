@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -19,6 +20,10 @@ import (
 	"github.com/denisaditya0/gokata/suite"
 	"github.com/denisaditya0/gokata/workspace"
 )
+
+// ginkgoCLIPkg is built from the suite's own module so the parallel protocol
+// matches the suite's ginkgo version.
+const ginkgoCLIPkg = "github.com/onsi/ginkgo/v2/ginkgo"
 
 // RunRequest is the POST /runs body.
 type RunRequest struct {
@@ -91,6 +96,9 @@ type LocalRunner struct {
 	// KillGrace is how long a stopped suite may take to exit before it is
 	// killed. Zero kills immediately.
 	KillGrace time.Duration
+	// MaxProcs caps a request's procs; zero means runtime.NumCPU(). Parallel
+	// runs need a repository checkout and go through the Ginkgo CLI.
+	MaxProcs int
 
 	mu     sync.Mutex
 	cancel map[string]context.CancelFunc
@@ -109,6 +117,87 @@ type runOptions struct {
 	dataSource  string
 	dataEnv     string
 	runContext  string
+}
+
+// runPlan is how a suite is executed. procs == 1 runs the suite binary
+// directly (serial); procs > 1 runs the suite-pinned Ginkgo CLI, which owns the
+// process protocol.
+type runPlan struct {
+	procs  int
+	ginkgo string
+}
+
+// procsFor resolves and caps the requested parallelism.
+func (r *LocalRunner) procsFor(requested int) (int, error) {
+	if requested < 0 {
+		return 0, fmt.Errorf("serve: procs must be non-negative")
+	}
+	if requested <= 1 {
+		return 1, nil
+	}
+	if r.Workspace == nil {
+		return 0, fmt.Errorf("serve: procs > 1 needs a repository checkout; --binary runs are serial")
+	}
+	limit := r.MaxProcs
+	if limit <= 0 {
+		limit = runtime.NumCPU()
+	}
+	if requested > limit {
+		requested = limit
+	}
+	if requested < 1 {
+		requested = 1
+	}
+	return requested, nil
+}
+
+// ginkgoCLIArgs renders the CLI invocation for a precompiled suite. The suite
+// path must be relative to the CLI's working directory (an absolute drive path
+// panics Ginkgo's relPath on Windows).
+func ginkgoCLIArgs(procs int, reportPath, filter string, seed int64, flakeAttempts int, suite string) []string {
+	args := []string{fmt.Sprintf("--procs=%d", procs), "--json-report=" + reportPath}
+	if filter != "" {
+		args = append(args, "--label-filter="+filter)
+	}
+	if seed > 0 {
+		args = append(args, fmt.Sprintf("--seed=%d", seed))
+	}
+	if flakeAttempts > 0 {
+		args = append(args, fmt.Sprintf("--flake-attempts=%d", flakeAttempts))
+	}
+	return append(args, suite)
+}
+
+// execArgs picks the direct binary or the Ginkgo CLI invocation.
+func (r *LocalRunner) execArgs(plan runPlan, req RunRequest, run store.Run, reportPath, binary, dir string) ([]string, string, error) {
+	seed := req.Seed
+	if seed == 0 {
+		seed = run.Seed
+	}
+	if plan.procs > 1 {
+		if plan.ginkgo == "" {
+			return nil, "", fmt.Errorf("serve: parallel run has no ginkgo CLI")
+		}
+		suitePath, err := filepath.Rel(dir, binary)
+		if err != nil {
+			return nil, "", fmt.Errorf("serve: parallel suite path: %w", err)
+		}
+		if filepath.IsAbs(suitePath) {
+			return nil, "", fmt.Errorf("serve: parallel suite path %q is absolute", suitePath)
+		}
+		return ginkgoCLIArgs(plan.procs, reportPath, req.Filter, seed, req.FlakeAttempts, suitePath), plan.ginkgo, nil
+	}
+	args := []string{"--ginkgo.json-report=" + reportPath}
+	if req.Filter != "" {
+		args = append(args, "--ginkgo.label-filter="+req.Filter)
+	}
+	if seed > 0 {
+		args = append(args, fmt.Sprintf("--ginkgo.seed=%d", seed))
+	}
+	if req.FlakeAttempts > 0 {
+		args = append(args, fmt.Sprintf("--ginkgo.flake-attempts=%d", req.FlakeAttempts))
+	}
+	return args, binary, nil
 }
 
 func (o *runOptions) applyConfig(cfg *config.Config) {
@@ -130,6 +219,9 @@ func (r *LocalRunner) ValidateRequest(req RunRequest) error {
 	}
 	if err := validateRef(req.Ref); err != nil {
 		return err
+	}
+	if req.Procs > 1 && r.Workspace == nil {
+		return fmt.Errorf("procs > 1 needs a repository checkout; --binary runs are serial")
 	}
 	return r.validateTimeout(req.Timeout)
 }
@@ -163,6 +255,11 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	if r.Binary == "" && r.Workspace == nil {
 		return fmt.Errorf("serve: no suite binary configured")
 	}
+	procs, err := r.procsFor(req.Procs)
+	if err != nil {
+		return err
+	}
+	plan := runPlan{procs: procs}
 	if req.Seed > 0 {
 		run.Seed = req.Seed
 	}
@@ -264,6 +361,13 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 		if err != nil {
 			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
+		if plan.procs > 1 {
+			ginkgo, ginkgoErr := r.buildGinkgo(runCtx, checkout, sourceDir, sha)
+			if ginkgoErr != nil {
+				return r.fail(storeCtx, runCtx, run, machine, ginkgoErr)
+			}
+			plan.ginkgo = ginkgo
+		}
 		dir = sourceDir
 		// The suite being run decides its own ownership switches.
 		for _, name := range []string{"gokata.yml", "config.yaml"} {
@@ -296,10 +400,18 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 	}
-	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates, machine, timings, tel)
+	return r.startWithBinary(runCtx, run, req, binary, dir, opts, templates, machine, timings, tel, plan)
 }
 
-func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine, timings *runTimings, tel *workspace.Telemetry) error {
+// buildGinkgo compiles the suite-pinned CLI from the checkout, cached by SHA.
+func (r *LocalRunner) buildGinkgo(ctx context.Context, checkout, sourceDir, sha string) (string, error) {
+	if r.Dev {
+		return r.Workspace.DevTool(ctx, r.RepoURL, sourceDir, ginkgoCLIPkg)
+	}
+	return r.Workspace.Tool(ctx, r.RepoURL, checkout, sha, ginkgoCLIPkg)
+}
+
+func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req RunRequest, binary, dir string, opts runOptions, templates report.Templates, machine *runner.Machine, timings *runTimings, tel *workspace.Telemetry, plan runPlan) error {
 	storeCtx := context.WithoutCancel(runCtx)
 	timings.mark("building")
 	if templates != nil {
@@ -346,23 +458,13 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 	}
 	// Always set DATA_ENV: inherited host/CI values must not select fixtures.
 	env = append(env, "DATA_ENV="+dataEnv)
-	args := []string{"--ginkgo.json-report=" + reportPath}
-	if req.Filter != "" {
-		args = append(args, "--ginkgo.label-filter="+req.Filter)
-	}
-	seed := req.Seed
-	if seed == 0 {
-		seed = run.Seed
-	}
-	if seed > 0 {
-		args = append(args, fmt.Sprintf("--ginkgo.seed=%d", seed))
-	}
-	if req.FlakeAttempts > 0 {
-		args = append(args, fmt.Sprintf("--ginkgo.flake-attempts=%d", req.FlakeAttempts))
+	args, execBinary, err := r.execArgs(plan, req, run, reportPath, binary, dir)
+	if err != nil {
+		return r.fail(storeCtx, runCtx, run, machine, err)
 	}
 
 	if owner == "runner" {
-		if err := events.Truncate(eventsPath); err != nil {
+		if err := events.Reset(eventsPath); err != nil {
 			return r.fail(storeCtx, runCtx, run, machine, err)
 		}
 		if err := events.Append(eventsPath, events.EventSuiteStart, map[string]any{"mode": mode}); err != nil {
@@ -374,7 +476,7 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 	}
 	processStart := time.Now()
 	result, err := (executor.Cmd{}).Execute(runCtx, executor.Request{
-		Binary: binary, Args: args, Env: env, Dir: dir, KillGrace: r.KillGrace,
+		Binary: execBinary, Args: args, Env: env, Dir: dir, KillGrace: r.KillGrace,
 	})
 	processEnd := time.Now()
 	timings.mark("running")
