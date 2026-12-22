@@ -178,8 +178,9 @@ gokata prune --workspace /var/lib/gokata/workspace --older-than 168h
 
 It removes `checkouts/<repo>/<sha>` and `bin/<repo>/<sha>/<hash>` entries older
 than the age and keeps every mirror; a pruned checkout is refetched and rebuilt
-on the next run. A reused checkout keeps its original mtime, so run this from a
-cron while no suite is executing, or with a generous age.
+on the next run. Reuse bumps the entry's mtime (checkout reuse and a build-cache
+hit), so an entry a live run just read never looks old. Still run prune from a
+cron with a generous age: a run can start between the scan and the delete.
 
 ## Gates
 
@@ -248,6 +249,10 @@ When the deadline fires the run becomes `timed_out`. Its artifacts are kept
 (`events.jsonl`, any partial `ginkgo.json`) plus `timeout.txt`; a partial report
 never turns a timed-out run into `passed`. `POST /v1/runs/{id}/cancel` stops a
 run as `cancelled` instead.
+
+A suite that dies before writing a report stores `stderr.txt` (the last 64 KiB)
+so a compile failure or a panic is still diagnosable. Captured stdout/stderr are
+always capped at a 64 KiB tail, so a noisy suite cannot grow server memory.
 
 Stopping a suite sends SIGTERM to its process group on Unix, waits
 `--kill-grace` (10s default), then SIGKILLs. On Windows the tree is ended with

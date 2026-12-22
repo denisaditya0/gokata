@@ -1,7 +1,6 @@
 package executor
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -89,16 +88,17 @@ func (Cmd) Execute(ctx context.Context, req Request) (Result, error) {
 	}
 	cmd.Stdout = stdoutW
 	cmd.Stderr = stderrW
-	var stdout, stderr bytes.Buffer
+	stdout := newTailBuffer(maxCapturedOutput)
+	stderr := newTailBuffer(maxCapturedOutput)
 	var readers sync.WaitGroup
 	readers.Add(2)
 	go func() {
 		defer readers.Done()
-		_, _ = io.Copy(&stdout, stdoutR)
+		_, _ = io.Copy(stdout, stdoutR)
 	}()
 	go func() {
 		defer readers.Done()
-		_, _ = io.Copy(&stderr, stderrR)
+		_, _ = io.Copy(stderr, stderrR)
 	}()
 	configureTermination(cmd)
 
@@ -141,8 +141,8 @@ func (Cmd) Execute(ctx context.Context, req Request) (Result, error) {
 		readers.Wait()
 		close(collected)
 	}()
-	// A clean exit drains fully: output must not be truncated just because it
-	// is large. Only a stopped process gets a short collection window.
+	// A clean exit drains fully; a stopped process gets a short collection
+	// window. Captured output is capped by tailBuffer either way.
 	window := 30 * time.Second
 	if terminated {
 		window = 250 * time.Millisecond

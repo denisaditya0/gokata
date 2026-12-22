@@ -58,12 +58,15 @@ no cleanup path at all. `docs/deployment.md` told operators to prune by hand.
 **Deferred, with reasons.**
 
 - A failed suite's stderr is not persisted when no report exists; `stderr.txt`
-  would help diagnosis but needs executor-result plumbing.
+  would help diagnosis but needs executor-result plumbing. *(Fixed in 1.4.3:
+  the executor keeps a bounded tail and the runner stores it as `stderr.txt`.)*
 - `/v1/runs` and `/metrics` still scan the whole store per call. Push filters
   or cached counters into the Store port when run counts outgrow retention.
+  *(Fixed in 1.4.1: optional `PagedStore`/`CounterStore`.)*
 - Prune can race a live run using an old checkout; the age guidance and
   idle-only cron are the guard. Bumping mtime on checkout reuse would make it
-  safe under load.
+  safe under load. *(Fixed in 1.4.3: checkout and build-cache reuse bump the
+  mtime; an idle cron is still the documented posture.)*
 - `maxPending` is a fixed 256 with no per-project share; one flooding project
   can fill it. Fair queueing belongs with remote workers.
 - `report.Normalize` formats durations as strings while `timings` re-parses the
@@ -86,9 +89,11 @@ WaitGroup entry under the lock, removing an `Add`/`Wait` race at shutdown, and
 specs over 16 MiB.
 
 **Known and deferred.** `/v1/runs` and `/metrics` still scan the whole store per
-call; push filters/counters into the Store port when counts outgrow retention.
-Prune can race a live run using an old checkout (mtime bump on reuse is the
-proper fix). `maxPending` remains a flat 256 with no per-project share.
+call; push filters/counters into the Store port when counts outgrow retention
+(fixed in 1.4.1). Prune could race a live run using an old checkout; reuse now
+bumps the mtime and the executor keeps a bounded tail, so `stderr.txt` lands
+with a failed report-less run (fixed in 1.4.3). `maxPending` remains a flat 256
+with no per-project share.
 `POST /v1/scenarios` writes server-local files even with projects configured.
 Windows tree termination is best-effort for grandchildren. `/metrics` stays
 unauthenticated by design (loopback assumption).

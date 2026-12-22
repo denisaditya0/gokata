@@ -112,13 +112,22 @@ func TestExecuteTerminatesOnDeadline(t *testing.T) {
 	}
 }
 
-func TestCmdKeepsLargeOutputOnCleanExit(t *testing.T) {
+func TestCmdBoundsLargeOutputToTail(t *testing.T) {
 	result, err := (Cmd{}).Execute(context.Background(), helperRequest("large", 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(result.Stdout); got < 512*1024 {
-		t.Errorf("stdout = %d bytes, want at least 512KB", got)
+	if result.ExitCode != 0 {
+		t.Errorf("exit = %d, want 0", result.ExitCode)
+	}
+	if got := len(result.Stdout); got > maxCapturedOutput {
+		t.Errorf("stdout = %d bytes, want at most the %d-byte tail", got, maxCapturedOutput)
+	}
+	if got := len(result.Stdout); got < maxCapturedOutput/2 {
+		t.Errorf("stdout = %d bytes, tail too small", got)
+	}
+	if strings.Trim(string(result.Stdout), "x\n") != "" {
+		t.Errorf("tail contains bytes the helper never wrote")
 	}
 }
 

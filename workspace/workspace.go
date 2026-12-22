@@ -149,6 +149,9 @@ func (w *Workspace) Checkout(ctx context.Context, url, ref string, auth Auth) (s
 		top, topErr := gitOut(ctx, path, "rev-parse", "--show-toplevel")
 		if headErr == nil && topErr == nil &&
 			strings.TrimSpace(head) == sha && filepath.Clean(strings.TrimSpace(top)) == filepath.Clean(path) {
+			// Prune is idle-only; a reuse must look active so it cannot remove
+			// a checkout a live run is about to read.
+			bumpActivity(path)
 			return path, sha, nil
 		}
 		if err := os.RemoveAll(path); err != nil {
@@ -166,6 +169,13 @@ func (w *Workspace) Checkout(ctx context.Context, url, ref string, auth Auth) (s
 	}
 	record(ctx, "worktree_ms", time.Since(worktreeStart).Milliseconds())
 	return path, sha, nil
+}
+
+// bumpActivity marks a cached checkout or build directory as used. Prune is
+// idle-only, but a reuse must not look older than the run that just started.
+func bumpActivity(path string) {
+	now := time.Now()
+	_ = os.Chtimes(path, now, now)
 }
 
 // Head returns the full commit at a local repo path.
@@ -274,6 +284,7 @@ func (w *Workspace) build(ctx context.Context, repo, checkout, cacheID, pkg stri
 	defer mu.Unlock()
 	if _, err := os.Stat(bin); err == nil {
 		record(ctx, "build_cache_hit", true)
+		bumpActivity(dir)
 		return bin, nil
 	}
 	record(ctx, "build_cache_hit", false)
@@ -335,6 +346,7 @@ func (w *Workspace) buildTool(ctx context.Context, repo, checkout, cacheID, pkg 
 	defer mu.Unlock()
 	if _, err := os.Stat(bin); err == nil {
 		record(ctx, "build_cache_hit", true)
+		bumpActivity(dir)
 		return bin, nil
 	}
 	record(ctx, "build_cache_hit", false)

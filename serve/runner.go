@@ -495,9 +495,10 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 		_ = r.Store.PutArtifact(storeCtx, run.ID, "events.jsonl", data)
 	}
 	timings.mark("events")
-	if data, readErr := os.ReadFile(reportPath); readErr == nil {
-		_ = r.Store.PutArtifact(storeCtx, run.ID, "ginkgo.json", data)
-		setup, busy, wall, teardown, slowest := executionStages(data, processStart, processEnd)
+	reportData, reportErr := os.ReadFile(reportPath)
+	if reportErr == nil {
+		_ = r.Store.PutArtifact(storeCtx, run.ID, "ginkgo.json", reportData)
+		setup, busy, wall, teardown, slowest := executionStages(reportData, processStart, processEnd)
 		timings.set("setup_ms", setup)
 		timings.set("execute_busy_ms", busy)
 		timings.set("execute_wall_ms", wall)
@@ -505,6 +506,10 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 		if len(slowest) > 0 {
 			timings.set("slowest_specs", slowest)
 		}
+	} else if len(result.Stderr) > 0 {
+		// No report means no diagnosis otherwise: a compile failure, a panic
+		// before the report hook, or a killed suite. Keep the bounded tail.
+		_ = r.Store.PutArtifact(storeCtx, run.ID, "stderr.txt", result.Stderr)
 	}
 	timings.mark("report")
 	status := "error"
@@ -517,12 +522,12 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 	// Outcome is Ginkgo-derived when a report is available; exit code is only
 	// the fallback for a suite that did not write one. The actual seed is
 	// recorded even when the process failed to start cleanly.
-	if raw, readErr := os.ReadFile(reportPath); readErr == nil {
+	if reportErr == nil {
 		var records []events.Record
 		if eventData, e := os.ReadFile(eventsPath); e == nil {
 			records, _ = events.Parse(eventData)
 		}
-		if parsed, nerr := report.Normalize(run.ID, raw, records); nerr == nil {
+		if parsed, nerr := report.Normalize(run.ID, reportData, records); nerr == nil {
 			if parsed.Seed != 0 {
 				run.Seed = parsed.Seed
 			}

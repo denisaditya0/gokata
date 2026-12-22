@@ -15,8 +15,10 @@ type PruneResult struct {
 }
 
 // Prune removes checkouts and build directories untouched for olderThan. The
-// mirror is kept: refetching it is the expensive part. Run it while the server
-// is idle — a reused checkout keeps its original mtime.
+// mirror is kept: refetching it is the expensive part. Reused checkouts and
+// cache hits bump their mtime, so a live run's checkout is never old; prune is
+// still run while the server is idle, because a run can start between scan and
+// delete.
 func (w *Workspace) Prune(ctx context.Context, olderThan time.Duration, dryRun bool) (PruneResult, error) {
 	if olderThan <= 0 {
 		return PruneResult{}, fmt.Errorf("workspace: prune needs a positive age")
