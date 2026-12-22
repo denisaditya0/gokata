@@ -1,9 +1,8 @@
 # Design proposal — Phase 14: run operations II (v1.4.0)
 
-> **Status: proposal.** Nothing implemented. This is the DESIGN §13.1 handoff
-> for phase 14; the tag-time handoff is `docs/handoffs/v1.4.0.md` when it ships.
-> Units are `1.4.1`–`1.4.4` and close as the release **`v1.4.0`** (the repo's
-> phase-unit numbering, not four releases).
+> **Status: delivered in `v1.4.0`** (units 1.4.1-1.4.4, see
+> `docs/handoffs/v1.4.0.md`). Not a milestone handoff; the tag-time handoff is
+> in `docs/handoffs/`. This document is the proposal record per DESIGN §13.
 
 ## Problem
 

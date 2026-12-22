@@ -3,6 +3,31 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.4.0] - 2026-12-22
+
+Phase 14: run operations II. Additive; `suiteVersion` and REST `/v1` unchanged.
+
+### Added
+
+- Optional `store.PagedStore`/`store.CounterStore`: the filesystem backend keeps
+  a generation-guarded run index and SQLite filters/counts in SQL, so
+  `GET /v1/runs` paging and `/metrics` no longer scan the whole store. Store
+  plugins need no change (`List` fallback).
+- Parallel runs: `procs` on `POST /v1/runs`, `serve --max-procs` (default CPU
+  count). `procs > 1` runs the suite's own Ginkgo CLI (built from the checkout,
+  cached by SHA), merges per-worker event streams and stores the aggregated
+  `ginkgo.json`.
+- `stderr.txt` artifact when a suite leaves no report.
+
+### Changed
+
+- Captured stdout/stderr is a 64 KiB tail, not unbounded.
+- Checkout and build-cache reuse bump the directory mtime, so `gokata prune`
+  cannot treat a live workflow as idle (an idle cron with a generous age is
+  still the documented posture).
+- `procs > 1` is rejected for `--binary` and MCP runs before a run is recorded;
+  `POST /v1/runs` caps it at `--max-procs`.
+
 ## [1.3.4] - 2026-12-21
 
 ### Fixed

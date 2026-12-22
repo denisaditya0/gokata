@@ -1,13 +1,14 @@
 # Gokata — Design Contract
 
-> Status: **`v1.3.4` run operations plus the `--repo` console, model-loading
-> and core static/HTTP hardening, additive on the `v1.0.0` freeze and the
-> `v1.1.0`/`v1.2.0` additions.** Suite schema
-> (`suiteVersion: 1`), REST `/v1` and the console pagination/filter contract are
-> stable; breaking changes now require a major version (D13). See
+> Status: **`v1.4.0` run operations II: store paging/counters, parallel runs via
+> the suite-pinned Ginkgo CLI, prune-safe reuse and bounded failure artifacts;
+> additive on the `v1.0.0` freeze and the `v1.1.0`/`v1.2.0` additions.** Suite
+> schema (`suiteVersion: 1`), REST `/v1` and the console pagination/filter
+> contract are stable; breaking changes now require a major version (D13). See
 > `docs/migration-v1.0.0.md`, `docs/release-notes/v1.3.0.md`,
 > `docs/release-notes/v1.3.1.md`, `docs/release-notes/v1.3.2.md`,
-> `docs/release-notes/v1.3.3.md` and `docs/release-notes/v1.3.4.md`.
+> `docs/release-notes/v1.3.3.md`, `docs/release-notes/v1.3.4.md` and
+> `docs/release-notes/v1.4.0.md`.
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -1188,7 +1189,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **11** | Multi-repo runner (`v1.1.0`): `serve --projects` with per-project git auth and branches, repo-keyed workspace, project/ref filters, console switcher | released as `v1.1.0` |
 | **12** | Run supervision (`v1.2.0`): deadlines and process-group termination, live extension, phase timings, supervisor with `--concurrency` and async trigger, `/v1/queue`, `/readyz`, `/metrics`, drain | released as `v1.2.0` |
 | **13** | Run operations (`v1.3.0`): scheduled retention, `gokata prune`, quality gates, per-project suite models, OpenAPI scenario scaffolds | released as `v1.3.0` |
-| **14** | Run operations II (`v1.4.0`): store-side paging and counters, parallel runner via the suite-pinned Ginkgo CLI, prune mtime safety and `stderr.txt` artifacts | candidate — see `docs/design-v1.4.0.md` |
+| **14** | Run operations II (`v1.4.0`): store-side paging and counters, parallel runner via the suite-pinned Ginkgo CLI, prune mtime safety and `stderr.txt` artifacts | released as `v1.4.0` |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase progress is tracked by the unit tables in §10.2.
@@ -1446,7 +1447,7 @@ scenarios parse and only claim endpoints that exist.*
 
 #### Phase 14 - `v1.4.x`: run operations II (scale & ops)
 
-Units close as the release **`v1.4.0`** (phase-unit numbering).
+Released as **`v1.4.0`** (units 1.4.1-1.4.4).
 
 - **1.4.1** Optional `store.PagedStore`/`store.CounterStore`; filesystem and
   sqlite implement them; `serve` uses them behind the existing `limit`/`offset`
