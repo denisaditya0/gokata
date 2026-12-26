@@ -58,8 +58,9 @@
   }
   .tok-k { color: var(--accent-2); } .tok-s { color: var(--ok); } .tok-c { color: #6e7681; }
   .enum { color: var(--warn); }
-  .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; align-items: start; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 18px; align-items: start; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 14px; }
+  .split > *, .grid > * { min-width: 0; }
   .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; }
   .card p { margin: 0; font-size: 14px; }
   .card code { color: var(--fg); font-size: 12.5px; }
