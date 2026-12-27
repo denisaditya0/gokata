@@ -88,6 +88,8 @@ func main() {
 		os.Exit(runDemo(args[1:]))
 	case "prune":
 		os.Exit(runPrune(args[1:]))
+	case "doc":
+		os.Exit(runDoc(args[1:]))
 	case "askpass":
 		// Internal: git runs this as GIT_ASKPASS. Not listed in usage.
 		os.Exit(runAskpass(args[1:]))
@@ -116,6 +118,7 @@ func usage(w *os.File) {
 	fmt.Fprintln(w, "  import openapi    scaffold scenarios from an OpenAPI document (--spec FILE --service NAME --steps DIR --out FILE --force --strict)")
 	fmt.Fprintln(w, "  demo init         scaffold a client suite (flags: --dir DIR --module PATH)")
 	fmt.Fprintln(w, "  prune             remove stale workspace checkouts and builds (--workspace DIR --older-than DUR --dry-run)")
+	fmt.Fprintln(w, "  doc               regenerate gokata.yml docs from config/config.go (--out DIR --check)")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "emits use GOKATA_MODE/GOKATA_EMIT; see DESIGN.md §10.2 for the phase log")
 }

@@ -1122,12 +1122,14 @@ gokata import openapi --spec FILE --service NAME [--steps DIR] [--out FILE] [--f
 gokata demo init [--dir DIR --module PATH] # scaffold a client suite (tooling verb)
 gokata prune  [--workspace DIR] [--older-than 168h] [--dry-run]
                                             # remove stale checkouts and build dirs; keeps the mirror
+gokata doc    [--out DIR] [--check]         # generate gokata.yml docs from config/config.go
 ```
 
 `run-tests.bat` becomes a thin shim over `gokata run` (or is deleted once CI
 migrates). The mode verbs map onto the modes — **no hidden fifth mode.**
 `run` executes a suite binary; `report` is a pure derived view over stored run
-data; tooling verbs (`gen`, `astx`, `suite`, `demo`) do not execute a mode.
+data; tooling verbs (`gen`, `astx`, `suite`, `demo`, `doc`) do not execute a
+mode.
 
 ---
 

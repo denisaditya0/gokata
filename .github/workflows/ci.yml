@@ -3,7 +3,7 @@ name: ci
 on:
   push:
     branches: [main]
-    tags: ['v1.4*']
+    tags: ['v1.4*', 'v1.5*']
   pull_request:
     branches: [main]
 
@@ -83,11 +83,33 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: "${{ github.ref_name }} Release"
           body: |
+            ## ${{ github.ref_name }}
+
+            ### Overview
+            Auto-generated release from `config/config.go` with documentation pages and CLI enhancements.
+
             ### Changes
-            - Config docs auto-generated from `config/config.go`
-            - Quick reference and complete reference pages updated
-            - Usage examples refreshed
-            - Full CLI verb `gokata doc [--out DIR] [--check]`
+            - **Config docs**: Auto-generated from `config/config.go` via `gokata doc`
+            - **Quick reference**: Updated from `config/config.go` field model
+            - **Complete reference**: Updated from `config/config.go` field model
+            - **Usage examples**: `docs/gokata-yml/usage-examples.md` refreshed
+            - **CLI verb**: `gokata doc [--out DIR] [--check]` available
+
+            ### What's New
+            - Documentation pages auto-generated from config model
+            - CLI verb `gokata doc` for generating docs
+            - All pages validated against config model
+
+            ### Migration
+            - No breaking changes - all changes are additive
+            - Update docs with `gokata doc --check` / `gokata doc`
+            - Review `docs/gokata-yml/` pages after config changes
+
+            ### Related
+            - [`config/config.go`](../../config/config.go) - config model
+            - [`docs/gokata-yml/`](../../docs/gokata-yml/) - generated docs
+            - [`examples/config-example.yml`](../../examples/config-example.yml) - annotated example
+            - [`CHANGELOG.md`](../../CHANGELOG.md) - full release history
 
           draft: false
           prerelease: false

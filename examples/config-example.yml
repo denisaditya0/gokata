@@ -71,16 +71,16 @@ max_body_bytes: 1048576  # 1MB
 # Proxy configuration
 proxy: http://proxy.example.com:8080
 
-# TLS configuration
-tls:
-  ca_file: /path/to/ca.crt
-  cert_file: /path/to/client.crt
-  key_file: /path/to/client.key
-  insecure_skip_verify: false
+# TLS configuration (commented out: the PEM files must exist at load time)
+# tls:
+#   ca_file: ./certs/ca.pem
+#   cert_file: ./certs/client.pem
+#   key_file: ./certs/client.key
+#   insecure_skip_verify: false
 
 # Events configuration
 events:
-  owner: runner@example.com
+  owner: runner
 
 # Data configuration
 data:
@@ -88,4 +88,4 @@ data:
 
 # Authoring configuration
 authoring:
-  source: filesystem
+  source: yaml

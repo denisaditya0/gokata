@@ -1,118 +1,37 @@
-# gokata.yml Documentation
+# gokata.yml
 
-Documentation for gokata test runner configuration file.
+Documentation for the `gokata.yml` client configuration.
 
----
+This page is generated from `config/config.go` by `gokata doc`.
+Edit the config model, then regenerate with `gokata doc`. Do not edit by hand.
 
-## 📖 Navigation
+## Pages
 
-- **[Index](index.md)** - Overview and quick start
-- **[Quick Reference](quick-reference.md)** - One-page field reference
-- **[Usage Examples](usage-examples.md)** - 11 common configuration patterns
-- **[Complete Reference](complete-reference.md)** - Detailed field documentation
+| Page | Contents |
+| --- | --- |
+| [Quick reference](quick-reference.md) | One-page field table |
+| [Complete reference](complete-reference.md) | Per-field detail |
+| [Usage examples](usage-examples.md) | Common configuration patterns |
 
----
-
-## 🚀 Quick Start
-
-### Minimal Configuration
+## Minimal configuration
 
 ```yaml
-# gokata.yml - Empty file uses all defaults
+# Empty file - all defaults
 ```
 
-### Basic HTTP Test
+An empty file uses `timeout: "30s"` and the client defaults
+(http_log true, max_body_bytes 10 MiB, retry backoff 250ms-5s with jitter 0.2,
+no cookie jar, no proxy, no TLS material).
 
-```yaml
-suite: "api-tests"
-base_url: https://api.example.com
-timeout: "30s"
-```
-
-### Multiple Environments
-
-```yaml
-http:
-  base_url: ${BASE_URL:-https://api.example.com}
-  timeout: "30s"
-
-env:
-  DB_HOST: ${DB_HOST:-localhost}
-  DB_PASSWORD: ${DB_PASSWORD}
-```
-
-Run with different environments:
-```bash
-# Dev
-BASE_URL=https://dev-api.example.com \
-DB_HOST=dev-db.example.com \
-gokata run suite.yaml
-```
-
----
-
-## 🎯 Use Cases
-
-| Use Case | Documentation |
-|----------|---------------|
-| Single API test | [Usage Examples](usage-examples.md#pattern-2-single-service-test) |
-| Multi-service test | [Usage Examples](usage-examples.md#pattern-3-multi-service-testing) |
-| Multiple environments | [Usage Examples](usage-examples.md#pattern-4-multiple-environments) |
-| Flaky APIs | [Usage Examples](usage-examples.md#pattern-5-retry-configuration) |
-| Mutual TLS | [Usage Examples](usage-examples.md#pattern-6-tls-configuration-enterprise) |
-| Corporate proxy | [Usage Examples](usage-examples.md#pattern-7-proxy-configuration) |
-| Label validation | [Usage Examples](usage-examples.md#pattern-8-label-validation) |
-| Consumer-managed env | [Usage Examples](usage-examples.md#pattern-9-consumer-managed-environment) |
-| Public runner | [Usage Examples](usage-examples.md#pattern-10-public-runner-enterprise) |
-
----
-
-## ⚙️ Configuration Fields
-
-### Core HTTP Client
-
-| Field | Type | Default | Description |
-|-------|------|---------|-------------|
-| `suite` | string | inferred | Test suite name |
-| `base_url` | string | BASE_URL env var | Base URL for requests |
-| `timeout` | string | `"30s"` | Request timeout |
-| `retry` | integer | `0` | Retry attempts |
-| `http_log` | bool | `true` | Enable HTTP logging |
-
-**See full [Quick Reference](quick-reference.md)**
-
----
-
-## 🛠️ Commands
+## Validate
 
 ```bash
-# Validate configuration
-gokata validate gokata.yml
-
-# Run tests
-gokata run suite.yaml
-
-# Check defaults
-gokata run suite.yaml 2>&1 | grep "gokata.yml"
+gokata lint   # loads and validates gokata.yml together with the suite
 ```
 
----
+## Related files
 
-## 🔗 Related Files
+- [`config/config.go`](../../config/config.go) - the config model and validation
+- [`examples/config-example.yml`](../../examples/config-example.yml) - annotated example
+- [`examples/README.md`](../../examples/README.md) - examples of the config in code
 
-- **Config Implementation**: [`config/config.go`](../../config/config.go)
-- **HTTP Client**: [`httpx/config.go`](../../httpx/config.go)
-- **Examples**: [`../../examples/`](../../examples/)
-
----
-
-## 📝 Auto-Generated
-
-This documentation is based on the source code in `config/config.go`.
-
-To regenerate:
-```bash
-# Update docs/gokata-yml/ from config/config.go
-```
-
----
