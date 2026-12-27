@@ -12,17 +12,43 @@ import (
 
 var (
 	mu           sync.RWMutex
-	serviceCache = make(map[string]reflect.Value)
+	serviceCache = make(map[string]serviceEntry)
 	declared     = map[string][]string{}
 )
+
+type serviceEntry struct {
+	value reflect.Value
+	kind  string
+}
 
 // Steps is the embeddable base type for keyword Sets.
 type Steps struct{}
 
+// Keyword kinds. Kinds are client-registered; the framework ships only http.
+const (
+	KindHTTP     = "http"
+	KindDatabase = "database"
+)
+
+// Option configures a service registration.
+type Option func(*serviceEntry)
+
+// Kind sets the keyword kind for a service (for example KindDatabase).
+// When omitted, kind defaults to KindHTTP.
+func Kind(kind string) Option {
+	return func(e *serviceEntry) { e.kind = kind }
+}
+
 // RegisterServiceSteps registers a service's keyword set under its name.
-func RegisterServiceSteps(service string, steps interface{}) {
+func RegisterServiceSteps(service string, steps interface{}, opts ...Option) {
+	e := serviceEntry{value: reflect.ValueOf(steps), kind: KindHTTP}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&e)
+		}
+	}
 	mu.Lock()
-	serviceCache[service] = reflect.ValueOf(steps)
+	serviceCache[service] = e
 	mu.Unlock()
 }
 
@@ -30,8 +56,18 @@ func RegisterServiceSteps(service string, steps interface{}) {
 func Lookup(service string) (reflect.Value, bool) {
 	mu.RLock()
 	defer mu.RUnlock()
-	v, exists := serviceCache[service]
-	return v, exists
+	e, exists := serviceCache[service]
+	if !exists {
+		return reflect.Value{}, false
+	}
+	return e.value, true
+}
+
+// KindOf returns the registered kind for a service, or empty when unknown.
+func KindOf(service string) string {
+	mu.RLock()
+	defer mu.RUnlock()
+	return serviceCache[service].kind
 }
 
 // Services returns every registered service name (for lint/IR).

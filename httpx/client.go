@@ -154,6 +154,14 @@ func WithService(ctx context.Context, service string) context.Context {
 	return context.WithValue(ctx, serviceContextKey{}, service)
 }
 
+// ServiceHost represents a service host configuration.
+type ServiceHost struct {
+	Name     string
+	BaseURL  string
+	Timeout  time.Duration
+	Priority int
+}
+
 func requestService(ctx context.Context) string {
 	if ctx != nil {
 		if service, ok := ctx.Value(serviceContextKey{}).(string); ok {
@@ -168,6 +176,7 @@ func requestService(ctx context.Context) string {
 type Client struct {
 	BaseURL         string
 	ServiceBaseURLs map[string]string
+	ServiceHosts    []ServiceHost
 	BaseURLResolver BaseURLResolver
 	Timeout         time.Duration
 	Retry           RetryPolicy
@@ -198,7 +207,7 @@ func NewClient(cfg *config.Config) *Client {
 			Jitter:   defaultRetryJitter,
 		},
 		MaxBodyBytes: cfg.MaxBodyBytes,
-		Transport:    NewTransport(cfg.TLSClientConfig(), proxyFunc(cfg.Proxy)),
+		Transport:    NewTransport(cfg.TLSClientConfig(), proxyFunc(cfg.Proxy), &cfg.HTTPTransport),
 		Log:          cfg.HTTPLogEnabled(),
 	}
 	if cfg.RetryJitter != nil {
@@ -213,12 +222,28 @@ func NewClient(cfg *config.Config) *Client {
 			client.Jar = jar
 		}
 	}
+
+	// Copy service base URLs
 	if len(cfg.ServiceBaseURLs) > 0 {
 		client.ServiceBaseURLs = make(map[string]string, len(cfg.ServiceBaseURLs))
 		for service, base := range cfg.ServiceBaseURLs {
 			client.ServiceBaseURLs[service] = base
 		}
 	}
+
+	// Copy service hosts
+	if len(cfg.ServiceHosts) > 0 {
+		client.ServiceHosts = make([]ServiceHost, len(cfg.ServiceHosts))
+		for i, host := range cfg.ServiceHosts {
+			client.ServiceHosts[i] = ServiceHost{
+				Name:     host.Name,
+				BaseURL:  host.BaseURL,
+				Timeout:  parseTimeout(host.Timeout),
+				Priority: host.Priority,
+			}
+		}
+	}
+
 	return client
 }
 
@@ -240,7 +265,7 @@ func proxyFunc(raw string) func(*http.Request) (*url.URL, error) {
 
 // NewTransport clones http.DefaultTransport and applies TLS and proxy. A nil
 // proxy keeps the environment proxy settings; nil tlsConfig keeps defaults.
-func NewTransport(tlsConfig *tls.Config, proxy func(*http.Request) (*url.URL, error)) *http.Transport {
+func NewTransport(tlsConfig *tls.Config, proxy func(*http.Request) (*url.URL, error), transportConfig *config.HTTPTransportConfig) *http.Transport {
 	var transport *http.Transport
 	if base, ok := http.DefaultTransport.(*http.Transport); ok {
 		transport = base.Clone()
@@ -254,7 +279,26 @@ func NewTransport(tlsConfig *tls.Config, proxy func(*http.Request) (*url.URL, er
 			ExpectContinueTimeout: time.Second,
 		}
 	}
-	transport.MaxIdleConnsPerHost = 10
+
+	// Apply transport configuration if provided
+	if transportConfig != nil {
+		if transportConfig.MaxIdleConns > 0 {
+			transport.MaxIdleConns = transportConfig.MaxIdleConns
+		}
+		if d, err := time.ParseDuration(transportConfig.IdleConnTimeout); err == nil && d > 0 {
+			transport.IdleConnTimeout = d
+		}
+		if d, err := time.ParseDuration(transportConfig.TLSHandshakeTimeout); err == nil && d > 0 {
+			transport.TLSHandshakeTimeout = d
+		}
+		if d, err := time.ParseDuration(transportConfig.ExpectContinueTimeout); err == nil && d > 0 {
+			transport.ExpectContinueTimeout = d
+		}
+		if transportConfig.MaxIdleConnsPerHost > 0 {
+			transport.MaxIdleConnsPerHost = transportConfig.MaxIdleConnsPerHost
+		}
+	}
+
 	if tlsConfig != nil {
 		transport.TLSClientConfig = tlsConfig
 	}
@@ -484,6 +528,16 @@ func (c *Client) resolveBaseURL(ctx context.Context, service string) (string, er
 			return base, nil
 		}
 	}
+
+	// Check service hosts first (higher priority than ServiceBaseURLs)
+	if service != "" {
+		for _, host := range c.ServiceHosts {
+			if host.Name == service {
+				return host.BaseURL, nil
+			}
+		}
+	}
+
 	if service != "" {
 		if base := c.ServiceBaseURLs[service]; base != "" {
 			return base, nil
@@ -494,9 +548,9 @@ func (c *Client) resolveBaseURL(ctx context.Context, service string) (string, er
 	}
 	hint := c.configHint()
 	if service != "" {
-		return "", fmt.Errorf("httpx: no base URL for service %q: set base_url, service_base_urls, or a base URL resolver%s", service, hint)
+		return "", fmt.Errorf("httpx: no base URL for service %q: set base_url, service_base_urls, service_hosts, or a base URL resolver%s", service, hint)
 	}
-	return "", fmt.Errorf("httpx: no base URL for relative request: set base_url, service_base_urls, or a base URL resolver%s", hint)
+	return "", fmt.Errorf("httpx: no base URL for relative request: set base_url, service_base_urls, service_hosts, or a base URL resolver%s", hint)
 }
 
 func (c *Client) configHint() string {

@@ -53,25 +53,56 @@ type TLSConfig struct {
 	InsecureSkipVerify bool   `yaml:"insecure_skip_verify"`
 }
 
+// DatabaseConfig configures one named SQL database connection.
+type DatabaseConfig struct {
+	Driver          string `yaml:"driver"`
+	DSN             string `yaml:"dsn"`
+	MaxOpenConns    int    `yaml:"max_open_conns"`
+	MaxIdleConns    int    `yaml:"max_idle_conns"`
+	ConnMaxLifetime string `yaml:"conn_max_lifetime"`
+	ConnMaxIdleTime string `yaml:"conn_max_idle_time"`
+	PingTimeout     string `yaml:"ping_timeout"`
+}
+
+// HTTPTransportConfig configures HTTP transport settings.
+type HTTPTransportConfig struct {
+	MaxIdleConns          int    `yaml:"max_idle_conns"`
+	IdleConnTimeout       string `yaml:"idle_conn_timeout"`
+	TLSHandshakeTimeout   string `yaml:"tls_handshake_timeout"`
+	ExpectContinueTimeout string `yaml:"expect_continue_timeout"`
+	MaxIdleConnsPerHost   int    `yaml:"max_idle_conns_per_host"`
+}
+
+// ServiceHostConfig configures a service with multiple hosts.
+type ServiceHostConfig struct {
+	Name     string `yaml:"name"`
+	BaseURL  string `yaml:"base_url"`
+	Timeout  string `yaml:"timeout"`
+	Priority int    `yaml:"priority"` // Optional: for load balancing or failover
+}
+
 type Config struct {
-	Suite           string               `yaml:"suite"`
-	BaseURL         string               `yaml:"base_url"`
-	Timeout         string               `yaml:"timeout"`
-	Retry           int                  `yaml:"retry"`
-	RetryBase       string               `yaml:"retry_base"`
-	RetryMaxDelay   string               `yaml:"retry_max_delay"`
-	RetryJitter     *float64             `yaml:"retry_jitter"`
-	HTTPLog         *bool                `yaml:"http_log"`
-	MaxBodyBytes    int64                `yaml:"max_body_bytes"`
-	Cookies         bool                 `yaml:"cookies"`
-	Proxy           string               `yaml:"proxy"`
-	TLS             TLSConfig            `yaml:"tls"`
-	ServiceBaseURLs map[string]string    `yaml:"service_base_urls"`
-	RunContext      string               `yaml:"run_context"`
-	Labels          map[string]LabelRule `yaml:"labels"`
-	Events          EventsConfig         `yaml:"events"`
-	Data            DataConfig           `yaml:"data"`
-	Authoring       AuthoringConfig      `yaml:"authoring"`
+	Suite           string                    `yaml:"suite"`
+	BaseURL         string                    `yaml:"base_url"`
+	Timeout         string                    `yaml:"timeout"`
+	Retry           int                       `yaml:"retry"`
+	RetryBase       string                    `yaml:"retry_base"`
+	RetryMaxDelay   string                    `yaml:"retry_max_delay"`
+	RetryJitter     *float64                  `yaml:"retry_jitter"`
+	HTTPLog         *bool                     `yaml:"http_log"`
+	MaxBodyBytes    int64                     `yaml:"max_body_bytes"`
+	Cookies         bool                      `yaml:"cookies"`
+	Proxy           string                    `yaml:"proxy"`
+	TLS             TLSConfig                 `yaml:"tls"`
+	ServiceBaseURLs map[string]string         `yaml:"service_base_urls"`
+	ServiceHosts    []ServiceHostConfig       `yaml:"service_hosts"`
+	Database        map[string]DatabaseConfig `yaml:"database"`
+	HTTPTransport   HTTPTransportConfig       `yaml:"http_transport"`
+	RunContext      string                    `yaml:"run_context"`
+	Labels          map[string]LabelRule      `yaml:"labels"`
+	Events          EventsConfig              `yaml:"events"`
+	Data            DataConfig                `yaml:"data"`
+	Authoring       AuthoringConfig           `yaml:"authoring"`
 
 	// Extension points: typo'd keys fail loudly, but a client can still carry
 	// its own data here instead of asking for a framework field.
@@ -83,6 +114,99 @@ type Config struct {
 	Path string `yaml:"-"`
 
 	tlsConfig *tls.Config
+}
+
+// Clone creates a deep copy of the Config.
+func (c *Config) Clone() *Config {
+	if c == nil {
+		return nil
+	}
+
+	clone := &Config{
+		Suite:         c.Suite,
+		BaseURL:       c.BaseURL,
+		Timeout:       c.Timeout,
+		Retry:         c.Retry,
+		RetryBase:     c.RetryBase,
+		RetryMaxDelay: c.RetryMaxDelay,
+		RunContext:    c.RunContext,
+		Path:          c.Path,
+		tlsConfig:     c.tlsConfig,
+	}
+
+	if c.RetryJitter != nil {
+		clone.RetryJitter = new(float64)
+		*clone.RetryJitter = *c.RetryJitter
+	}
+
+	if c.HTTPLog != nil {
+		clone.HTTPLog = new(bool)
+		*clone.HTTPLog = *c.HTTPLog
+	}
+
+	if c.MaxBodyBytes >= 0 {
+		clone.MaxBodyBytes = c.MaxBodyBytes
+	}
+
+	clone.Cookies = c.Cookies
+	clone.Proxy = c.Proxy
+
+	// Copy TLS config
+	clone.TLS = c.TLS
+
+	// Copy maps
+	if len(c.ServiceBaseURLs) > 0 {
+		clone.ServiceBaseURLs = make(map[string]string)
+		for k, v := range c.ServiceBaseURLs {
+			clone.ServiceBaseURLs[k] = v
+		}
+	}
+
+	if len(c.ServiceHosts) > 0 {
+		clone.ServiceHosts = make([]ServiceHostConfig, len(c.ServiceHosts))
+		copy(clone.ServiceHosts, c.ServiceHosts)
+	}
+
+	if len(c.Database) > 0 {
+		clone.Database = make(map[string]DatabaseConfig)
+		for k, v := range c.Database {
+			clone.Database[k] = v
+		}
+	}
+
+	// Copy HTTP transport config
+	clone.HTTPTransport = c.HTTPTransport
+
+	if len(c.Labels) > 0 {
+		clone.Labels = make(map[string]LabelRule)
+		for k, v := range c.Labels {
+			clone.Labels[k] = v
+		}
+	}
+
+	clone.Events = c.Events
+	clone.Data = c.Data
+	clone.Authoring = c.Authoring
+
+	// Copy extension points
+	if len(c.Extra) > 0 {
+		clone.Extra = make(map[string]any)
+		for k, v := range c.Extra {
+			clone.Extra[k] = v
+		}
+	}
+
+	if len(c.Plugins) > 0 {
+		clone.Plugins = make(map[string]map[string]any)
+		for k, v := range c.Plugins {
+			clone.Plugins[k] = make(map[string]any)
+			for nk, nv := range v {
+				clone.Plugins[k][nk] = nv
+			}
+		}
+	}
+
+	return clone
 }
 
 // HTTPLogEnabled reports whether request/response console logs are enabled;
@@ -211,8 +335,71 @@ func (c *Config) Validate() error {
 			return err
 		}
 	}
+	for _, name := range sortedStringKeysMapDB(c.Database) {
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("database: name is required")
+		}
+		if strings.TrimSpace(name) != name {
+			return fmt.Errorf("database: name %q must not have surrounding whitespace", name)
+		}
+		db := c.Database[name]
+		if strings.TrimSpace(db.Driver) == "" {
+			return fmt.Errorf("database.%s.driver is required", name)
+		}
+		if strings.TrimSpace(db.DSN) == "" {
+			return fmt.Errorf("database.%s.dsn is required", name)
+		}
+		if db.MaxOpenConns < 0 {
+			return fmt.Errorf("database.%s.max_open_conns must be non-negative", name)
+		}
+		if db.MaxIdleConns < 0 {
+			return fmt.Errorf("database.%s.max_idle_conns must be non-negative", name)
+		}
+		if err := validateDuration("database."+name+".conn_max_lifetime", db.ConnMaxLifetime); err != nil {
+			return err
+		}
+		if err := validateDuration("database."+name+".conn_max_idle_time", db.ConnMaxIdleTime); err != nil {
+			return err
+		}
+		if err := validateDuration("database."+name+".ping_timeout", db.PingTimeout); err != nil {
+			return err
+		}
+	}
+	// Validate service hosts
+	for _, host := range c.ServiceHosts {
+		if strings.TrimSpace(host.Name) == "" {
+			return fmt.Errorf("service_hosts: name is required")
+		}
+		if strings.TrimSpace(host.Name) != host.Name {
+			return fmt.Errorf("service_hosts: name %q must not have surrounding whitespace", host.Name)
+		}
+		if strings.TrimSpace(host.BaseURL) == "" {
+			return fmt.Errorf("service_hosts.%s.base_url is required", host.Name)
+		}
+		if err := validateBaseURL("service_hosts."+host.Name+".base_url", host.BaseURL); err != nil {
+			return err
+		}
+		if err := validateDuration("service_hosts."+host.Name+".timeout", host.Timeout); err != nil {
+			return err
+		}
+	}
 	if err := validateProxy(c.Proxy); err != nil {
 		return err
+	}
+	if err := validateDuration("http_transport.idle_conn_timeout", c.HTTPTransport.IdleConnTimeout); err != nil {
+		return err
+	}
+	if err := validateDuration("http_transport.tls_handshake_timeout", c.HTTPTransport.TLSHandshakeTimeout); err != nil {
+		return err
+	}
+	if err := validateDuration("http_transport.expect_continue_timeout", c.HTTPTransport.ExpectContinueTimeout); err != nil {
+		return err
+	}
+	if c.HTTPTransport.MaxIdleConns < 0 {
+		return fmt.Errorf("http_transport.max_idle_conns must be non-negative")
+	}
+	if c.HTTPTransport.MaxIdleConnsPerHost < 0 {
+		return fmt.Errorf("http_transport.max_idle_conns_per_host must be non-negative")
 	}
 	tlsConfig, err := buildTLSConfig(c.TLS, filepath.Dir(c.Path))
 	if err != nil {
@@ -341,6 +528,15 @@ func sortedStringKeys(m map[string]string) []string {
 	return out
 }
 
+func sortedStringKeysMapDB(m map[string]DatabaseConfig) []string {
+	out := make([]string, 0, len(m))
+	for key := range m {
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // Namespaces returns the declared namespaces in sorted order.
 func (c *Config) Namespaces() []string {
 	out := make([]string, 0, len(c.Labels))
@@ -402,4 +598,27 @@ func sortedKeys(m map[string][]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// GetServiceHost returns the service host configuration by name.
+// Returns nil if not found.
+func (c *Config) GetServiceHost(name string) *ServiceHostConfig {
+	for i := range c.ServiceHosts {
+		if c.ServiceHosts[i].Name == name {
+			return &c.ServiceHosts[i]
+		}
+	}
+	return nil
+}
+
+// GetServiceHosts returns all service hosts for a given name.
+// Returns empty slice if none found.
+func (c *Config) GetServiceHosts(name string) []ServiceHostConfig {
+	var hosts []ServiceHostConfig
+	for i := range c.ServiceHosts {
+		if c.ServiceHosts[i].Name == name {
+			hosts = append(hosts, c.ServiceHosts[i])
+		}
+	}
+	return hosts
 }

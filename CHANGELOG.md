@@ -3,6 +3,71 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.4.1] - 2026-12-27
+
+Patch release with database and enhanced HTTP configuration features. Additive; `suiteVersion` and REST `/v1` unchanged.
+
+### Added
+
+- **Database configuration support.** Multiple named database connections with advanced connection pooling:
+  - Driver and DSN settings with environment variable interpolation
+  - Connection pooling (MaxOpenConns, MaxIdleConns)
+  - Connection lifetime settings (ConnMaxLifetime, ConnMaxIdleTime)
+  - Ping timeout configuration
+  - `dbx` package as a thin wrapper around `database/sql`
+- **Enhanced HTTP transport configuration.** Fine-grained control over HTTP transport settings:
+  - MaxIdleConns
+  - IdleConnTimeout
+  - TLSHandshakeTimeout
+  - ExpectContinueTimeout
+  - MaxIdleConnsPerHost
+- **Service host configuration.** Multiple hosts per service with load balancing:
+  - Name, BaseURL, Timeout, and Priority fields
+  - Priority-based host selection
+  - Failover support
+- **Keyword kind registration.** Register services with different kinds:
+  - `KindHTTP` for HTTP services (default)
+  - `KindDatabase` for database services
+  - Extensible for future kinds
+- **Configuration hooks.** External configuration provider system for extensibility.
+
+### Configuration Examples
+
+```yaml
+# Database configuration
+database:
+  billing:
+    driver: postgres
+    dsn: ${BILLING_DSN}
+    max_open_conns: 10
+    max_idle_conns: 5
+    conn_max_lifetime: 30m
+    conn_max_idle_time: 5m
+    ping_timeout: 3s
+  orders:
+    driver: mysql
+    dsn: ${ORDERS_DSN}
+
+# HTTP transport configuration
+http_transport:
+  max_idle_conns: 100
+  idle_conn_timeout: 90s
+  tls_handshake_timeout: 10s
+  expect_continue_timeout: 1s
+  max_idle_conns_per_host: 10
+
+# Service hosts configuration
+service_hosts:
+  - name: billing-api
+    base_url: https://billing-primary.example.com
+    timeout: 30s
+    priority: 1
+  - name: billing-api
+    base_url: https://billing-backup.example.com
+    timeout: 30s
+    priority: 2
+```
+
 ## [1.4.0] - 2026-12-22
 
 Phase 14: run operations II. Additive; `suiteVersion` and REST `/v1` unchanged.

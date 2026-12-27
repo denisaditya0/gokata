@@ -422,7 +422,7 @@ func TestClientTLSAndProxy(t *testing.T) {
 
 	c := quietClient()
 	// The httptest TLS server uses a self-signed certificate.
-	c.Transport = NewTransport(&tls.Config{InsecureSkipVerify: true}, nil)
+	c.Transport = NewTransport(&tls.Config{InsecureSkipVerify: true}, nil, &config.HTTPTransportConfig{})
 	req, _ := http.NewRequest("GET", srv.URL, nil)
 	resp := c.do(req, false)
 	if resp.Error != nil || resp.StatusCode != http.StatusOK {
@@ -430,13 +430,13 @@ func TestClientTLSAndProxy(t *testing.T) {
 	}
 
 	proxyURL, _ := url.Parse("http://proxy.example:8080")
-	transport := NewTransport(nil, http.ProxyURL(proxyURL))
+	transport := NewTransport(nil, http.ProxyURL(proxyURL), &config.HTTPTransportConfig{})
 	target, _ := http.NewRequest("GET", "http://target.example", nil)
 	got, err := transport.Proxy(target)
 	if err != nil || got == nil || got.String() != proxyURL.String() {
 		t.Errorf("proxy = %v, %v", got, err)
 	}
-	if NewTransport(nil, nil).Proxy == nil {
+	if NewTransport(nil, nil, &config.HTTPTransportConfig{}).Proxy == nil {
 		t.Error("nil proxy should keep environment proxy settings")
 	}
 }
@@ -552,9 +552,13 @@ func TestNewTransportFallsBackForCustomDefault(t *testing.T) {
 	http.DefaultTransport = roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("unused")
 	})
-	transport := NewTransport(nil, nil)
-	if transport == nil || transport.Proxy == nil || transport.MaxIdleConnsPerHost != 10 {
+	transport := NewTransport(nil, nil, &config.HTTPTransportConfig{})
+	if transport == nil || transport.Proxy == nil {
 		t.Errorf("fallback transport = %+v", transport)
+	}
+	// When no transport config is provided, MaxIdleConnsPerHost should be 0 (default)
+	if transport.MaxIdleConnsPerHost != 0 {
+		t.Errorf("MaxIdleConnsPerHost = %d, want 0", transport.MaxIdleConnsPerHost)
 	}
 }
 

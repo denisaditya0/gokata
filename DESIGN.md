@@ -1,14 +1,14 @@
 # Gokata — Design Contract
 
-> Status: **`v1.4.0` run operations II: store paging/counters, parallel runs via
-> the suite-pinned Ginkgo CLI, prune-safe reuse and bounded failure artifacts;
-> additive on the `v1.0.0` freeze and the `v1.1.0`/`v1.2.0` additions.** Suite
-> schema (`suiteVersion: 1`), REST `/v1` and the console pagination/filter
+> Status: **`v1.4.1` database and HTTP configuration enhancements: multiple named
+> database connections, enhanced HTTP transport settings, service host configuration,
+> and keyword kind registration; additive on the `v1.0.0` freeze and the `v1.1.0`/`v1.2.0`
+> additions.** Suite schema (`suiteVersion: 1`), REST `/v1` and the console pagination/filter
 > contract are stable; breaking changes now require a major version (D13). See
 > `docs/migration-v1.0.0.md`, `docs/release-notes/v1.3.0.md`,
 > `docs/release-notes/v1.3.1.md`, `docs/release-notes/v1.3.2.md`,
-> `docs/release-notes/v1.3.3.md`, `docs/release-notes/v1.3.4.md` and
-> `docs/release-notes/v1.4.0.md`.
+> `docs/release-notes/v1.3.3.md`, `docs/release-notes/v1.3.4.md`,
+> `docs/release-notes/v1.4.0.md` and `docs/release-notes/v1.4.1.md`.
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -246,6 +246,41 @@ tls:                                      # file paths resolve from config dir
   cert_file: ./certs/client.pem
   key_file: ./certs/client.key
   insecure_skip_verify: false
+
+# Database configuration (v1.4.1)
+database:
+  billing:
+    driver: postgres
+    dsn: ${BILLING_DSN}
+    max_open_conns: 10
+    max_idle_conns: 5
+    conn_max_lifetime: 30m
+    conn_max_idle_time: 5m
+    ping_timeout: 3s
+  orders:
+    driver: mysql
+    dsn: ${ORDERS_DSN}
+    max_open_conns: 20
+    max_idle_conns: 10
+
+# HTTP transport configuration (v1.4.1)
+http_transport:
+  max_idle_conns: 100
+  idle_conn_timeout: 90s
+  tls_handshake_timeout: 10s
+  expect_continue_timeout: 1s
+  max_idle_conns_per_host: 10
+
+# Service hosts configuration (v1.4.1)
+service_hosts:
+  - name: billing-api
+    base_url: https://billing-primary.example.com
+    timeout: 30s
+    priority: 1
+  - name: billing-api
+    base_url: https://billing-backup.example.com
+    timeout: 30s
+    priority: 2
 
 # Label namespaces — the framework ships NONE of these.
 labels:
@@ -1190,6 +1225,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **12** | Run supervision (`v1.2.0`): deadlines and process-group termination, live extension, phase timings, supervisor with `--concurrency` and async trigger, `/v1/queue`, `/readyz`, `/metrics`, drain | released as `v1.2.0` |
 | **13** | Run operations (`v1.3.0`): scheduled retention, `gokata prune`, quality gates, per-project suite models, OpenAPI scenario scaffolds | released as `v1.3.0` |
 | **14** | Run operations II (`v1.4.0`): store-side paging and counters, parallel runner via the suite-pinned Ginkgo CLI, prune mtime safety and `stderr.txt` artifacts | released as `v1.4.0` |
+| **15** | *Candidate (`v1.5.x`, not scheduled)*: client-registered keyword kinds (B1 — database, external gateway, web) | `v1.5.x` if promoted |
 
 Each phase ships independently usable; nothing before phase 3 requires the
 runner. Phase progress is tracked by the unit tables in §10.2.
@@ -1447,7 +1483,7 @@ scenarios parse and only claim endpoints that exist.*
 
 #### Phase 14 - `v1.4.x`: run operations II (scale & ops)
 
-Released as **`v1.4.0`** (units 1.4.1-1.4.4).
+Released as **`v1.4.0`** (units 1.4.1-1.4.5).
 
 - **1.4.1** Optional `store.PagedStore`/`store.CounterStore`; filesystem and
   sqlite implement them; `serve` uses them behind the existing `limit`/`offset`
@@ -1458,12 +1494,22 @@ Released as **`v1.4.0`** (units 1.4.1-1.4.4).
   serial.
 - **1.4.3** Prune safety: checkout/build mtime bump on reuse; bounded
   executor output; `stderr.txt` stored when a run leaves no report.
-- **1.4.4** Closer: handoff, release notes, CHANGELOG, DESIGN/README/AGENTS,
-  demo pin `v1.4.0`, `v1.4.0`.
+- **1.4.4** Configuration enhancements: database connection pooling with named
+  databases, enhanced HTTP transport settings, service host configuration with
+  load balancing, and keyword kind registration for different service types.
+- **1.4.5** Closer: handoff, release notes, CHANGELOG, DESIGN/README/AGENTS,
+  demo pin `v1.4.1`, `v1.4.1`.
 
 *Gate: paged and scanned listings agree over 1,000 runs; a two-process run
 yields one merged stream and one report; a crashed suite leaves a diagnosable
 artifact; `prune` cannot remove a recently reused checkout.*
+
+#### Phase 15 — `v1.5.x` (candidate, after phase 14)
+
+**Not scheduled.** Promotes B1 from §12 if client demand warrants it:
+client-registered keyword kinds (`database`, `external gateway`, `web`) passed
+to `RegisterServiceSteps` via `Kind(...)`, with lint and mind map grouping by
+whatever kinds are registered. The framework still ships `http` only (D9, B1).
 
 ---
 
@@ -1510,7 +1556,7 @@ survey. **Nothing here is scheduled** until promoted into §10.
 
 | # | Candidate | Origin | Neutrality note |
 |---|---|---|---|
-| B1 | **Keyword kinds** beyond HTTP (database, external gateway, web) | `Test Cases/Steps/{Service,ExternalService,Database,Web}` | Framework ships **`http` only**. Kinds are *client-registered* (`RegisterServiceSteps("oracle-billing", Steps{}, Kind("database"))`), never a fixed enum — DB assertion is a **company E2E practice**, not an API-testing axiom. Mind map and lint group by whatever kinds exist. |
+| B1 | **Keyword kinds** beyond HTTP (database, external gateway, web) — *`v1.5.x` candidate after phase 14, not scheduled* | `Test Cases/Steps/{Service,ExternalService,Database,Web}` | Framework ships **`http` only**. Kinds are *client-registered* (`RegisterServiceSteps("oracle-billing", Steps{}, Kind("database"))`), never a fixed enum — DB assertion is a **company E2E practice**, not an API-testing axiom. Mind map and lint group by whatever kinds exist. |
 | B2 | **Scenario composition** — `execute <service> scenario - <name>` | glossary grammar pattern 5 | neutral; unblocks shared flows / `Background:` |
 | B3 | **Pre / Main / Post step groups** | `executePreTest / executeMainTest / executePostTest` | neutral; maps to setup → verify → teardown; renders as sections in mind map + console |
 | B4 | **Tracker reconciliation lint** *(deferred beyond v0.4.0)* (scenario must exist as a Jira Test issue) | `TestSuiteUtil.getListJiraScenario` JQL exact-match, run-fails-if-missing | **client plugin**: only active if `gokata.yml` declares `tracker: {type: jira, …}`. Neutrality preserved — the framework ships no Jira knowledge. |

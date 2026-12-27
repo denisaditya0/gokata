@@ -23,3 +23,19 @@ func TestValidateServices(t *testing.T) {
 		}
 	}
 }
+
+func TestRegisterServiceStepsKind(t *testing.T) {
+	RegisterServiceSteps("http-svc", demoSteps{})
+	if got := KindOf("http-svc"); got != KindHTTP {
+		t.Fatalf("default kind = %q, want %q", got, KindHTTP)
+	}
+
+	RegisterServiceSteps("db-svc", demoSteps{}, Kind(KindDatabase))
+	if got := KindOf("db-svc"); got != KindDatabase {
+		t.Fatalf("database kind = %q, want %q", got, KindDatabase)
+	}
+
+	if got := KindOf("unknown"); got != "" {
+		t.Fatalf("unknown kind = %q, want empty", got)
+	}
+}
