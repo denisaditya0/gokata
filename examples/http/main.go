@@ -40,7 +40,7 @@ func main() {
 		log.Printf("Failed to parse timeout: %v", err)
 		timeout = 30 * time.Second // fallback
 	}
-	
+
 	client := &http.Client{
 		Transport: transport,
 		Timeout:   timeout,
@@ -49,7 +49,7 @@ func main() {
 	// Example 2: Using service hosts configuration
 	fmt.Println("\nService Hosts Configuration:")
 	for _, host := range cfg.ServiceHosts {
-		fmt.Printf("- %s: %s (Priority: %d, Timeout: %s)\n", 
+		fmt.Printf("- %s: %s (Priority: %d, Timeout: %s)\n",
 			host.Name, host.BaseURL, host.Priority, host.Timeout)
 	}
 
@@ -85,7 +85,7 @@ func main() {
 
 	if selectedHost != nil {
 		fmt.Printf("\nSelected host for %s: %s\n", serviceName, selectedHost.BaseURL)
-		
+
 		// Create a request to the selected host
 		req, err := http.NewRequestWithContext(ctx, "GET", selectedHost.BaseURL+"/health", nil)
 		if err != nil {

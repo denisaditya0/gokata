@@ -20,7 +20,7 @@ func main() {
 
 	// Example 1: Using a specific database connection
 	if billingDB, ok := cfg.Database["billing"]; ok {
-		fmt.Printf("Billing database config: Driver=%s, MaxOpenConns=%d\n", 
+		fmt.Printf("Billing database config: Driver=%s, MaxOpenConns=%d\n",
 			billingDB.Driver, billingDB.MaxOpenConns)
 
 		// Create a database connection using the configuration
@@ -33,12 +33,12 @@ func main() {
 		// Set connection pool settings
 		db.SetMaxOpenConns(billingDB.MaxOpenConns)
 		db.SetMaxIdleConns(billingDB.MaxIdleConns)
-		
+
 		// Parse duration strings
 		if connMaxLifetime, err := time.ParseDuration(billingDB.ConnMaxLifetime); err == nil {
 			db.SetConnMaxLifetime(connMaxLifetime)
 		}
-		
+
 		if connMaxIdleTime, err := time.ParseDuration(billingDB.ConnMaxIdleTime); err == nil {
 			db.SetConnMaxIdleTime(connMaxIdleTime)
 		}
@@ -49,10 +49,10 @@ func main() {
 			log.Printf("Failed to parse ping timeout: %v", err)
 			pingTimeout = 5 * time.Second // fallback
 		}
-		
+
 		ctx, cancel := context.WithTimeout(context.Background(), pingTimeout)
 		defer cancel()
-		
+
 		if err := db.PingContext(ctx); err != nil {
 			log.Printf("Failed to ping billing database: %v", err)
 		} else {

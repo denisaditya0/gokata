@@ -5,7 +5,7 @@ import (
 )
 
 var (
-	mu       sync.RWMutex
+	mu        sync.RWMutex
 	providers []ConfigProvider
 )
 
@@ -78,11 +78,11 @@ type DatabaseConfig struct {
 
 // HTTPTransportConfig is a simplified version of the config.HTTPTransportConfig struct.
 type HTTPTransportConfig struct {
-	MaxIdleConns        int
-	IdleConnTimeout     string
-	TLSHandshakeTimeout string
+	MaxIdleConns          int
+	IdleConnTimeout       string
+	TLSHandshakeTimeout   string
 	ExpectContinueTimeout string
-	MaxIdleConnsPerHost int
+	MaxIdleConnsPerHost   int
 }
 
 // ServiceHostConfig is a simplified version of the config.ServiceHostConfig struct.
@@ -98,37 +98,37 @@ func (c *Config) Clone() *Config {
 	if c == nil {
 		return nil
 	}
-	
+
 	clone := &Config{
-		Suite:           c.Suite,
-		BaseURL:         c.BaseURL,
-		Timeout:         c.Timeout,
-		Retry:           c.Retry,
-		RetryBase:       c.RetryBase,
-		RetryMaxDelay:   c.RetryMaxDelay,
-		RunContext:      c.RunContext,
+		Suite:         c.Suite,
+		BaseURL:       c.BaseURL,
+		Timeout:       c.Timeout,
+		Retry:         c.Retry,
+		RetryBase:     c.RetryBase,
+		RetryMaxDelay: c.RetryMaxDelay,
+		RunContext:    c.RunContext,
 	}
-	
+
 	if c.RetryJitter != nil {
 		clone.RetryJitter = new(float64)
 		*clone.RetryJitter = *c.RetryJitter
 	}
-	
+
 	if c.HTTPLog != nil {
 		clone.HTTPLog = new(bool)
 		*clone.HTTPLog = *c.HTTPLog
 	}
-	
+
 	if c.MaxBodyBytes >= 0 {
 		clone.MaxBodyBytes = c.MaxBodyBytes
 	}
-	
+
 	clone.Cookies = c.Cookies
 	clone.Proxy = c.Proxy
-	
+
 	// Copy TLS config
 	clone.TLS = c.TLS
-	
+
 	// Copy maps
 	if len(c.ServiceBaseURLs) > 0 {
 		clone.ServiceBaseURLs = make(map[string]string)
@@ -136,33 +136,33 @@ func (c *Config) Clone() *Config {
 			clone.ServiceBaseURLs[k] = v
 		}
 	}
-	
+
 	if len(c.ServiceHosts) > 0 {
 		clone.ServiceHosts = make([]ServiceHostConfig, len(c.ServiceHosts))
 		copy(clone.ServiceHosts, c.ServiceHosts)
 	}
-	
+
 	if len(c.Database) > 0 {
 		clone.Database = make(map[string]DatabaseConfig)
 		for k, v := range c.Database {
 			clone.Database[k] = v
 		}
 	}
-	
+
 	// Copy HTTP transport config
 	clone.HTTPTransport = c.HTTPTransport
-	
+
 	if len(c.Labels) > 0 {
 		clone.Labels = make(map[string]LabelRule)
 		for k, v := range c.Labels {
 			clone.Labels[k] = v
 		}
 	}
-	
+
 	clone.Events = c.Events
 	clone.Data = c.Data
 	clone.Authoring = c.Authoring
-	
+
 	// Copy extension points
 	if len(c.Extra) > 0 {
 		clone.Extra = make(map[string]any)
@@ -170,7 +170,7 @@ func (c *Config) Clone() *Config {
 			clone.Extra[k] = v
 		}
 	}
-	
+
 	if len(c.Plugins) > 0 {
 		clone.Plugins = make(map[string]map[string]any)
 		for k, v := range c.Plugins {
@@ -180,7 +180,7 @@ func (c *Config) Clone() *Config {
 			}
 		}
 	}
-	
+
 	return clone
 }
 
@@ -218,15 +218,15 @@ func ApplyProviders(base *Config) (*Config, error) {
 	if base == nil {
 		base = &Config{}
 	}
-	
+
 	result := base.Clone()
-	
+
 	for _, provider := range GetProviders() {
 		providerConfig, err := provider()
 		if err != nil {
 			return nil, err
 		}
-		
+
 		// Merge provider config with base config
 		if providerConfig.BaseURL != "" {
 			result.BaseURL = providerConfig.BaseURL
@@ -316,6 +316,6 @@ func ApplyProviders(base *Config) (*Config, error) {
 			result.Authoring = providerConfig.Authoring
 		}
 	}
-	
+
 	return result, nil
 }

@@ -50,8 +50,8 @@ func TestAccessors(t *testing.T) {
 
 func TestDecode(t *testing.T) {
 	type user struct {
-		ID     int64   `db:"id"`
-		Name   string  `db:"user_name"`
+		ID     int64  `db:"id"`
+		Name   string `db:"user_name"`
 		Active bool
 		Note   *string
 	}

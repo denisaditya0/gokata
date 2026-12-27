@@ -8,7 +8,7 @@ import (
 func TestConfigProvider(t *testing.T) {
 	// Reset providers for test isolation
 	ResetProviders()
-	
+
 	// Register a test provider
 	RegisterProvider(func() (*Config, error) {
 		return &Config{
@@ -24,7 +24,7 @@ func TestConfigProvider(t *testing.T) {
 			},
 		}, nil
 	})
-	
+
 	// Create base config
 	base := &Config{
 		BaseURL: "https://base.example.com",
@@ -32,18 +32,18 @@ func TestConfigProvider(t *testing.T) {
 			"base-service": "https://base-service.example.com",
 		},
 	}
-	
+
 	// Apply providers
 	merged, err := ApplyProviders(base)
 	if err != nil {
 		t.Fatalf("ApplyProviders failed: %v", err)
 	}
-	
+
 	// Check that base values are preserved
 	if merged.BaseURL != "https://provider.example.com" {
 		t.Errorf("BaseURL = %s, want https://provider.example.com", merged.BaseURL)
 	}
-	
+
 	// Check that both service base URLs are present
 	if len(merged.ServiceBaseURLs) != 2 {
 		t.Errorf("ServiceBaseURLs count = %d, want 2", len(merged.ServiceBaseURLs))
@@ -54,7 +54,7 @@ func TestConfigProvider(t *testing.T) {
 	if merged.ServiceBaseURLs["provider-service"] != "https://provider-service.example.com" {
 		t.Errorf("provider-service URL = %s, want https://provider-service.example.com", merged.ServiceBaseURLs["provider-service"])
 	}
-	
+
 	// Check that database config is merged
 	if len(merged.Database) != 1 {
 		t.Errorf("Database count = %d, want 1", len(merged.Database))
@@ -67,12 +67,12 @@ func TestConfigProvider(t *testing.T) {
 func TestConfigProviderError(t *testing.T) {
 	// Reset providers for test isolation
 	ResetProviders()
-	
+
 	// Register a failing provider
 	RegisterProvider(func() (*Config, error) {
 		return nil, errors.New("provider error")
 	})
-	
+
 	// Apply providers should fail
 	_, err := ApplyProviders(&Config{})
 	if err == nil {
