@@ -55,9 +55,57 @@ if billingDB, ok := cfg.Database["billing"]; ok {
     // ...
 }
 
-// Or use the dbx package for easier database operations
-db := dbx.Open(ordersDB.DSN)
+// Or use dbx to open a named database with its pool settings
+db, err := dbx.OpenConfig(cfg, "orders")
 ```
+
+#### Statement builder and typed response
+
+`dbx/request` builds SQL statements (no I/O) and `dbx/response` holds the
+typed result (no I/O), mirroring `httpx/request` and `httpx/response`:
+
+```go
+req := request.New("SELECT id, name FROM users WHERE id = ?").Arg(42)
+resp, err := db.Execute(ctx, req)
+if err != nil {
+    return err
+}
+
+type User struct {
+    ID   int64  `db:"id"`
+    Name string `db:"name"`
+}
+var user User
+if err := resp.Decode(&user); err != nil {
+    return err
+}
+name, err := resp.String("name")
+
+// Write statements: call Exec so the driver uses ExecContext
+res, err := db.Execute(ctx, request.New("DELETE FROM users WHERE id = ?").Exec().Arg(42))
+affected := res.RowsAffected
+```
+
+`Response` also offers `Count`, `Row`, `Value`, `Int`, `Bool`, `DecodeAll`, and
+`Named` arguments via `request.Named`.
+
+#### Generic validation without JMESPath
+
+`validate` has a kind-agnostic base over plain Go values, so database rows and
+user-registered keyword kinds can assert typed expected results without a query
+language:
+
+```go
+validate.Len(resp.Rows, 1)
+validate.Field(resp.Rows[0], "user_name", "alice")
+validate.FieldExists(resp.Rows[0], "active")
+validate.Matches(resp.Rows[0], map[string]any{"id": int64(7), "active": true})
+validate.JSONSchema(resp.Rows[0], schema)
+```
+
+`Equal`, `Exists`, `NotEmpty`, and `GreaterThan` are also available. All of them
+route through `checks.Assert`, so scan/dry runs record the check without failing.
+Run the standalone demo: `cd examples/validate && go run main.go`.
 
 ### 2. Enhanced HTTP Configuration
 
@@ -183,13 +231,14 @@ registry.RegisterServiceSteps("payment-gateway", steps, registry.Kind(registry.K
 
 2. Run the database example:
    ```bash
-   cd examples
-   go run database-example.go
+   cd examples/database
+   go run main.go
    ```
 
 3. Run the HTTP example:
    ```bash
-   go run http-example.go
+   cd examples/http
+   go run main.go
    ```
 
 ## Best Practices

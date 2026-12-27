@@ -58,6 +58,7 @@ DESIGN.md §13.
 | `workspace/` | git mirror/worktree per repository and per-SHA or working-tree build cache |
 | `config/` | `gokata.yml` loader, client transport/TLS/proxy policy, label namespaces, run context |
 | `httpx/` | HTTP client, base URL resolution, redaction; `httpx/request` pure request builder; `httpx/response` pure response value |
+| `dbx/` | named SQL connections and `Execute`; `dbx/request` pure statement builder; `dbx/response` pure typed result |
 | `validate/` | response assertions: Gomega via `checks` + strict JSON Schema |
 | `events/` | NDJSON event stream |
 | `serve/` | REST/SSE adapter, queue and supervisor, project registry and auth, workspace runner wiring |

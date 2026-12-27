@@ -29,7 +29,14 @@ Patch release with database and enhanced HTTP configuration features. Additive; 
   - `KindHTTP` for HTTP services (default)
   - `KindDatabase` for database services
   - Extensible for future kinds
-- **Configuration hooks.** External configuration provider system for extensibility.
+- `dbx/request` and `dbx/response`: pure SQL statement builder and typed result
+  value; `dbx.DB.Execute` returns rows (`Decode`, `DecodeAll`, `Count`, typed
+  column accessors) or exec results (`RowsAffected`, `LastInsertId`).
+- Kind-agnostic assertions in `validate`: `Equal`, `Exists`, `NotEmpty`,
+  `GreaterThan`, `Len`, `Field`, `FieldExists`, `Matches`, `JSONSchema` over
+  plain Go values, requiring no JMESPath expression.
+- `pkg/hooks`: opt-in configuration provider registry for client code;
+  `config.Load` does not call it automatically.
 
 ### Configuration Examples
 

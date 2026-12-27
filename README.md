@@ -8,7 +8,7 @@ Keyword-driven API test framework for Go, built on Ginkgo.
 Scenarios are data, keywords are Go, and the suite is checked **statically**
 before anything runs: parse → extract → lint, no network, no execution.
 
-**Status: v1.4.0 (run operations II).** Authoring CLI, LSP, MCP tools,
+**Status: v1.4.1 (configuration enhancements).** Authoring CLI, LSP, MCP tools,
 history/trend, SQLite store, HTML reports, workspace-backed runs, a standalone
 web console, the phase 8 client layer, the phase 9 templ console and hardened
 deployment, the phase 10 schema and REST freeze, the phase 11 multi-repository
@@ -21,10 +21,12 @@ models. `v1.3.3` hardens the static model and the HTTP client, and `v1.3.4`
 regenerates the console snapshot. Phase 14 (`v1.4.0`) adds store-side paging
 and counters, parallel runs through the suite's own Ginkgo CLI, prune-safe
 checkout reuse, a bounded executor tail and `stderr.txt` for report-less
-failures. From `v1.0.0`, breaking changes require a major version;
-`v1.1.0`-`v1.4.0` are additive (the `gokata_runs` metric was renamed).
-See [DESIGN.md](DESIGN.md) §10 and [CHANGELOG.md](CHANGELOG.md). `@latest`
-resolves to `v1.4.0`.
+failures. `v1.4.1` adds named database configuration and pooling, HTTP transport
+settings, service hosts, keyword kinds, `dbx/request` + `dbx/response` builders,
+and kind-agnostic assertions in `validate`. From `v1.0.0`, breaking changes
+require a major version; `v1.1.0`-`v1.4.1` are additive (the `gokata_runs`
+metric was renamed). See [DESIGN.md](DESIGN.md) §10 and [CHANGELOG.md](CHANGELOG.md).
+`@latest` resolves to `v1.4.1`.
 
 ## Install
 
@@ -110,7 +112,7 @@ editors validate and complete them without running Go.
   and `gokata: suite model` tasks (run with `task: spawn`). For any project, add
   the same tasks to your global `tasks.json` (`zed: open tasks`) with
   `command: "gokata lint"` / `"gokata suite"`, and put
-  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.4.0`).
+  `gokata` on PATH (`go install github.com/denisaditya0/gokata/cmd/gokata@v1.4.1`).
   Go-authoritative suites have no scenario YAML, so schema completion does not
   apply; the lint task still lints the Go registrations.
 - **JetBrains** — Settings → Languages & Frameworks → Schemas and DTDs → JSON

@@ -131,6 +131,9 @@ gokata/
 ├── httpx/                     # client, base URL resolution, retry, logging, redaction (0.8.3, 0.8.9)
 │   ├── request/              # pure request builder (0.8.1)
 │   └── response/             # pure response value: Decode, JMESPath Query (0.8.2)
+├── dbx/                       # named SQL connections, Execute (v1.4.1)
+│   ├── request/              # pure statement builder: positional/named args, rows/exec mode
+│   └── response/             # pure result value: typed column access, Decode/DecodeAll
 ├── validate/                  # response assertions: Gomega via checks + strict JSON Schema (0.8.7)
 ├── checks/                    # Validator + Checker strategy (Real/Dry) ← existing port precedent
 ├── events/                    # NDJSON event stream (the EventSink port's default impl)
@@ -1492,7 +1495,10 @@ Released as **`v1.4.1`** (configuration enhancements: database and HTTP settings
   Ginkgo CLI, prune safety with mtime bump and bounded output, stderr.txt artifacts.
 - **v1.4.1** Database configuration with named connections and connection pooling,
   enhanced HTTP transport settings, service host configuration with load balancing,
-  and keyword kind registration for different service types.
+  keyword kind registration for different service types, `dbx/request` +
+  `dbx/response` builders, and kind-agnostic assertions in `validate`
+  (`Equal`, `Exists`, `NotEmpty`, `GreaterThan`, `Len`, `Field`, `FieldExists`,
+  `Matches`, `JSONSchema`) that need no JMESPath expression.
 
 *Gate: paged and scanned listings agree over 1,000 runs; a two-process run
 yields one merged stream and one report; a crashed suite leaves a diagnosable
@@ -1527,7 +1533,7 @@ its phase*, not undecided — see the table at the end of this section.
 | D11 | **Detail extraction via basic AST** (`go/parser` + `go/ast` over `steps/**/*.go`), `RegisterConditions(...)` as explicit override for non-literal cases; lint runs two passes — `K` (detail) + `E`/`W` (scenario reference) | precedent: Ginkgo's own `ginkgo/outline` is pure AST. Static extraction = conditions, dataflow keys, fixture keys, source positions, convention lints with zero execution; declarations cover the un-analyzable; scan still captures computed values |
 | D12 | **Reports are derived views** (§9.1): Store persists *raw* run data (Ginkgo JSON + events); renderers are plugins (`json` default → html/pdf/markdown/JUnit); **templates are client-overridable files** | change format or template without re-running tests; CI gets JUnit XML for free; branding stays client-side per §2.4 neutrality |
 | D13 | **Three version axes** (§2.6): module semver (single `go.mod` until Stage B), `suiteVersion` (wire format, store history must stay readable), REST `/v1` | "runner v1.1 needs core v2.4" = a `require` line when split earns its keep; data-version outlives code-version |
-| D14 | **Prebuilt client and validation packages are config- and hook-driven.** `httpx/request` and `httpx/response` are pure; `httpx` owns transport/retry/base-URL policy from `gokata.yml` plus Go hooks (`Sign`, `BaseURLResolver`); top-level `validate` owns assertions over `checks` with strict JSON Schema Phase A | client suites do not copy-paste HTTP or assertion policy; one binary supports any service-to-origin mapping; Phase B adapters stay deferred |
+| D14 | **Prebuilt client and validation packages are config- and hook-driven.** `httpx/request`, `httpx/response`, `dbx/request` and `dbx/response` are pure; `httpx` and `dbx` own client policy from `gokata.yml` plus Go hooks (`Sign`, `BaseURLResolver`); top-level `validate` owns kind-agnostic assertions over Go values plus HTTP-specific adapters, routed through `checks` with strict JSON Schema Phase A | client suites do not copy-paste HTTP or assertion policy; one binary supports any service-to-origin mapping and any client-registered keyword kind; Phase B adapters stay deferred |
 
 ### Deferred — arrives with its phase (not undecided)
 

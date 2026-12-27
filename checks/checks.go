@@ -18,7 +18,7 @@ type Check struct {
 	Service   string      `json:"service,omitempty"`
 	Endpoint  string      `json:"endpoint,omitempty"`
 	Condition string      `json:"condition,omitempty"`
-	Kind      string      `json:"kind"`               // status | field | error | jmespath | not-empty | gt | header | contains | regex | length | latency | schema | eventually
+	Kind      string      `json:"kind"`               // equal | exists | matches | status | field | error | jmespath | not-empty | gt | header | contains | regex | length | latency | schema | eventually
 	Path      string      `json:"path,omitempty"`     // jmespath / field path
 	Expected  interface{} `json:"expected,omitempty"` // expected value
 	Actual    interface{} `json:"actual,omitempty"`   // observed value (real run only)

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/denisaditya0/gokata/config"
+	"github.com/denisaditya0/gokata/dbx/request"
+	"github.com/denisaditya0/gokata/dbx/response"
 )
 
 const defaultPingTimeout = 5 * time.Second
@@ -93,4 +95,72 @@ func (db *DB) Ping(ctx context.Context) error {
 		return fmt.Errorf("dbx: ping %s: %w", label, err)
 	}
 	return nil
+}
+
+// Execute runs one built request and returns its typed response.
+func (db *DB) Execute(ctx context.Context, req *request.Request) (*response.Response, error) {
+	if db == nil || db.DB == nil {
+		return nil, fmt.Errorf("dbx: database is not open")
+	}
+	if req == nil {
+		return nil, fmt.Errorf("dbx: request is required")
+	}
+	query, args, err := req.Build()
+	if err != nil {
+		return nil, err
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	start := time.Now()
+	if req.IsExec() {
+		result, err := db.ExecContext(ctx, query, args...)
+		if err != nil {
+			return &response.Response{Duration: time.Since(start), Error: err}, fmt.Errorf("dbx: exec: %w", err)
+		}
+		affected, _ := result.RowsAffected()
+		lastID, _ := result.LastInsertId()
+		return response.New(nil, nil, affected, lastID, time.Since(start)), nil
+	}
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return &response.Response{Duration: time.Since(start), Error: err}, fmt.Errorf("dbx: query: %w", err)
+	}
+	columns, collected, err := collectRows(rows)
+	rows.Close()
+	if err != nil {
+		return &response.Response{Duration: time.Since(start), Error: err}, fmt.Errorf("dbx: query: %w", err)
+	}
+	return response.New(columns, collected, 0, 0, time.Since(start)), nil
+}
+
+func collectRows(rows *sql.Rows) ([]string, []map[string]any, error) {
+	columns, err := rows.Columns()
+	if err != nil {
+		return nil, nil, err
+	}
+	values := make([]any, len(columns))
+	ptrs := make([]any, len(columns))
+	for i := range values {
+		ptrs[i] = &values[i]
+	}
+	out := make([]map[string]any, 0)
+	for rows.Next() {
+		for i := range values {
+			values[i] = nil
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, nil, err
+		}
+		row := make(map[string]any, len(columns))
+		for i, col := range columns {
+			if b, ok := values[i].([]byte); ok {
+				row[col] = append([]byte(nil), b...)
+			} else {
+				row[col] = values[i]
+			}
+		}
+		out = append(out, row)
+	}
+	return columns, out, rows.Err()
 }

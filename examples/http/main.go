@@ -14,7 +14,7 @@ import (
 
 func main() {
 	// Load configuration
-	cfg, err := config.Load("config-example.yml")
+	cfg, err := config.Load("../config-example.yml")
 	if err != nil {
 		log.Fatalf("Failed to load config: %v", err)
 	}

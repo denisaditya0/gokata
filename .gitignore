@@ -10,6 +10,7 @@ Thumbs.db
 reports/
 events.jsonl
 tests/scenarios/events.jsonl
+testdata/complex-suite/*.log
 
 # Generated scan artifacts (regenerate with GOKATA_MODE=scan GOKATA_EMIT=graph)
 tests/scenarios/journey.json

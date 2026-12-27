@@ -52,6 +52,23 @@ func Schema(resp *response.Response, schema interface{}) {
 	)
 }
 
+// JSONSchema validates any Go value against schema after a JSON round-trip.
+// Unlike Schema, it does not inspect HTTP headers or raw body bytes.
+func JSONSchema(data, schema any) {
+	compiled, compileErr := compileSchema(schema)
+	checks.Assert(
+		checks.Assertion("schema", "", nil, nil, "value matches JSON schema"),
+		func() {
+			gomega.Expect(compileErr).NotTo(gomega.HaveOccurred(), "invalid JSON schema")
+			raw, err := json.Marshal(data)
+			gomega.Expect(err).NotTo(gomega.HaveOccurred(), "value is not JSON-encodable")
+			doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+			gomega.Expect(err).NotTo(gomega.HaveOccurred(), "value is not valid JSON")
+			gomega.Expect(compiled.Validate(doc)).To(gomega.Succeed(), "value does not match schema")
+		},
+	)
+}
+
 func jsonContentType(header http.Header) bool {
 	value := header.Get("Content-Type")
 	if value == "" {
