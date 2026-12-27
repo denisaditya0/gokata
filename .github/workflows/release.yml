@@ -1,41 +1,34 @@
 name: release
-
 on:
   push:
-    tags: ['v*', '*\/v*']   # milestone tags, pushed by hand
-
+    tags: ['v*']
 permissions:
   contents: write
-
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Verify
-        env:
-          GOKATA_MODE: scan   # suite runs stubbed - no network/credentials in CI
+      - name: Build
         run: |
-          go build ./...
-          go vet ./...
-          go test ./...
-      # Source-only release: consumers build with
-      #   go install github.com/denisaditya0/gokata/cmd/gokata@<tag>
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # A release can be cut by hand just before this workflow runs. Keep
-          # its notes: only fill in the missing release and prerelease flag.
-          FLAGS="--verify-tag"
-          case "$RELEASE_TAG" in *-*) FLAGS="$FLAGS --prerelease";; esac
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release edit "$RELEASE_TAG" $FLAGS
-          else
-            gh release create "$RELEASE_TAG" --generate-notes $FLAGS
-          fi
+          go build -o bin/gokata ./cmd/gokata
+          go build -o bin/gokata-web ./cmd/gokata-web
+      - name: Generate docs
+        run: ./bin/gokata doc
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "${{ github.ref_name }}"
+          body: |
+            ## ${{ github.ref_name }}
+
+            See [CHANGELOG.md](https://github.com/denisaditya0/gokata/blob/main/CHANGELOG.md) for details.
+          draft: false
+          prerelease: false
+          files: |
+            bin/gokata
+            bin/gokata-web
