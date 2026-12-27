@@ -1225,6 +1225,7 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **12** | Run supervision (`v1.2.0`): deadlines and process-group termination, live extension, phase timings, supervisor with `--concurrency` and async trigger, `/v1/queue`, `/readyz`, `/metrics`, drain | released as `v1.2.0` |
 | **13** | Run operations (`v1.3.0`): scheduled retention, `gokata prune`, quality gates, per-project suite models, OpenAPI scenario scaffolds | released as `v1.3.0` |
 | **14** | Run operations II (`v1.4.0`): store-side paging and counters, parallel runner via the suite-pinned Ginkgo CLI, prune mtime safety and `stderr.txt` artifacts | released as `v1.4.0` |
+| **14.1** | Configuration enhancements (`v1.4.1`): database connection pooling, enhanced HTTP transport, service host configuration, keyword kind registration | released as `v1.4.1` |
 | **15** | *Candidate (`v1.5.x`, not scheduled)*: client-registered keyword kinds (B1 — database, external gateway, web) | `v1.5.x` if promoted |
 
 Each phase ships independently usable; nothing before phase 3 requires the
@@ -1483,22 +1484,15 @@ scenarios parse and only claim endpoints that exist.*
 
 #### Phase 14 - `v1.4.x`: run operations II (scale & ops)
 
-Released as **`v1.4.0`** (units 1.4.1-1.4.5).
+Released as **`v1.4.0`** (includes store paging, parallel runs, and prune safety).
 
-- **1.4.1** Optional `store.PagedStore`/`store.CounterStore`; filesystem and
-  sqlite implement them; `serve` uses them behind the existing `limit`/`offset`
-  and `/metrics`, falling back to `List` for plugins.
-- **1.4.2** Runner parallelism: `--procs` runs the suite-pinned Ginkgo CLI
-  (built from the checkout, cached by SHA), per-worker event streams merge,
-  aggregated `--json-report`, process-group termination; `--binary` stays
-  serial.
-- **1.4.3** Prune safety: checkout/build mtime bump on reuse; bounded
-  executor output; `stderr.txt` stored when a run leaves no report.
-- **1.4.4** Configuration enhancements: database connection pooling with named
-  databases, enhanced HTTP transport settings, service host configuration with
-  load balancing, and keyword kind registration for different service types.
-- **1.4.5** Closer: handoff, release notes, CHANGELOG, DESIGN/README/AGENTS,
-  demo pin `v1.4.1`, `v1.4.1`.
+Released as **`v1.4.1`** (configuration enhancements: database and HTTP settings).
+
+- **v1.4.0** Store-side paging and counters, parallel runs via the suite-pinned
+  Ginkgo CLI, prune safety with mtime bump and bounded output, stderr.txt artifacts.
+- **v1.4.1** Database configuration with named connections and connection pooling,
+  enhanced HTTP transport settings, service host configuration with load balancing,
+  and keyword kind registration for different service types.
 
 *Gate: paged and scanned listings agree over 1,000 runs; a two-process run
 yields one merged stream and one report; a crashed suite leaves a diagnosable

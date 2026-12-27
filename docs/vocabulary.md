@@ -5,7 +5,7 @@ The words this repo uses for its own concepts, and the rules for adding more.
 Pascal Go); this file fixes the *nouns* and the frozen names that must not
 change.
 
-**Status: v1.4.0.** Public API froze at `v1.0.0` (D13). A rename below that
+**Status: v1.4.1.** Public API froze at `v1.0.0` (D13). A rename below that
 touches an exported identifier is a v2 change, not a patch.
 
 ## Nouns
@@ -31,6 +31,9 @@ touches an exported identifier is a v2 change, not a patch.
 | **artifact** | a file stored under a run (`events.jsonl`, `ginkgo.json`) | a report |
 | **report** | a rendered view of a stored run | the run itself |
 | **gate** | a quality policy evaluated over a stored run | a run status |
+| **database** | a named connection pool with driver, DSN and pool settings | a database server |
+| **service host** | an endpoint URL for a service with priority and timeout | a service instance |
+| **kind** | a category of service (HTTP, database, etc.) | a service name |
 
 Rules:
 
@@ -57,6 +60,7 @@ cleanup:
 | `suite_start`, `suite_end`, `scenario_start`, `scenario_end`, `step`, `http`, `assertion`, `produces`, `requires` | NDJSON events |
 | `GOKATA_EVENTS_FILE`, `GOKATA_EVENTS_OWNER`, `GOKATA_MODE`, `GOKATA_EMIT`, `GOKATA_DATA_*` | environment |
 | `--binary`, `--repo`, `--projects`, `--run-timeout`, `--model-refresh`, `--retain-*` | CLI |
+| `database:`, `http_transport:`, `service_hosts:`, `service_base_urls:` | configuration keys |
 
 **`cancelled` is British on purpose** (it predates the freeze and appears in
 stored history). Go's own sentinel is `context.Canceled`; when referring to
