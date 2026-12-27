@@ -58,13 +58,12 @@ jobs:
       - name: Config docs drift
         run: |
           ./bin/gokata doc --check || ./bin/gokata doc
-      - name: Dogfood - suite model
-        run: ./bin/gokata suite > /dev/null
-      - name: Dogfood - astx
-        run: ./bin/gokata astx > /dev/null
-      - name: Dogfood - lint
-        run: ./bin/gokata lint
-      - name: Dogfood - dashboard data contract
+      - name: Suite model verification
+        run: |
+          ./bin/gokata suite > /dev/null
+          ./bin/gokata astx > /dev/null
+          ./bin/gokata lint
+      - name: Suite data contract verification
         run: |
           GOKATA_MODE=scan GOKATA_EMIT=graph,dashboard,events \
             GOKATA_EVENTS_FILE="$RUNNER_TEMP/events.jsonl" \
