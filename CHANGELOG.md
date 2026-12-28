@@ -3,6 +3,33 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.4.4] - 2026-12-28
+
+Ginkgo V2 engine upgrade and workflow improvements.
+
+### Added
+
+- Upgraded `github.com/onsi/ginkgo/v2` from `v2.37.0` to `v2.40.1`:
+  - Batched test suite compilation (`go test -c`), significantly reducing CI build times.
+  - Improved signal forwarding (`SIGTERM`/`SIGINT`) to parallel worker processes for clean test teardowns.
+- Separated `release.yml` workflow from `ci.yml`:
+  - `ci.yml` runs only on pull requests and `main` branch pushes.
+  - `release.yml` runs exclusively on version tag pushes (`v*`), creating GitHub releases without running redundant test suites.
+- Added SHA-based concurrency guards (`ci-${{ github.ref }}`) to prevent duplicate or colliding runs.
+
+## [1.4.3] - 2026-12-27
+
+### Added
+- `stderr.txt` artifact when a suite leaves no report.
+
+### Changed
+- Captured stdout/stderr is a 64 KiB tail, not unbounded.
+
+## [1.4.2] - 2026-12-27
+
+### Added
+- Config documentation generator (`gokata doc`).
+
 ## [1.4.1] - 2026-12-27
 
 Patch release with database and enhanced HTTP configuration features. Additive; `suiteVersion` and REST `/v1` unchanged.
