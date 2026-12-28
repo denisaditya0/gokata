@@ -29,6 +29,3 @@ jobs:
             See [CHANGELOG.md](https://github.com/denisaditya0/gokata/blob/main/CHANGELOG.md) for details.
           draft: false
           prerelease: false
-          files: |
-            bin/gokata
-            bin/gokata-web
