@@ -11,9 +11,13 @@ permissions:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    # This prevents the job from running on tags if you ever add them back to 'on:',
+    # and keeps the logic focused on code verification.
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
