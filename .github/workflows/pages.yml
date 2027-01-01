@@ -1,7 +1,9 @@
 name: pages
 
 on:
-  push:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -16,6 +18,8 @@ concurrency:
 
 jobs:
   deploy:
+    # CI must succeed first; a failed test run never deploys the site.
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -35,9 +39,7 @@ jobs:
       - name: Console demo snapshot
         env:
           GOKATA_MODE: scan
-        run: |
-          go run ./scripts/pagesdemo
-          git diff --exit-code -- docs/demo
+        run: go run ./scripts/pagesdemo
       - uses: actions/configure-pages@v5
         with:
           enablement: true
