@@ -5,186 +5,63 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>gokata — keyword-driven API test framework for Go</title>
 <meta name="description" content="gokata is a keyword-driven API test framework for Go, built on Ginkgo. Scenarios are data, keywords are Go, and the suite is checked statically before anything runs.">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header>
-  <div class="wrap">
-    <div class="brand"><span class="dot"></span> gokata &nbsp;·&nbsp; Go API test framework</div>
-    <h1>Scenarios are data.<br><span>Keywords are Go.</span></h1>
-    <p class="tag">Keyword-driven API test framework for Go, built on Ginkgo. One canonical suite model powers static linting, authoring tools, supervised runs and a live operations console — before a single request leaves your machine.</p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/denisaditya0/gokata">GitHub</a>
-      <a class="btn" href="#install">Install</a>
-      <a class="btn" href="#shape">The model</a>
-      <a class="btn" href="#surfaces">CLI &amp; console</a>
-      <a class="btn" href="#docs">Docs</a>
-    </div>
-  </div>
-</header>
-
-<main id="main">
-<section id="shape">
-  <div class="wrap">
-    <h2>The shape of it</h2>
-    <div class="split">
-<pre><span class="tok-c"># scenarios/products.yml</span>
-<span class="tok-k">scenarios</span>:
-  - <span class="tok-k">scenario</span>: Search products
-    <span class="tok-k">service</span>: products
-    <span class="tok-k">labels</span>:
-      tier: [smoke]
-    <span class="tok-k">steps</span>:
-      - {endpoint: login, service: auth, condition: success}
-      - {endpoint: search-products, service: products, condition: success}</pre>
-<pre><span class="tok-c">// tests/steps/service/products/search_products.go</span>
-<span class="tok-k">func</span> (s Steps) ExecuteSearchProducts(condition <span class="tok-k">string</span>) {
-    ctx := state.Ctx()
-
-    <span class="tok-k">switch</span> condition {
-    <span class="tok-k">case</span> <span class="tok-s">"success"</span>:
-        resp := RequestSearchProducts(ctx.TDString(<span class="tok-s">"search_query"</span>))
-        validate.StatusCode(resp, 200)
-        validate.JMESPathGreaterThan(resp.Body, <span class="tok-s">"total"</span>, 0)
-
-    <span class="tok-k">case</span> <span class="tok-s">"no-results"</span>:
-        resp := RequestSearchProducts(ctx.TDString(<span class="tok-s">"search_query"</span>))
-        validate.StatusCode(resp, 200)
-        validate.JMESPathValue(resp.Body, <span class="tok-s">"total"</span>, <span class="enum">float64(0)</span>)
-    }
-}</pre>
-    </div>
-    <p style="margin-top:14px">Scenarios declare <code>{endpoint, service, condition}</code> steps and labels. Conditions are registered once in Go (<code>registry.RegisterConditions</code>); keywords implement them with the <code>httpx</code> client, assertions through <code>validate</code>/<code>checks</code>, and shared state through <code>state.Ctx()</code>. A suite can also derive its model from Go <code>RunScenarios</code> registrations when YAML is not wanted.</p>
-  </div>
-</section>
-
-<section id="architecture">
-  <div class="wrap">
-    <h2>One model, every surface</h2>
+<div class="shell">
+  <aside class="sidebar" aria-label="Primary">
+    <a class="home" href="index.html"><span class="dot"></span> gokata</a>
+    <a class="nav" href="index.html">Overview</a>
+    <a class="nav" href="docs.html">Documentation</a>
+    <span class="group">Live</span>
+    <a class="nav" href="demo/">Console demo</a>
+    <a class="nav" href="coverage.html">Coverage report</a>
+    <span class="group">Project</span>
+    <a class="nav" href="https://github.com/denisaditya0/gokata">GitHub</a>
+    <a class="nav" href="https://github.com/denisaditya0/gokata/releases">Releases</a>
+    <div class="foot">MIT · built on Ginkgo</div>
+  </aside>
+  <div class="main">
+    <header class="hero">
+      <div class="wrap">
+        <div class="brand"><span class="dot"></span> gokata &nbsp;·&nbsp; Go API test framework</div>
+        <h1>Scenarios are data.<br><span>Keywords are Go.</span></h1>
+        <p class="tag">Keyword-driven API test framework for Go, built on Ginkgo. One canonical suite model powers static linting, authoring tools, supervised runs and a live operations console — before a single request leaves your machine.</p>
+        <div class="cta">
+          <a class="btn primary" href="docs.html">Read the docs</a>
+          <a class="btn" href="demo/">Open the console demo</a>
+          <a class="btn" href="https://github.com/denisaditya0/gokata">GitHub</a>
+        </div>
+      </div>
+    </header>
+    <main id="main">
+      <section>
+        <div class="inner">
+          <h2>Built for the whole test lifecycle</h2>
+          <div class="grid">
+            <div class="card"><h3>Static before runtime</h3><p>Parse, extract and lint with no network and no execution. <code>gokata lint</code> reports K/E/W findings over the suite model and a <code>go/ast</code> scan of keyword implementations.</p></div>
+            <div class="card"><h3>Authoring everywhere</h3><p>CLI, YAML JSON Schema, LSP completion and go-to-keyword, and MCP tools for agent authoring.</p></div>
+            <div class="card"><h3>Supervised execution</h3><p>Modes <code>validate</code>, <code>scan</code>, <code>dry</code> and <code>real</code>; per-SHA workspace checkouts and build cache; deadlines, concurrency slots and graceful drain.</p></div>
+            <div class="card"><h3>Live operations console</h3><p>Standalone <code>gokata-web</code> over REST and SSE: coverage-gap journey map, run list and live timeline, trend, flakes, scenario browser and project switcher.</p></div>
+            <div class="card"><h3>Reports and history</h3><p>Stored runs in the filesystem or SQLite store, with JSON, JUnit, markdown and HTML reports rendered on demand, plus pass-rate and flake projections and retention controls.</p></div>
+            <div class="card"><h3>Neutral by design</h3><p>No client vocabulary in framework code. Label namespaces, base URLs, retry, TLS/proxy, fixtures and <code>${VAR}</code> secrets live in client <code>gokata.yml</code> and data files.</p></div>
+          </div>
+        </div>
+      </section>
+      <section>
+        <div class="inner">
+          <h2>One model, every surface</h2>
 <pre>scenarios/*.yml ──parse──▶ suite model ──┬──▶ gokata lint · LSP · MCP
 RunScenarios    ──astx──▶ suite model ───┼──▶ graph · coverage · journey · mind map
 steps/**/*.go   ──astx──▶ keywords ──────┤
 gokata.yml      ──config─▶ client policy ─┴──▶ runner ▶ events ▶ store ▶ REST / SSE · report · console</pre>
-    <p style="margin-top:14px">Every feature is a function of the suite model or a consumer of the event stream. Nothing else holds separate truth.</p>
+          <p style="margin-top:14px">Every feature is a function of the suite model or a consumer of the event stream. Nothing else holds separate truth.</p>
+        </div>
+      </section>
+    </main>
+    <footer>MIT licensed · built on <a href="https://onsi.github.io/ginkgo/">Ginkgo</a> · <a href="https://github.com/denisaditya0/gokata">denisaditya0/gokata</a></footer>
   </div>
-</section>
-
-<section id="features">
-  <div class="wrap">
-    <h2>Built for the whole test lifecycle</h2>
-    <div class="grid">
-      <div class="card"><h3>Static before runtime</h3><p>Parse, extract and lint with no network and no execution. <code>gokata lint</code> reports K/E/W findings over the suite model and a <code>go/ast</code> scan of keyword implementations.</p></div>
-      <div class="card"><h3>Authoring everywhere</h3><p>CLI, YAML JSON Schema, LSP completion and go-to-keyword, and MCP tools for agent authoring (<code>list_steps</code>, <code>validate</code>, <code>dry_run</code>, <code>trigger_run</code>, <code>get_report</code>, <code>get_flakes</code>).</p></div>
-      <div class="card"><h3>Supervised execution</h3><p>Modes <code>validate</code>, <code>scan</code>, <code>dry</code> and <code>real</code>; per-SHA workspace checkouts and build cache; deadlines, process-group termination, concurrency slots and graceful drain.</p></div>
-      <div class="card"><h3>Live operations console</h3><p>Standalone <code>gokata-web</code> over REST and SSE: coverage-gap journey map, run list and live timeline, trend, flakes, scenario browser and project switcher.</p></div>
-      <div class="card"><h3>Reports and history</h3><p>Stored runs in the filesystem or SQLite store, with JSON, JUnit, markdown and HTML reports rendered on demand, plus pass-rate and flake projections and retention controls.</p></div>
-      <div class="card"><h3>Neutral by design</h3><p>No client vocabulary in framework code. Label namespaces, base URLs, retry, TLS/proxy, fixtures and <code>${VAR}</code> secrets live in client <code>gokata.yml</code> and data files.</p></div>
-    </div>
-  </div>
-</section>
-
-<section id="install">
-  <div class="wrap">
-    <h2>Install &amp; first run</h2>
-<pre><span class="tok-c"># install the CLI</span>
-go install github.com/denisaditya0/gokata/cmd/gokata@latest
-
-<span class="tok-c"># scaffold a client suite, then check it without running anything</span>
-gokata demo init
-gokata lint
-
-<span class="tok-c"># run with the suite binary and serve the REST/SSE API + console</span>
-gokata run --binary ./suite.test --mode real --data-env staging
-gokata serve --repo ./suite
-gokata-web --api http://127.0.0.1:8080</pre>
-    <p style="margin-top:14px" class="muted"><code>GOKATA_MODE</code> selects <code>validate | scan | dry | real</code>. <code>GOKATA_EMIT</code> selects artifacts (<code>graph,mindmap,dataflow,coverage,dashboard,events,suite</code>). Reports are rendered on demand by <code>gokata report</code>, REST and MCP.</p>
-  </div>
-</section>
-
-<section id="lint">
-  <div class="wrap">
-    <h2>Check before you run</h2>
-<pre>⚠ W105 Get product by ID: step 1 reads context key <span class="tok-s">"token"</span> before any step produces it
-✗ E003 Search products: step 1: products/search-products has no condition <span class="tok-s">"sucess"</span>;
-        supported: success, no-results
-
-errors: 1 · warnings: 1</pre>
-    <p style="margin-top:14px">Static findings catch unknown conditions, undeclared endpoints, dataflow ordering, fixture and label-policy mistakes, and convention drift in Go keywords. Editor setup is one schema URL: <a href="https://raw.githubusercontent.com/denisaditya0/gokata/main/scenario.schema.json"><code>scenario.schema.json</code></a>.</p>
-  </div>
-</section>
-
-<section id="surfaces">
-  <div class="wrap">
-    <h2>CLI &amp; console</h2>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Surface</th><th>What it does</th></tr></thead>
-        <tbody>
-          <tr><td><code>gokata suite</code> · <code>astx</code></td><td>Emit the suite model or static keyword extraction as JSON; <code>suite --schema</code> prints the scenario JSON Schema.</td></tr>
-          <tr><td><code>gokata lint</code> · <code>gen</code></td><td>K/E/W findings over model + keywords; render Go registrations for YAML-authoritative suites.</td></tr>
-          <tr><td><code>gokata run</code> · <code>report</code></td><td>Execute a suite binary in a chosen mode and render stored runs as JSON, JUnit, markdown or HTML.</td></tr>
-          <tr><td><code>gokata serve</code></td><td>REST <code>/v1</code> + SSE API: runs, queue, source status, projects, trend, flakes, metrics, health probes.</td></tr>
-          <tr><td><code>gokata gate</code> · <code>prune</code></td><td>Apply pass-rate, failure and flake policy over stored runs; remove stale workspace checkouts and builds.</td></tr>
-          <tr><td><code>gokata-web</code></td><td>Standalone console binary over the API: journey, runs, live events, reports, trend, flakes, scenarios.</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p style="margin-top:16px">
-      <span class="pill">YAML or Go-authoritative</span><span class="pill">static lint</span><span class="pill">LSP</span><span class="pill">MCP</span>
-      <span class="pill">REST /v1</span><span class="pill">SSE</span><span class="pill">SQLite store</span><span class="pill">journey map</span>
-      <span class="pill">trend &amp; flakes</span><span class="pill">deadlines</span><span class="pill">concurrency</span><span class="pill">metrics</span>
-    </p>
-  </div>
-</section>
-
-<section id="demo">
-  <div class="wrap">
-    <h2>Console demo</h2>
-    <p>Static snapshots of the <code>gokata-web</code> console, rendered over a seeded run store. Buttons and filters are inert; run it locally with <code>gokata demo init</code>, <code>gokata serve</code> and <code>gokata-web</code>.</p>
-    <ul class="links">
-      <li><a href="demo/">Journey &amp; coverage gaps</a> — the console home</li>
-      <li><a href="demo/runs.html">Runs</a> — filters, labels and refs</li>
-      <li><a href="demo/run.html">Run detail</a> — report links and the event timeline</li>
-      <li><a href="demo/trend.html">Trend</a> · <a href="demo/flakes.html">Flakes</a> — pass-rate history and flaky specs</li>
-      <li><a href="demo/scenarios.html">Scenarios</a> · <a href="demo/report.html">HTML report</a></li>
-    </ul>
-  </div>
-</section>
-
-<section id="docs">
-  <div class="wrap">
-    <h2>Docs &amp; live surfaces</h2>
-    <div class="split">
-      <div class="card">
-        <h3>Project docs</h3>
-        <ul class="links">
-          <li><a href="https://github.com/denisaditya0/gokata/blob/main/README.md">README</a> — install, CLI, client config, editor setup</li>
-          <li><a href="https://github.com/denisaditya0/gokata/blob/main/DESIGN.md">DESIGN.md</a> — the design contract: vocabulary, suite model, lifecycle</li>
-          <li><a href="https://github.com/denisaditya0/gokata/blob/main/CHANGELOG.md">CHANGELOG.md</a> — user-facing release history</li>
-          <li><a href="https://github.com/denisaditya0/gokata/blob/main/docs/deployment.md">Deployment guide</a> — compose stack, auth, metrics, retention</li>
-          <li><a href="https://github.com/denisaditya0/gokata/blob/main/docs/migration-v1.0.0.md">Migration v1.0.0</a> — upgrading from <code>0.9.x</code></li>
-          <li><a href="https://github.com/denisaditya0/gokata/blob/main/docs/release-notes/">Release notes</a> — per-release highlights</li>
-          <li><a href="https://github.com/denisaditya0/gokata/blob/main/web/README.md">Web console guide</a> — pages, rendering, data contract</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>Live surfaces</h3>
-        <ul class="links">
-          <li><a href="coverage.html">Coverage report</a> — generated from the Go test suite on every push to <code>main</code></li>
-          <li><a href="coverage.txt">Coverage summary</a> — <code>go tool cover -func</code> output</li>
-          <li><a href="https://raw.githubusercontent.com/denisaditya0/gokata/main/scenario.schema.json">scenario.schema.json</a> — editor schema for scenario YAML</li>
-          <li><a href="https://github.com/denisaditya0/gokata">GitHub repository</a> — source, issues and releases</li>
-        </ul>
-        <p style="margin-top:14px" class="muted">Coverage runs <code>GOKATA_MODE=scan go test ./... -coverpkg=./...</code>, then publishes the generated HTML and text summary with the site.</p>
-      </div>
-    </div>
-  </div>
-</section>
-</main>
-
-<footer>
-  <div class="wrap">MIT licensed · built on <a href="https://onsi.github.io/ginkgo/">Ginkgo</a> · <a href="https://github.com/denisaditya0/gokata">denisaditya0/gokata</a></div>
-</footer>
+</div>
 </body>
 </html>

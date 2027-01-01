@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentation — gokata</title>
+<meta name="description" content="Full documentation for gokata: install, suite model, keywords, configuration, labels, lint, runner, deployment and store.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="sidebar" aria-label="Docs navigation">
+    <a class="home" href="index.html"><span class="dot"></span> gokata</a>
+    <a class="nav" href="index.html">Overview</a>
+    <a class="nav active" href="docs.html">Documentation</a>
+    <span class="group">On this page</span>
+    <a class="nav" href="#install">Install &amp; first run</a>
+    <a class="nav" href="#shape">The suite model</a>
+    <a class="nav" href="#keywords">Keywords &amp; conditions</a>
+    <a class="nav" href="#config">Configuration (gokata.yml)</a>
+    <a class="nav" href="#labels">Labels &amp; filtering</a>
+    <a class="nav" href="#lint">Lint codes</a>
+    <a class="nav" href="#modes">Modes &amp; emits</a>
+    <a class="nav" href="#runner">Runner, REST &amp; console</a>
+    <a class="nav" href="#deploy">Deployment (compose)</a>
+    <a class="nav" href="#store">Stores &amp; persistence</a>
+    <a class="nav" href="#cli">CLI reference</a>
+    <span class="group">Live</span>
+    <a class="nav" href="demo/">Console demo</a>
+    <a class="nav" href="coverage.html">Coverage report</a>
+    <div class="foot">MIT · built on Ginkgo</div>
+  </aside>
+  <div class="main">
+    <main id="main">
+      <div class="inner">
+
+        <section id="install">
+          <h2>Install &amp; first run</h2>
+<pre><span class="tok-c"># install the CLI</span>
+go install github.com/denisaditya0/gokata/cmd/gokata@latest
+
+<span class="tok-c"># scaffold a client suite, then check it without running anything</span>
+gokata demo init
+gokata lint
+
+<span class="tok-c"># run against a real environment</span>
+gokata run --binary ./suite.test --mode real --data-env staging
+
+<span class="tok-c"># serve the REST/SSE API + console</span>
+gokata serve --repo ./suite
+gokata-web --api http://127.0.0.1:8080</pre>
+          <p><code>gokata demo init</code> scaffolds a complete client suite: three services against a public API, keyword implementations, fixtures, hooks and a README. It is the fastest way to see every convention in place.</p>
+        </section>
+
+        <section id="shape">
+          <h2>The suite model</h2>
+          <p>A scenario declares ordered steps and labels; a keyword implements one endpoint with named conditions. Everything downstream — lint, graphs, runner, console — is a projection of these two things plus the event stream.</p>
+          <div class="split">
+<pre><span class="tok-c"># scenarios/products.yml</span>
+<span class="tok-k">scenarios</span>:
+  - <span class="tok-k">scenario</span>: Search products
+    <span class="tok-k">service</span>: products
+    <span class="tok-k">labels</span>:
+      tier: [smoke]
+      stage: [sit]
+    <span class="tok-k">steps</span>:
+      - {endpoint: login, service: auth, condition: success}
+      - {endpoint: search-products, service: products, condition: success}</pre>
+<pre><span class="tok-c">// tests/steps/service/products/search_products.go</span>
+<span class="tok-k">func</span> (s Steps) ExecuteSearchProducts(condition <span class="tok-k">string</span>) {
+    ctx := state.Ctx()
+    <span class="tok-k">switch</span> condition {
+    <span class="tok-k">case</span> <span class="tok-s">"success"</span>:
+        resp := RequestSearchProducts(ctx.TDString(<span class="tok-s">"search_query"</span>))
+        validate.StatusCode(resp, 200)
+        validate.JMESPathGreaterThan(resp.Body, <span class="tok-s">"total"</span>, 0)
+    <span class="tok-k">case</span> <span class="tok-s">"no-results"</span>:
+        resp := RequestSearchProducts(ctx.TDString(<span class="tok-s">"search_query"</span>))
+        validate.StatusCode(resp, 200)
+        validate.JMESPathValue(resp.Body, <span class="tok-s">"total"</span>, <span class="enum">float64(0)</span>)
+    }
+}</pre>
+          </div>
+          <p>Authoring is either YAML-authoritative (<code>scenarios/*.yml</code> is the source, <code>gokata gen</code> renders Go registrations) or Go-authoritative (<code>authoring.source: go</code>; the model derives from <code>RunScenarios</code> registrations via AST and there are no YAML files). Labels are how you slice the suite: there is no separate test-suite file. Select a subset with a Ginkgo label filter and it stays parallel.</p>
+        </section>
+
+        <section id="keywords">
+          <h2>Keywords &amp; conditions</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Rule</th><th>Detail</th></tr></thead>
+              <tbody>
+                <tr><td>Location</td><td><code>tests/steps/service/&lt;service&gt;/*.go</code>, one <code>Execute&lt;Endpoint&gt;(condition string)</code> method per endpoint</td></tr>
+                <tr><td>Conditions</td><td>Registered once: <code>registry.RegisterConditions("endpoint", "success", "not-found")</code>; the named condition parameter plus literal switch cases are the branches lint verifies</td></tr>
+                <tr><td>HTTP</td><td><code>httpx/request</code> builds the request; <code>httpx</code> executes with retry, TLS/proxy policy and per-service base URLs</td></tr>
+                <tr><td>Assertions</td><td><code>validate.*</code> works in real and scan modes; never raw Gomega inside keyword code</td></tr>
+                <tr><td>Data</td><td><code>state.Ctx().TD*</code> reads fixtures loaded by the scenario's label or <code>data:</code> key; <code>Set/Get</code> pass values between steps</td></tr>
+                <tr><td>Databases</td><td><code>dbx</code> named SQL connections with <code>dbx/request</code> builders and <code>dbx/response</code> typed results</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="config">
+          <h2>Configuration (gokata.yml)</h2>
+          <p><code>gokata.yml</code> is the neutrality valve: the framework reads it, the client owns it. It carries the suite name, base URLs, timeout/retry policy, TLS and proxy, label namespaces, fixture data source, authoring mode and plugins (store, report templates).</p>
+<pre><span class="tok-k">suite</span>: demo-suite
+<span class="tok-k">base_url</span>: https://api.example.com
+<span class="tok-k">timeout</span>: 30s
+<span class="tok-k">retry</span>: 1
+<span class="tok-k">run_context</span>: stage
+
+<span class="tok-k">service_base_urls</span>:
+  auth: https://auth.example.com
+  products: https://products.example.com/api
+
+<span class="tok-k">labels</span>:
+  stage:  {<span class="tok-k">enum</span>: [sit, staging]}
+  ticket: {<span class="tok-k">pattern</span>: <span class="tok-s">"^[A-Z][A-Z0-9]+-[0-9]+$"</span>}
+  tier:   {<span class="tok-k">enum</span>: [smoke, regression]}
+
+<span class="tok-k">authoring</span>:
+  <span class="tok-k">source</span>: go
+
+<span class="tok-k">plugins</span>:
+  <span class="tok-k">store</span>:
+    <span class="tok-k">type</span>: sqlite
+    <span class="tok-k">dsn</span>: reports/demo.db</pre>
+          <p>Generated field-by-field references live in <code>docs/gokata-yml/</code> (quick reference, complete reference, usage examples) and are regenerated from <code>config/config.go</code> by <code>gokata doc</code>. The compose deployment has the same treatment under <code>docs/compose/</code>.</p>
+        </section>
+
+        <section id="labels">
+          <h2>Labels &amp; filtering</h2>
+          <p>Label namespaces are declared in <code>gokata.yml</code> with an enum or a pattern; lint rejects unknown namespaces, unknown enum values, pattern misses and values that are not legal Ginkgo labels. At run time, selection is a Ginkgo label filter (<code>--label-filter=smoke</code>, or <code>"filter"</code> on <code>POST /v1/runs</code>): comma is AND, <code>|</code> is OR, <code>!</code> negates.</p>
+          <ul class="links">
+            <li><code>run_context</code> names the namespace that selects the fixture environment; the runner passes its value as <code>DATA_ENV</code> and warns when a filter names a different stage.</li>
+            <li>Every stored run records the filter that produced it (<code>store.Run.Filter</code>), so a smoke run is distinguishable from a full run in trend and gate output.</li>
+            <li>A scenario with no labels never matches a filter — lint warns (<code>W101</code>), as it does when one value is used in two namespaces (<code>W110</code>).</li>
+          </ul>
+        </section>
+
+        <section id="lint">
+          <h2>Lint codes</h2>
+          <p><code>gokata lint</code> exits non-zero on errors. Codes are <code>&lt;letter&gt;&lt;3 digits&gt;</code>: K over keywords, E over scenarios, W advisory.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Code</th><th>Severity</th><th>Meaning</th></tr></thead>
+              <tbody>
+                <tr><td><code>K001</code></td><td>error</td><td>declared condition has no implemented branch</td></tr>
+                <tr><td><code>K002</code> / <code>K003</code></td><td>warning</td><td>keyword or produced key never referenced by any scenario</td></tr>
+                <tr><td><code>K004</code></td><td>error</td><td>keyword requires a fixture key no scenario provides</td></tr>
+                <tr><td><code>K005</code></td><td>error</td><td>service registers no keywords</td></tr>
+                <tr><td><code>K006</code></td><td>error</td><td>raw Gomega <code>Expect</code> in keyword code</td></tr>
+                <tr><td><code>E002</code> / <code>E003</code></td><td>error</td><td>unknown endpoint / unknown condition (supported values are listed)</td></tr>
+                <tr><td><code>E005</code></td><td>error</td><td>duplicate scenario name</td></tr>
+                <tr><td><code>E006</code></td><td>error</td><td>label policy violation against gokata.yml</td></tr>
+                <tr><td><code>W101</code> / <code>W103</code> / <code>W104</code></td><td>warning</td><td>no labels / missing fixture block / fixture read without a selector</td></tr>
+                <tr><td><code>W105</code></td><td>warning</td><td>step reads a context key before any step in the scenario produces it</td></tr>
+                <tr><td><code>W106</code></td><td>warning</td><td>fixture label value absent from every data file</td></tr>
+                <tr><td><code>W107</code></td><td>warning</td><td>generated registrations drift from <code>gokata gen</code> output</td></tr>
+                <tr><td><code>W110</code></td><td>warning</td><td>label value used in multiple namespaces (flat Ginkgo labels select both)</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>The full contract is in <code>DESIGN.md</code> §4.3; the scenario JSON Schema for editors is <code>scenario.schema.json</code>.</p>
+        </section>
+
+        <section id="modes">
+          <h2>Modes &amp; emits</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Mode</th><th>Behavior</th></tr></thead>
+              <tbody>
+                <tr><td><code>validate</code></td><td>parse + lint the suite model; no execution</td></tr>
+                <tr><td><code>scan</code></td><td>run stubs; record assertions and dataflow (used by CI)</td></tr>
+                <tr><td><code>dry</code></td><td>same execution path as scan; rehearsal intent</td></tr>
+                <tr><td><code>real</code></td><td>execute against the network; assertions enforced</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p><code>GOKATA_EMIT</code> selects artifacts (<code>graph,mindmap,dataflow,coverage,dashboard,events,suite</code>) and is orthogonal to the mode.</p>
+        </section>
+
+        <section id="runner">
+          <h2>Runner, REST &amp; console</h2>
+          <p><code>gokata serve</code> is the supervised runner: a queue with concurrency slots, per-SHA workspace checkouts and build caches, deadlines and graceful drain, and a REST <code>/v1</code> + SSE API. <code>gokata-web</code> is the standalone console over that API.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Endpoint</th><th>Purpose</th></tr></thead>
+              <tbody>
+                <tr><td><code>POST /v1/runs</code></td><td>trigger a run by ref, mode, filter, seed, procs; idempotency key supported</td></tr>
+                <tr><td><code>GET /v1/runs/{id}</code> · <code>/events</code></td><td>run status and the live SSE event timeline</td></tr>
+                <tr><td><code>POST /v1/runs/{id}/cancel</code> · <code>/deadline</code></td><td>stop a run or adjust its deadline</td></tr>
+                <tr><td><code>GET /v1/suite</code> · <code>/queue</code> · <code>/metrics</code></td><td>suite model, queue slots, Prometheus metrics</td></tr>
+                <tr><td><code>GET /healthz</code> · <code>/readyz</code></td><td>liveness and drain probes</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>With <code>--projects</code>, one server runs many repositories with per-project branches and credentials; the console's project switcher scopes every page. <code>gokata gate</code> applies pass-rate, failure and flake policy to a stored run and exits 3 on violation, so CI can tell a policy failure from a broken suite.</p>
+        </section>
+
+        <section id="deploy">
+          <h2>Deployment (compose)</h2>
+          <p>The runner ships as two images from one Dockerfile: <code>gokata</code> (runner + REST on 8080, with Go toolchain, git and SSH to build suites from source) and <code>web</code> (console on 8081). Both drop all capabilities, set <code>no-new-privileges</code>, run an init process and expose <code>/healthz</code>.</p>
+<pre><span class="tok-c"># mounted checkout mode</span>
+export SUITE_DIR=/abs/path/to/client-suite
+docker compose -f deploy/compose.yml up -d --build --wait
+curl http://127.0.0.1:8080/v1/suite
+
+<span class="tok-c"># trigger a run; no pre-built binary needed</span>
+curl -X POST http://127.0.0.1:8080/v1/runs \
+  -H <span class="tok-s">'Content-Type: application/json'</span> \
+  -d <span class="tok-s">'{"ref":"main","mode":"real"}'</span></pre>
+          <p>Remote-repository mode (<code>serve --repo</code>) and multi-repository mode (<code>serve --projects projects.yml</code>) let the runner clone and build by itself, with deploy keys or token files mounted as secrets. Basic auth is optional (<code>GOKATA_AUTH_USER</code>/<code>GOKATA_AUTH_PASSWORD</code>); ports bind to loopback and a TLS proxy goes in front for remote access. Full field-level documentation is in <code>docs/compose/</code> and the deployment guide in <code>docs/deployment.md</code>.</p>
+        </section>
+
+        <section id="store">
+          <h2>Stores &amp; persistence</h2>
+          <p>Runs and artifacts persist through the <code>store.Store</code> port: the filesystem backend (default, one JSON file per run under <code>reports/</code>) or the SQLite backend (<code>plugins.store.type: sqlite</code>). An external store (for example Postgres) is a plugin implementation away — same interface, config-only switch.</p>
+          <ul class="links">
+            <li><strong>Dev, local</strong>: either backend with no volume needed; everything is file-backed.</li>
+            <li><strong>Dev/prod in a container</strong>: mount a volume where the DSN or store path points, or history disappears with the container's writable layer.</li>
+            <li><strong>Prod, single replica</strong>: SQLite on a mounted volume with a backup cron is fine — it is single-writer by design.</li>
+            <li><strong>Prod, scaled</strong>: swap the plugin to an external server database; retention (<code>--retain-runs</code>/<code>--retain-age</code>) and <code>gokata prune</code> keep stores and workspaces bounded.</li>
+          </ul>
+        </section>
+
+        <section id="cli">
+          <h2>CLI reference</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+              <tbody>
+                <tr><td><code>gokata suite</code> · <code>astx</code></td><td>emit the suite model or static keyword extraction as JSON; <code>--schema</code> prints the scenario JSON Schema</td></tr>
+                <tr><td><code>gokata lint</code></td><td>K/E/W findings over model + keywords; exit 1 on errors</td></tr>
+                <tr><td><code>gokata gen</code></td><td>render Go registrations for YAML-authoritative suites</td></tr>
+                <tr><td><code>gokata run</code></td><td>execute a suite binary in a mode, record the run, print the run id</td></tr>
+                <tr><td><code>gokata report</code></td><td>render a stored run as JSON, JUnit, markdown or HTML</td></tr>
+                <tr><td><code>gokata gate</code></td><td>quality policy over a stored run; exit 3 on violation</td></tr>
+                <tr><td><code>gokata serve</code></td><td>REST /v1 + SSE runner API (binary, repo or projects mode)</td></tr>
+                <tr><td><code>gokata import openapi</code></td><td>scaffold scenarios from an OpenAPI document; unknown endpoints become findings</td></tr>
+                <tr><td><code>gokata demo init</code></td><td>scaffold a complete client suite</td></tr>
+                <tr><td><code>gokata prune</code> · <code>doc</code></td><td>remove stale workspace checkouts/builds; regenerate config docs</td></tr>
+                <tr><td><code>gokata-ls</code> · <code>gokata-mcp</code></td><td>LSP (completion, go-to-keyword) and MCP authoring tools</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+    </main>
+    <footer>MIT licensed · built on <a href="https://onsi.github.io/ginkgo/">Ginkgo</a> · <a href="https://github.com/denisaditya0/gokata">denisaditya0/gokata</a></footer>
+  </div>
+</div>
+</body>
+</html>
