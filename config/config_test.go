@@ -148,6 +148,20 @@ func TestUnknownKeyIsRejected(t *testing.T) {
 	}
 }
 
+func TestCheckLabelsRejectsGinkgoIllegalValues(t *testing.T) {
+	c, err := Load(write(t, "labels:\n  tier: {}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := c.CheckLabels(map[string][]string{"tier": {"smoke test"}})
+	if len(bad) != 1 || !strings.Contains(bad[0], "not a valid Ginkgo label") {
+		t.Fatalf("problems = %v, want Ginkgo-charset error", bad)
+	}
+	if got := c.CheckLabels(map[string][]string{"tier": {"smoke", "regression", "p1_a", "B-2"}}); len(got) != 0 {
+		t.Errorf("legal values reported: %v", got)
+	}
+}
+
 func TestExtraAndPluginsPassThrough(t *testing.T) {
 	c, err := Load(write(t, `
 suite: x

@@ -90,12 +90,17 @@ func TestDemoInitScaffoldsValidGoFiles(t *testing.T) {
 	if !strings.Contains(contents["gokata.yml"], "reports/demo.db") {
 		t.Error("generated store should live under reports/")
 	}
-	if !strings.Contains(contents["go.mod"], "github.com/denisaditya0/gokata v1.4.1") {
-		t.Error("generated go.mod missing v1.4.1 module pin")
+	if !strings.Contains(contents["go.mod"], "github.com/denisaditya0/gokata v1.4.4") {
+		t.Error("generated go.mod missing v1.4.4 module pin")
+	}
+	for _, want := range []string{"service_base_urls:", "retry:", "database:"} {
+		if !strings.Contains(contents["gokata.yml"], want) {
+			t.Errorf("generated gokata.yml missing %q", want)
+		}
 	}
 	for _, want := range []string{
 		"authoring.source: go", "tests/scenarios/generated_test.go", "fixture label",
-		".zed/tasks.json", "cmd/gokata@v1.4.1",
+		".zed/tasks.json", "cmd/gokata@v1.4.4",
 		"tests/data/<env>.yaml", "tests/data/service/<service>/<env>.yaml",
 		"reports/", "tests/steps/service/<service>/*.go",
 	} {

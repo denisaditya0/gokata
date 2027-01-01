@@ -112,6 +112,34 @@ func TestProcsFor(t *testing.T) {
 	}
 }
 
+func TestStageFilterMismatch(t *testing.T) {
+	values := []string{"sit", "staging"}
+	cases := []struct {
+		filter, dataEnv, want string
+	}{
+		{"staging", "sit", `filter selects stage "staging" but DATA_ENV="sit"`},
+		{"sit", "sit", ""},
+		{"smoke", "sit", ""},
+		{"sit,smoke", "sit", ""},
+		{"staging|smoke", "sit", `filter selects stage "staging"`},
+		{"!staging", "sit", ""},
+		{"", "sit", ""},
+		{"staging", "", ""},
+	}
+	for _, tc := range cases {
+		got := stageFilterMismatch(values, tc.filter, tc.dataEnv)
+		if tc.want == "" && got != "" {
+			t.Errorf("mismatch(%q,%q) = %q, want none", tc.filter, tc.dataEnv, got)
+		}
+		if tc.want != "" && !strings.Contains(got, tc.want) {
+			t.Errorf("mismatch(%q,%q) = %q, want containing %q", tc.filter, tc.dataEnv, got, tc.want)
+		}
+	}
+	if got := stageFilterMismatch(nil, "staging", "sit"); got != "" {
+		t.Errorf("no stage values declared must stay silent, got %q", got)
+	}
+}
+
 func TestExecArgsRequiresGinkgoForParallel(t *testing.T) {
 	r := &LocalRunner{}
 	if _, _, err := r.execArgs(runPlan{procs: 2}, RunRequest{}, store.Run{}, "/r.json", "/x/suite.test", "/x"); err == nil {

@@ -685,7 +685,11 @@ order; per-scenario `serial: true` is hoisted to that container (Ginkgo rejects
 a `Serial` spec inside an ordered container that is not itself serial). Go-mode
 suites call `suite.RunOrderedScenarios`, which emits that container and hoists
 `Serial`; setting `Scenario.Ordered` alone orders nothing, it only suppresses
-the per-spec `Serial` decorator.
+the per-spec `Serial` decorator. Ordered containers and label filters do not
+compose: `--label-filter` that selects part of an ordered chain skips the
+producers earlier specs rely on, and lint cannot see the filter. Journeys should
+use labels and per-spec `requires`/`produces`, not ordering; treat `ordered:` as
+a last resort for suites that are never filtered.
 
 **Fixture lookup (D8, revised 0.6.21):** `state.DataProvider` resolves blocks.
 The default YAML provider selects in order: `fixture` label, `data` label,
@@ -803,6 +807,7 @@ finished stream with astx detail offline. Events carry the step identity
 | `W104` | warning | scenario reads test data (`TestContext.TD*`, static via AST) but selects no fixture: no `data:` key, no `fixture`/`data` label, and no block named after the scenario (0.7.5; skipped when `data.source: hooks`) |
 | `W106` | warning | a `fixture`/`data` label value is absent from every `tests/data/**/*.yaml` (0.6.15; label checks in 0.6.21; skipped when `data.source: hooks`) |
 | `W107` | warning | `tests/scenarios/generated_test.go` differs from the output of `gokata gen` (full parity); suites without a generated file fall back to comparing scenario names; skipped when `authoring.source: go` (0.6.17–0.6.19) |
+| `W110` | warning | label value used in more than one namespace: Ginkgo labels are flat, so `--label-filter=<value>` selects both (1.4.5) |
 
 `gokata lint` = `mode=validate` running **both passes**. Exit code 1 on any
 `E` or `K0xx error`. ms-level, no execution, no network. **The REST runner

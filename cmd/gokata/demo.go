@@ -122,16 +122,34 @@ bin/
 go 1.27.5
 
 require (
-	github.com/denisaditya0/gokata v1.4.1
-	github.com/onsi/ginkgo/v2 v2.37.0
-	github.com/onsi/gomega v1.45.0
+	github.com/denisaditya0/gokata v1.4.4
+	github.com/onsi/ginkgo/v2 v2.40.1
+	github.com/onsi/gomega v1.47.2
 )
 `},
 		{"gokata.yml", `suite: demo-suite
 base_url: https://dummyjson.com
 timeout: 30s
 retry: 1
+# Retry tuning: retry_base: 250ms, retry_max_delay: 2s, retry_jitter: 0.2
 run_context: stage
+
+# Per-service base URLs; keywords for a service resolve against its entry,
+# falling back to base_url.
+service_base_urls:
+  demo: https://dummyjson.com
+  user: https://dummyjson.com
+  product: https://dummyjson.com
+
+# SQL connections for dbx.Execute; ${VAR} is interpolated from the
+# environment or mounted secret files.
+# database:
+#   warehouse:
+#     driver: postgres
+#     dsn: ${WAREHOUSE_DSN}
+#     max_open_conns: 4
+#     conn_max_lifetime: 30m
+#     ping_timeout: 5s
 
 authoring:
   source: go        # no scenarios/*.yml; model comes from Go registrations
@@ -416,6 +434,8 @@ CLI: ginkgo --procs=N ./tests/scenarios
 Authoring is Go-authoritative (gokata.yml: authoring.source: go):
 - There are no scenarios/*.yml files. gokata lint and gokata suite derive the
   static suite model from the RunScenarios registrations via AST.
+- Labels are how you slice the suite; there is no separate suite file. Select a
+  subset with --label-filter (e.g. tier/smoke), which stays parallel.
 - tests/scenarios/generated_test.go holds the registrations. Edit it directly:
   it is the source, not a generated artifact. Ginkgo owns selection, parallel
   scheduling, retries and reporting. gokata gen remains for YAML-authored
@@ -429,6 +449,14 @@ Test data:
   use fixture labels, so renaming the display name cannot break lookup. Register
   a custom state.DataProvider in a hook to load from a database or API instead.
 
+Config (gokata.yml):
+- service_base_urls gives each service its own base URL; a service without an
+  entry falls back to base_url.
+- The commented database: block shows a named SQL connection for dbx.Execute;
+  ${VAR} in the DSN resolves from the environment or mounted secret files.
+- retry_base, retry_max_delay and retry_jitter tune the retry backoff started
+  by retry.
+
 Keywords live in tests/steps/service/<service>/*.go. The named condition
 parameter and its literal switch cases are the branches astx/lint see.
 Assertions use validate.* so they work in real and scan modes; never put
@@ -438,7 +466,7 @@ raw Gomega in keyword code. Events and the SQLite store live under reports/
 Zed:
 - .zed/tasks.json provides "gokata: lint suite" and "gokata: suite model"
   tasks; run them with task: spawn. The gokata CLI must be on PATH
-  (go install github.com/denisaditya0/gokata/cmd/gokata@v1.4.1). This suite has
+  (go install github.com/denisaditya0/gokata/cmd/gokata@v1.4.4). This suite has
   no scenario YAML, so YAML schema completion does not apply.
 
 Commands:

@@ -592,6 +592,46 @@ func TestNoLabelsWarns(t *testing.T) {
 	}
 }
 
+func TestCrossNamespaceLabelCollisionWarns(t *testing.T) {
+	model := suite.BuildModel([]suite.Scenario{
+		{Name: "one", Labels: map[string][]string{"tier": {"smoke"}},
+			Steps: []suite.Step{{Endpoint: "x", Service: "a", Condition: "ok"}}},
+		{Name: "two", Labels: map[string][]string{"team": {"smoke"}},
+			Steps: []suite.Step{{Endpoint: "x", Service: "a", Condition: "ok"}}},
+		{Name: "clean", Labels: map[string][]string{"tier": {"regression"}},
+			Steps: []suite.Step{{Endpoint: "x", Service: "a", Condition: "ok"}}},
+	})
+	scan := &astx.Scan{Keywords: []astx.Keyword{{
+		Service: "a", Endpoint: "x", Conditions: []string{"ok"},
+		Branches: []astx.Branch{{Condition: "ok"}},
+	}}}
+	r := Run(model, scan, &config.Config{})
+	f := mustFind(t, r, "W110")
+	if f.Where != "one" && f.Where != "two" {
+		t.Errorf("W110 where = %q, want a colliding scenario", f.Where)
+	}
+	if !strings.Contains(f.Message, "(team, tier)") {
+		t.Errorf("W110 message missing namespace list: %s", f.Message)
+	}
+}
+
+func TestDistinctLabelValuesDoNotCollide(t *testing.T) {
+	model := suite.BuildModel([]suite.Scenario{
+		{Name: "one", Labels: map[string][]string{"tier": {"smoke"}},
+			Steps: []suite.Step{{Endpoint: "x", Service: "a", Condition: "ok"}}},
+		{Name: "two", Labels: map[string][]string{"team": {"platform"}},
+			Steps: []suite.Step{{Endpoint: "x", Service: "a", Condition: "ok"}}},
+	})
+	scan := &astx.Scan{Keywords: []astx.Keyword{{
+		Service: "a", Endpoint: "x", Conditions: []string{"ok"},
+		Branches: []astx.Branch{{Condition: "ok"}},
+	}}}
+	r := Run(model, scan, &config.Config{})
+	if hasCode(r, "W110") {
+		t.Errorf("distinct values must not collide: %s", r.Text())
+	}
+}
+
 func TestDeclaredConditionWithoutBranchIsK001(t *testing.T) {
 	r := lintTemp(t, map[string]string{
 		"steps/a/kw.go": `

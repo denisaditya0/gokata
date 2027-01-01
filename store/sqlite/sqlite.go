@@ -44,6 +44,7 @@ func NewSQLite(dsn string) (*SQLite, error) {
 			project TEXT NOT NULL DEFAULT '',
 			repo TEXT NOT NULL DEFAULT '',
 			ref TEXT NOT NULL DEFAULT '',
+			filter TEXT NOT NULL DEFAULT '',
 			status TEXT NOT NULL,
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL,
@@ -71,6 +72,7 @@ func NewSQLite(dsn string) (*SQLite, error) {
 		{"project", "project TEXT NOT NULL DEFAULT ''"},
 		{"repo", "repo TEXT NOT NULL DEFAULT ''"},
 		{"ref", "ref TEXT NOT NULL DEFAULT ''"},
+		{"filter", "filter TEXT NOT NULL DEFAULT ''"},
 	}); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("store: sqlite: %w", err)
@@ -196,14 +198,15 @@ func (s *SQLite) Put(ctx context.Context, run store.Run) error {
 		return err
 	}
 	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO runs (id, sha, seed, project, repo, ref, status, created_at, updated_at, labels)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO runs (id, sha, seed, project, repo, ref, filter, status, created_at, updated_at, labels)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			sha=excluded.sha, seed=excluded.seed, project=excluded.project,
-			repo=excluded.repo, ref=excluded.ref, status=excluded.status,
+			repo=excluded.repo, ref=excluded.ref, filter=excluded.filter,
+			status=excluded.status,
 			created_at=excluded.created_at, updated_at=excluded.updated_at,
 			labels=excluded.labels`,
-		run.ID, run.SHA, run.Seed, run.Project, run.Repo, run.Ref,
+		run.ID, run.SHA, run.Seed, run.Project, run.Repo, run.Ref, run.Filter,
 		run.Status, run.CreatedAt.UnixNano(), run.UpdatedAt.UnixNano(), labels)
 	if err != nil {
 		return fmt.Errorf("store: put run %s: %w", run.ID, err)
@@ -225,7 +228,7 @@ func (s *SQLite) Get(ctx context.Context, id string) (store.Run, error) {
 	return run, ctx.Err()
 }
 
-const runColumns = `SELECT id, sha, seed, status, created_at, updated_at, labels, project, repo, ref FROM runs`
+const runColumns = `SELECT id, sha, seed, status, created_at, updated_at, labels, project, repo, ref, filter FROM runs`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -234,13 +237,14 @@ type scanner interface {
 func scanRun(row scanner) (store.Run, error) {
 	var run store.Run
 	var createdAt, updatedAt int64
-	var labels string
+	var labels, filter string
 	if err := row.Scan(&run.ID, &run.SHA, &run.Seed, &run.Status, &createdAt, &updatedAt, &labels,
-		&run.Project, &run.Repo, &run.Ref); err != nil {
+		&run.Project, &run.Repo, &run.Ref, &filter); err != nil {
 		return store.Run{}, err
 	}
 	run.CreatedAt = time.Unix(0, createdAt).UTC()
 	run.UpdatedAt = time.Unix(0, updatedAt).UTC()
+	run.Filter = filter
 	if labels != "" && labels != "{}" {
 		if err := json.Unmarshal([]byte(labels), &run.Labels); err != nil {
 			return store.Run{}, err

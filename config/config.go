@@ -570,7 +570,14 @@ func (c *Config) CheckLabels(labels map[string][]string) []string {
 	return problems
 }
 
+// ginkgoLabelRe is the charset Ginkgo accepts for a label: no spaces or
+// commas, so a value survives --label-filter unchanged.
+var ginkgoLabelRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]*$`)
+
 func checkValue(ns string, rule LabelRule, v string) string {
+	if !ginkgoLabelRe.MatchString(v) {
+		return fmt.Sprintf("labels.%s: %q is not a valid Ginkgo label (use [a-zA-Z0-9_-], no spaces or commas)", ns, v)
+	}
 	switch {
 	case len(rule.Enum) > 0:
 		for _, allowed := range rule.Enum {

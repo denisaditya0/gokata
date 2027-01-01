@@ -38,6 +38,47 @@ func parseArgs(fs *flag.FlagSet, args []string) error {
 	return fs.Parse(append(flags, rest...))
 }
 
+// stageEnvMismatch warns when the filter selects a stage value other than the
+// fixture environment. Ginkgo label filters are flat: terms are ANDed on
+// commas, ORed on |, and ! negates. Only bare terms naming a stage value other
+// than dataEnv warn.
+func stageEnvMismatch(cfg *config.Config, filter, dataEnv string) string {
+	if filter == "" || dataEnv == "" || cfg.RunContext == "" {
+		return ""
+	}
+	rule, ok := cfg.Labels[cfg.RunContext]
+	if !ok || len(rule.Enum) == 0 {
+		return ""
+	}
+	stages := map[string]bool{}
+	for _, v := range rule.Enum {
+		stages[v] = true
+	}
+	for _, term := range filterTerms(filter) {
+		if strings.HasPrefix(term, "!") {
+			continue
+		}
+		if stages[term] && term != dataEnv {
+			return fmt.Sprintf("filter selects %s=%q but DATA_ENV=%q; fixtures come from %q",
+				cfg.RunContext, term, dataEnv, dataEnv)
+		}
+	}
+	return ""
+}
+
+// filterTerms splits a Ginkgo label filter into terms (comma is AND, | is OR,
+// ! negates and stays attached so callers can skip exclusions).
+func filterTerms(filter string) []string {
+	split := strings.FieldsFunc(filter, func(r rune) bool { return r == ',' || r == '|' })
+	terms := make([]string, 0, len(split))
+	for _, term := range split {
+		if term = strings.TrimSpace(term); term != "" {
+			terms = append(terms, term)
+		}
+	}
+	return terms
+}
+
 // runRun executes one suite binary and records the run in the configured store.
 func runRun(args []string) int {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
@@ -66,6 +107,9 @@ func runRun(args []string) int {
 		fmt.Fprintf(os.Stderr, "run: config: %v\n", err)
 		return 1
 	}
+	if msg := stageEnvMismatch(cfg, *filter, *dataEnv); msg != "" {
+		fmt.Fprintf(os.Stderr, "run: warning: %s\n", msg)
+	}
 	st, err := store.FromConfig(cfg.Plugins, *storeDir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "run: store: %v\n", err)
@@ -81,7 +125,7 @@ func runRun(args []string) int {
 		return 1
 	}
 	now := time.Now().UTC()
-	run := store.Run{ID: id, Seed: *seed, Status: "queued", CreatedAt: now, UpdatedAt: now}
+	run := store.Run{ID: id, Seed: *seed, Filter: *filter, Status: "queued", CreatedAt: now, UpdatedAt: now}
 	if err := st.Put(ctx, run); err != nil {
 		fmt.Fprintf(os.Stderr, "run: %v\n", err)
 		return 1

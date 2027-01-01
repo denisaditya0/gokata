@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -117,6 +118,9 @@ type runOptions struct {
 	dataSource  string
 	dataEnv     string
 	runContext  string
+	// stageValues are the run_context namespace's enum values, used to detect
+	// a filter that selects a stage other than dataEnv.
+	stageValues []string
 }
 
 // runPlan is how a suite is executed. procs == 1 runs the suite binary
@@ -209,6 +213,9 @@ func (o *runOptions) applyConfig(cfg *config.Config) {
 	}
 	if cfg.RunContext != "" {
 		o.runContext = cfg.RunContext
+		if rule, ok := cfg.Labels[cfg.RunContext]; ok {
+			o.stageValues = rule.Enum
+		}
 	}
 }
 
@@ -300,6 +307,9 @@ func (r *LocalRunner) Start(ctx context.Context, run store.Run, req RunRequest) 
 	if run.Repo == "" && r.Workspace != nil {
 		run.Repo = workspace.NormalizeRepo(r.RepoURL)
 	}
+	// Record the label filter that selected specs so trend and gate can tell a
+	// smoke run from a full-suite run.
+	run.Filter = req.Filter
 	binary, dir := r.Binary, r.Dir
 	var templates report.Templates
 	timings := newRunTimings()
@@ -449,6 +459,9 @@ func (r *LocalRunner) startWithBinary(runCtx context.Context, run store.Run, req
 			break
 		}
 	}
+	if msg := stageFilterMismatch(opts.stageValues, req.Filter, dataEnv); msg != "" {
+		fmt.Fprintf(os.Stderr, "serve: run %s: %s\n", run.ID, msg)
+	}
 	// Override both event names and clear any inherited data file: the suite
 	// must use its own checkout, never the server host's fixtures.
 	env := []string{
@@ -562,6 +575,43 @@ func timeoutText(ctx context.Context) string {
 		return cause.Error()
 	}
 	return "run deadline exceeded"
+}
+
+// stageFilterMismatch reports a filter selecting one stage while fixtures come
+// from another; the suite would run with mismatched fixtures. Ginkgo label
+// filters are flat: terms are ANDed on commas, ORed on |, and ! negates. Only
+// bare terms matching a stage value other than dataEnv warn.
+func stageFilterMismatch(stageValues []string, filter, dataEnv string) string {
+	if filter == "" || dataEnv == "" || len(stageValues) == 0 {
+		return ""
+	}
+	stages := map[string]bool{}
+	for _, v := range stageValues {
+		stages[v] = true
+	}
+	for _, term := range filterTerms(filter) {
+		if strings.HasPrefix(term, "!") {
+			continue
+		}
+		if stages[term] && term != dataEnv {
+			return fmt.Sprintf("filter selects stage %q but DATA_ENV=%q; fixtures come from %q",
+				term, dataEnv, dataEnv)
+		}
+	}
+	return ""
+}
+
+// filterTerms splits a Ginkgo label filter into terms (comma is AND, | is OR,
+// ! negates and stays attached so callers can skip exclusions).
+func filterTerms(filter string) []string {
+	split := strings.FieldsFunc(filter, func(r rune) bool { return r == ',' || r == '|' })
+	terms := make([]string, 0, len(split))
+	for _, term := range split {
+		if term = strings.TrimSpace(term); term != "" {
+			terms = append(terms, term)
+		}
+	}
+	return terms
 }
 
 // advance moves the machine and persists the intermediate status unless

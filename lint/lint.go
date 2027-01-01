@@ -450,6 +450,43 @@ func Run(model suite.Model, scan *astx.Scan, cfg *config.Config) *Report {
 		checkScenario(r, sc, keywords)
 	}
 
+	// Cross-namespace label value collision: gokata flattens every namespace into
+	// bare Ginkgo labels, so a value used in two namespaces makes
+	// --label-filter=<value> select both. Warn so the collision is visible.
+	valueNamespaces := map[string]map[string]bool{}
+	for _, sc := range model.Scenarios {
+		for ns, vals := range sc.Labels {
+			for _, v := range vals {
+				if valueNamespaces[v] == nil {
+					valueNamespaces[v] = map[string]bool{}
+				}
+				valueNamespaces[v][ns] = true
+			}
+		}
+	}
+	for value, namespaces := range valueNamespaces {
+		if len(namespaces) < 2 {
+			continue
+		}
+		names := make([]string, 0, len(namespaces))
+		for ns := range namespaces {
+			names = append(names, ns)
+		}
+		sort.Strings(names)
+		for _, sc := range model.Scenarios {
+			for ns := range namespaces {
+				for _, v := range sc.Labels[ns] {
+					if v != value {
+						continue
+					}
+					r.add(Finding{Code: "W110", Severity: Warning, Where: sc.Name,
+						Message: fmt.Sprintf("label value %q is used in multiple namespaces (%s); --label-filter selects both",
+							value, strings.Join(names, ", "))})
+				}
+			}
+		}
+	}
+
 	sort.SliceStable(r.Findings, func(i, j int) bool {
 		if r.Findings[i].File != r.Findings[j].File {
 			return r.Findings[i].File < r.Findings[j].File
