@@ -63,8 +63,10 @@ jobs:
         id: notes
         run: |
           version="${GITHUB_REF_NAME#v}"
+          # Sections are written "## [1.4.6] - 2027-01-02"; match the header
+          # prefix so the date suffix does not break the extraction.
           awk -v sec="## [$version]" '
-            $0 == sec { on = 1; next }
+            index($0, sec) == 1 { on = 1; next }
             on && /^## \[/ { exit }
             on { print }
           ' CHANGELOG.md > release-notes.md
