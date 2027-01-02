@@ -16,6 +16,32 @@ import (
 	"github.com/denisaditya0/gokata/web/components/nativeselect"
 )
 
+// hamburgerToggle toggles the sidebar visibility for mobile screens.
+func hamburgerToggle() templ.Component {
+	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
+			return templ_7745c5c3_CtxErr
+		}
+		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+		if !templ_7745c5c3_IsBuffer {
+			defer func() {
+				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+				if templ_7745c5c3_Err == nil {
+					templ_7745c5c3_Err = templ_7745c5c3_BufErr
+				}
+			}()
+		}
+		ctx = templ.InitializeContext(ctx)
+		ctx = templ.ClearChildren(ctx)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, `<button id="menu-button" aria-controls="primary-nav" aria-expanded="false" class="flex items-center justify-center rounded-lg border border-sidebar-border bg-sidebar px-3 py-1.5 text-sm text-sidebar-foreground hover:bg-[color-mix(in_oklch,var(--sidebar),var(--sidebar-foreground)_10%)] dark:hover:bg-[color-mix(in_oklch,var(--sidebar),var(--sidebar-foreground)_20%)] focus-visible:ring-2 focus-visible:ring-ring/50 dark:focus-visible:ring-ring/50 [&>*]:size-4 [&>*]:shrink-0 transition-colors" type="button">\n						<span class="sr-only">Open main navigation</span>\n						<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu"><rect x="3" y="6" width="18" height="2" /><rect x="3" y="12" width="18" height="2" /><rect x="3" y="18" width="18" height="2" /></svg>\n					</button>`)
+		if templ_7745c5c3_Err != nil {
+			return templ_7745c5c3_Err
+		}
+		return nil
+	})
+}
+
 func Layout(title, active string, projects []string, project string, content templ.Component) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -40,13 +66,13 @@ func Layout(title, active string, projects []string, project string, content tem
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templ/layout.templ`, Line: 16, Col: 17}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templ/layout.templ`, Line: 42, Col: 17}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Gokata</title><link rel=\"stylesheet\" href=\"/static/app.css\"></head><body class=\"min-h-screen bg-background text-foreground antialiased\"><a class=\"skip-link\" href=\"#main\">Skip to content</a><div class=\"flex min-h-screen\"><aside class=\"sticky top-0 flex h-screen w-[232px] shrink-0 flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground max-[900px]:static max-[900px]:h-auto max-[900px]:w-full max-[900px]:flex-row max-[900px]:items-center max-[900px]:shrink max-[900px]:border-r-0 max-[900px]:border-b\" aria-label=\"Primary\"><a class=\"flex items-center gap-2.5 px-1.5 py-0.5 no-underline\" href=\"/\" aria-label=\"Gokata home\"><span class=\"grid size-8 place-items-center rounded-lg bg-primary text-[1.05rem] font-extrabold text-primary-foreground\">g</span> <span class=\"flex flex-col leading-tight max-[900px]:hidden\"><strong class=\"text-sm font-semibold\">Gokata</strong> <span class=\"text-[0.7rem] text-muted-foreground\">Test operations</span></span></a><nav class=\"flex flex-col gap-1 max-[900px]:flex-1 max-[900px]:flex-row max-[900px]:overflow-x-auto\" aria-label=\"Primary\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, " - Gokata</title><link rel=\"stylesheet\" href=\"/static/app.css\"></head><body class=\"min-h-screen bg-background text-foreground antialiased\"><a class=\"skip-link\" href=\"#main\">Skip to content</a><div class=\"flex min-h-screen\"><script>\n\t\t\t\t\tdocument.addEventListener('DOMContentLoaded', function() {\n\t\t\t\t\t\tconst menuButton = document.getElementById('menu-button');\n\t\t\t\t\t\tconst primaryNav = document.getElementById('primary-nav');\n\t\t\t\t\t\tif (menuButton && primaryNav) {\n\t\t\t\t\t\t\tmenuButton.addEventListener('click', function() {\n\t\t\t\t\t\t\t\tconst isExpanded = this.getAttribute('aria-expanded') === 'true';\n\t\t\t\t\t\t\t\tthis.setAttribute('aria-expanded', !isExpanded);\n\t\t\t\t\t\t\t\tprimaryNav.classList.toggle('hidden', isExpanded);\n\t\t\t\t\t\t\t});\n\t\t\t\t\t\t}\n\t\t\t\t\t});\n\t\t\t\t</script><aside class=\"sticky top-0 flex h-screen w-[232px] shrink-0 flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground max-[900px]:static max-[900px]:h-auto max-[900px]:w-full max-[900px]:flex-row max-[900px]:items-center max-[900px]:shrink max-[900px]:border-r-0 max-[900px]:border-b md:max-w-full max-md:hidden\" aria-label=\"Primary\"><a class=\"flex items-center gap-2.5 px-1.5 py-0.5 no-underline\" href=\"/\" aria-label=\"Gokata home\"><span class=\"grid size-8 place-items-center rounded-lg bg-primary text-[1.05rem] font-extrabold text-primary-foreground\">g</span> <span class=\"flex flex-col leading-tight max-[900px]:hidden\"><strong class=\"text-sm font-semibold\">Gokata</strong> <span class=\"text-[0.7rem] text-muted-foreground\">Test operations</span></span></a> <button id=\"menu-button\" aria-controls=\"primary-nav\" aria-expanded=\"false\" class=\"flex items-center justify-center rounded-lg border border-sidebar-border bg-sidebar px-3 py-1.5 text-sm text-sidebar-foreground hover:bg-[color-mix(in_oklch,var(--sidebar),var(--sidebar-foreground)_10%)] dark:hover:bg-[color-mix(in_oklch,var(--sidebar),var(--sidebar-foreground)_20%)] focus-visible:ring-2 focus-visible:ring-ring/50 dark:focus-visible:ring-ring/50 [&>*]:size-4 [&>*]:shrink-0 transition-colors max-[900px]:block max-md:hidden\" type=\"button\"><span class=\"sr-only\">Open main navigation</span> <svg class=\"size-4\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-menu\"><rect x=\"3\" y=\"6\" width=\"18\" height=\"2\"></rect><rect x=\"3\" y=\"12\" width=\"18\" height=\"2\"></rect><rect x=\"3\" y=\"18\" width=\"18\" height=\"2\"></rect></svg></button><nav id=\"primary-nav\" class=\"hidden max-[900px]:flex max-[900px]:flex-col max-[900px]:gap-4 max-[900px]:items-center max-[900px]:justify-start mt-6\" aria-label=\"Primary\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -129,7 +155,7 @@ func Layout(title, active string, projects []string, project string, content tem
 						var templ_7745c5c3_Var6 string
 						templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(name)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templ/layout.templ`, Line: 45, Col: 16}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `web/templ/layout.templ`, Line: 88, Col: 16}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 						if templ_7745c5c3_Err != nil {
