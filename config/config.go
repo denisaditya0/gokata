@@ -382,6 +382,9 @@ func (c *Config) Validate() error {
 		if err := validateDuration("service_hosts."+host.Name+".timeout", host.Timeout); err != nil {
 			return err
 		}
+		if host.Priority < 0 {
+			return fmt.Errorf("service_hosts.%s.priority must be non-negative", host.Name)
+		}
 	}
 	if err := validateProxy(c.Proxy); err != nil {
 		return err

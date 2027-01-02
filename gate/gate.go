@@ -23,6 +23,7 @@ type Policy struct {
 type Summary struct {
 	RunID    string  `json:"runId"`
 	Status   string  `json:"status"`
+	Filter   string  `json:"filter,omitempty"`
 	Passed   int     `json:"passed"`
 	Failed   int     `json:"failed"`
 	Skipped  int     `json:"skipped"`
@@ -42,7 +43,7 @@ func (v Verdict) OK() bool { return len(v.Violations) == 0 }
 // Evaluate applies policy to a normalized run. Skipped and pending specs count
 // toward neither side of the pass rate.
 func Evaluate(result report.RunResult, policy Policy) Verdict {
-	summary := Summary{RunID: result.RunID, Status: result.Status}
+	summary := Summary{RunID: result.RunID, Status: result.Status, Filter: result.Filter}
 	for _, spec := range result.Specs {
 		switch {
 		case specFailed(spec.State):

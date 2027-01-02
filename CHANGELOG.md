@@ -3,6 +3,32 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.4.7] - 2027-01-02
+
+Review fixes: provider merge, service host resolution, transport defaults.
+
+### Fixed
+
+- `pkg/hooks` `ApplyProviders` no longer lets a provider that sets only one
+  field (e.g. `BaseURL`) zero out base `Retry`, `MaxBodyBytes`, or HTTP
+  transport settings. Providers mark the fields they set; unset fields keep
+  their base values. TLS merge now honors `InsecureSkipVerify`; provider
+  `ServiceHosts` are deduplicated by name + base URL.
+- `pkg/hooks.GetProviders` returns a copy, so callers cannot mutate the
+  registry. `Config.Clone` deep-copies label `Enum` slices.
+- `httpx` resolves `service_hosts` failover groups by lowest `priority`
+  (lowest wins, ties keep declaration order), matching the documented
+  behavior. The per-host `timeout` is now applied as a request deadline.
+- `httpx.NewTransport` restores the default `MaxIdleConnsPerHost` of 10
+  (regressed to Go's default of 2 in v1.4.1) when the setting is absent.
+- `gokata.yml` validation rejects negative `service_hosts.*.priority`.
+- The HTTP example picks the lowest-priority host, consistent with the docs.
+
+### Added
+
+- `gokata gate` reports the run's label filter (`filter=...` in text output,
+  `filter` in JSON) so a smoke run is distinguishable from a full-suite run.
+
 ## [1.4.6] - 2027-01-02
 
 ### Changed
@@ -11,6 +37,19 @@ Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
   900px behind a hamburger toggle on a compact header. Pure CSS: the checkbox
   pattern needs no script, so snapshots stay inert and the `script-src 'self'`
   CSP is untouched.
+
+## [1.4.5] - 2026-12-29
+
+Label-driven suite slicing: run scope, lint guard, and demo polish.
+
+### Added
+
+- `store.Run.Filter` records the `--label-filter` that produced a run, so a
+  smoke run is distinguishable from a full-suite run in run history.
+- Label lint rule `W110`: a label value used in more than one namespace warns,
+  because Ginkgo labels are flat and `--label-filter=<value>` selects both.
+- Demo scaffold shows `service_base_urls`, `database`, and retry tuning in the
+  generated `gokata.yml`; scaffold module pins bumped.
 
 ## [1.4.4] - 2026-12-28
 

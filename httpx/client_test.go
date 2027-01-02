@@ -556,9 +556,10 @@ func TestNewTransportFallsBackForCustomDefault(t *testing.T) {
 	if transport == nil || transport.Proxy == nil {
 		t.Errorf("fallback transport = %+v", transport)
 	}
-	// When no transport config is provided, MaxIdleConnsPerHost should be 0 (default)
-	if transport.MaxIdleConnsPerHost != 0 {
-		t.Errorf("MaxIdleConnsPerHost = %d, want 0", transport.MaxIdleConnsPerHost)
+	// When no transport config is provided, MaxIdleConnsPerHost should be 10
+	// (the v1.4.0 default; Go's zero default of 2 throttles parallel requests).
+	if transport.MaxIdleConnsPerHost != 10 {
+		t.Errorf("MaxIdleConnsPerHost = %d, want 10", transport.MaxIdleConnsPerHost)
 	}
 }
 
@@ -807,4 +808,61 @@ func TestDefaultClientSingleton(t *testing.T) {
 		t.Error("DefaultClient should return the same client")
 	}
 	CloseHTTPConnections()
+}
+
+func TestPickServiceHostLowestPriorityWins(t *testing.T) {
+	c := &Client{ServiceHosts: []ServiceHost{
+		{Name: "billing", BaseURL: "https://b1.example.com", Priority: 5},
+		{Name: "billing", BaseURL: "https://b2.example.com", Priority: 1},
+		{Name: "billing", BaseURL: "https://b3.example.com", Priority: 3},
+		{Name: "other", BaseURL: "https://o.example.com", Priority: 0},
+	}}
+	host, ok := c.pickServiceHost("billing")
+	if !ok {
+		t.Fatal("pickServiceHost(billing) not found")
+	}
+	if host.BaseURL != "https://b2.example.com" {
+		t.Errorf("picked %q, want https://b2.example.com (lowest priority wins)", host.BaseURL)
+	}
+	// Ties keep declaration order (first wins).
+	c2 := &Client{ServiceHosts: []ServiceHost{
+		{Name: "billing", BaseURL: "https://first.example.com", Priority: 2},
+		{Name: "billing", BaseURL: "https://second.example.com", Priority: 2},
+	}}
+	host, ok = c2.pickServiceHost("billing")
+	if !ok || host.BaseURL != "https://first.example.com" {
+		t.Errorf("tie-break picked %q, want first declared", host.BaseURL)
+	}
+}
+
+func TestClientResolvesServiceHostsByPriority(t *testing.T) {
+	srv := labeledServer(t, "b2")
+	// Point the winning (lowest-priority) host at the test server.
+	c := quietClient()
+	c.ServiceHosts = []ServiceHost{
+		{Name: "billing", BaseURL: "https://unreachable.invalid", Priority: 5},
+		{Name: "billing", BaseURL: srv.URL, Priority: 1},
+	}
+	req, _ := http.NewRequest("GET", "/health", nil)
+	req = req.WithContext(WithService(context.Background(), "billing"))
+	resp := c.do(req, false)
+	if resp.Error != nil {
+		t.Fatalf("do() error: %v", resp.Error)
+	}
+	if got := string(resp.RawBody); got != "b2:/health" {
+		t.Errorf("body = %q, want b2:/health (lowest-priority host must win)", got)
+	}
+}
+
+func TestHostTimeoutMatchesBaseURL(t *testing.T) {
+	c := &Client{ServiceHosts: []ServiceHost{
+		{Name: "billing", BaseURL: "https://b1.example.com", Timeout: 2 * time.Second, Priority: 1},
+		{Name: "other", BaseURL: "https://o.example.com", Timeout: 5 * time.Second},
+	}}
+	if got := c.hostTimeout("https://b1.example.com"); got != 2*time.Second {
+		t.Errorf("hostTimeout(billing) = %v, want 2s", got)
+	}
+	if got := c.hostTimeout("https://none.example.com"); got != 0 {
+		t.Errorf("hostTimeout(unknown) = %v, want 0", got)
+	}
 }

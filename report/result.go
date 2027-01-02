@@ -31,6 +31,7 @@ type RunResult struct {
 	Status     string         `json:"status"`
 	StartedAt  time.Time      `json:"startedAt"`
 	Duration   string         `json:"duration,omitempty"`
+	Filter     string         `json:"filter,omitempty"`
 	Specs      []Spec         `json:"specs"`
 	EventCount map[string]int `json:"eventCount,omitempty"`
 }

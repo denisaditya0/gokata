@@ -73,11 +73,11 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	// Find the highest priority host for the service
+	// Find the highest-priority host for the service (lowest Priority wins)
 	var selectedHost *config.ServiceHostConfig
 	for _, host := range cfg.ServiceHosts {
 		if host.Name == serviceName {
-			if selectedHost == nil || host.Priority > selectedHost.Priority {
+			if selectedHost == nil || host.Priority < selectedHost.Priority {
 				selectedHost = &host
 			}
 		}

@@ -294,6 +294,7 @@ func TestClientOptionsValidation(t *testing.T) {
 		{"missing service host base_url", "service_hosts:\n  - name: api\n", "base_url is required"},
 		{"bad service host timeout", "service_hosts:\n  - name: api\n    base_url: https://api.example.com\n    timeout: nope\n", "timeout"},
 		{"relative service host base_url", "service_hosts:\n  - name: api\n    base_url: /api\n", "base_url"},
+		{"negative service host priority", "service_hosts:\n  - name: api\n    base_url: https://api.example.com\n    priority: -1\n", "priority must be non-negative"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

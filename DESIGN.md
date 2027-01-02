@@ -1,14 +1,12 @@
 # Gokata — Design Contract
 
-> Status: **`v1.4.1` database and HTTP configuration enhancements: multiple named
-> database connections, enhanced HTTP transport settings, service host configuration,
-> and keyword kind registration; additive on the `v1.0.0` freeze and the `v1.1.0`/`v1.2.0`
+> Status: **`v1.4.7` review fixes: provider config merge, service host
+> failover by priority, per-host timeouts, transport defaults, and gate filter
+> reporting; additive on the `v1.0.0` freeze and the `v1.1.0`–`v1.4.6`
 > additions.** Suite schema (`suiteVersion: 1`), REST `/v1` and the console pagination/filter
 > contract are stable; breaking changes now require a major version (D13). See
-> `docs/migration-v1.0.0.md`, `docs/release-notes/v1.3.0.md`,
-> `docs/release-notes/v1.3.1.md`, `docs/release-notes/v1.3.2.md`,
-> `docs/release-notes/v1.3.3.md`, `docs/release-notes/v1.3.4.md`,
-> `docs/release-notes/v1.4.0.md` and `docs/release-notes/v1.4.1.md`.
+> `docs/migration-v1.0.0.md` and `docs/release-notes/` (v1.3.0 through v1.4.1;
+> later releases are summarized in `CHANGELOG.md`).
 > Settled decisions are in [§11 Decisions](#11-decisions--all-closed); deferred items are listed there.
 
 Gokata is a **keyword-driven test product wrapped around Ginkgo**: the test
@@ -1236,6 +1234,8 @@ raw run data (ginkgo JSON array or object + events + suite model) ──▶ Stor
 | **13** | Run operations (`v1.3.0`): scheduled retention, `gokata prune`, quality gates, per-project suite models, OpenAPI scenario scaffolds | released as `v1.3.0` |
 | **14** | Run operations II (`v1.4.0`): store-side paging and counters, parallel runner via the suite-pinned Ginkgo CLI, prune mtime safety and `stderr.txt` artifacts | released as `v1.4.0` |
 | **14.1** | Configuration enhancements (`v1.4.1`): database connection pooling, enhanced HTTP transport, service host configuration, keyword kind registration | released as `v1.4.1` |
+| **14.2** | Patch releases (`v1.4.2`–`v1.4.6`): docs generator, prune safety, Ginkgo v2.40.1 + CI split, run scope recording + W110 lint, mobile console snapshots | released as `v1.4.2`–`v1.4.6` |
+| **14.3** | Review fixes (`v1.4.7`): provider merge set-field semantics, service host failover by priority + per-host timeout, transport default, gate filter reporting | released as `v1.4.7` |
 | **15** | *Candidate (`v1.5.x`, not scheduled)*: client-registered keyword kinds (B1 — database, external gateway, web) | `v1.5.x` if promoted |
 
 Each phase ships independently usable; nothing before phase 3 requires the

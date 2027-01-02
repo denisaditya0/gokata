@@ -298,6 +298,11 @@ func NewTransport(tlsConfig *tls.Config, proxy func(*http.Request) (*url.URL, er
 			transport.MaxIdleConnsPerHost = transportConfig.MaxIdleConnsPerHost
 		}
 	}
+	// Default for per-host idle connections when not configured. Restores the
+	// v1.4.0 behavior; Go's zero default of 2 throttles parallel requests.
+	if transportConfig == nil || transportConfig.MaxIdleConnsPerHost <= 0 {
+		transport.MaxIdleConnsPerHost = 10
+	}
 
 	if tlsConfig != nil {
 		transport.TLSClientConfig = tlsConfig
@@ -363,6 +368,16 @@ func (c *Client) do(req *http.Request, dryRun bool) *response.Response {
 			return &response.Response{Error: err}
 		}
 		req.URL = resolved
+		// Per-host deadline: tighten the context when the winning service host
+		// declares a timeout shorter than the client timeout (or when the
+		// client has none).
+		if host := c.hostTimeout(req.URL.String()); host > 0 {
+			if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > host {
+				hctx, hcancel := context.WithTimeout(req.Context(), host)
+				defer hcancel()
+				req = req.WithContext(hctx)
+			}
+		}
 	}
 	if c.Sign != nil {
 		if err := c.Sign(req); err != nil {
@@ -529,12 +544,12 @@ func (c *Client) resolveBaseURL(ctx context.Context, service string) (string, er
 		}
 	}
 
-	// Check service hosts first (higher priority than ServiceBaseURLs)
+	// Check service hosts first (higher priority than ServiceBaseURLs).
+	// Entries sharing a name form a failover group ordered by priority
+	// (lowest wins); ties keep declaration order.
 	if service != "" {
-		for _, host := range c.ServiceHosts {
-			if host.Name == service {
-				return host.BaseURL, nil
-			}
+		if host, ok := c.pickServiceHost(service); ok {
+			return host.BaseURL, nil
 		}
 	}
 
@@ -558,6 +573,34 @@ func (c *Client) configHint() string {
 		return ""
 	}
 	return fmt.Sprintf(" (gokata.yml: %v)", c.ConfigError)
+}
+
+// pickServiceHost returns the winning host for a service: among the entries
+// sharing its name, the lowest Priority wins; ties keep declaration order.
+func (c *Client) pickServiceHost(service string) (ServiceHost, bool) {
+	var best ServiceHost
+	found := false
+	for _, host := range c.ServiceHosts {
+		if host.Name != service {
+			continue
+		}
+		if !found || host.Priority < best.Priority {
+			best = host
+			found = true
+		}
+	}
+	return best, found
+}
+
+// hostTimeout returns the per-host request deadline for the resolved base URL,
+// or 0 when no matching host declares one.
+func (c *Client) hostTimeout(base string) time.Duration {
+	for _, host := range c.ServiceHosts {
+		if host.BaseURL == base && host.Timeout > 0 {
+			return host.Timeout
+		}
+	}
+	return 0
 }
 
 func callBaseURLResolver(ctx context.Context, resolver BaseURLResolver, service string) (string, error) {

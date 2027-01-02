@@ -88,6 +88,7 @@ func runGate(args []string) int {
 		return 1
 	}
 	result.Status = stored.Status
+	result.Filter = stored.Filter
 
 	verdict := gate.Evaluate(result, gate.Policy{
 		MinPassRate: *minPassRate,
@@ -113,8 +114,12 @@ func runGate(args []string) int {
 
 func printVerdict(verdict gate.Verdict) {
 	s := verdict.Summary
-	fmt.Printf("run %s status=%s specs=%d passed=%d failed=%d skipped=%d pass-rate=%.3f flakes=%d\n",
-		s.RunID, s.Status, s.Passed+s.Failed+s.Skipped, s.Passed, s.Failed, s.Skipped, s.PassRate, s.Flakes)
+	filter := ""
+	if s.Filter != "" {
+		filter = " filter=" + s.Filter
+	}
+	fmt.Printf("run %s status=%s%s specs=%d passed=%d failed=%d skipped=%d pass-rate=%.3f flakes=%d\n",
+		s.RunID, s.Status, filter, s.Passed+s.Failed+s.Skipped, s.Passed, s.Failed, s.Skipped, s.PassRate, s.Flakes)
 	for _, violation := range verdict.Violations {
 		fmt.Printf("  violation: %s\n", violation)
 	}
