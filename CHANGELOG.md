@@ -3,6 +3,15 @@
 All notable user-facing changes to Gokata. Entries from `v1.0.0` follow
 Semantic Versioning on the Go module, REST `/v1` and `suiteVersion` axes.
 
+## [1.4.6] - 2027-01-02
+
+### Changed
+
+- Console demo snapshots (and the live console) collapse the sidebar below
+  900px behind a hamburger toggle on a compact header. Pure CSS: the checkbox
+  pattern needs no script, so snapshots stay inert and the `script-src 'self'`
+  CSP is untouched.
+
 ## [1.4.4] - 2026-12-28
 
 Ginkgo V2 engine upgrade and workflow improvements.

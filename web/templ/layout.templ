@@ -7,32 +7,6 @@ import (
 	"github.com/denisaditya0/gokata/web/components/nativeselect"
 )
 
-// hamburgerToggle toggles the sidebar visibility for mobile screens.
-func hamburgerToggle() templ.Component {
-	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
-		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
-		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
-			return templ_7745c5c3_CtxErr
-		}
-		templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
-		if !templ_7745c5c3_IsBuffer {
-			defer func() {
-				templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
-				if templ_7745c5c3_Err == nil {
-					templ_7745c5c3_Err = templ_7745c5c3_BufErr
-				}
-			}()
-		}
-		ctx = templ.InitializeContext(ctx)
-		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, `<button id="menu-button" aria-controls="primary-nav" aria-expanded="false" class="flex items-center justify-center rounded-lg border border-sidebar-border bg-sidebar px-3 py-1.5 text-sm text-sidebar-foreground hover:bg-[color-mix(in_oklch,var(--sidebar),var(--sidebar-foreground)_10%)] dark:hover:bg-[color-mix(in_oklch,var(--sidebar),var(--sidebar-foreground)_20%)] focus-visible:ring-2 focus-visible:ring-ring/50 dark:focus-visible:ring-ring/50 [&>*]:size-4 [&>*]:shrink-0 transition-colors" type="button">\n						<span class="sr-only">Open main navigation</span>\n						<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu"><rect x="3" y="6" width="18" height="2" /><rect x="3" y="12" width="18" height="2" /><rect x="3" y="18" width="18" height="2" /></svg>\n					</button>`)
-		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
-		}
-		return nil
-	})
-}
-
 templ Layout(title, active string, projects []string, project string, content templ.Component) {
 	<!DOCTYPE html>
 	<html lang="en" class="dark">
@@ -45,20 +19,7 @@ templ Layout(title, active string, projects []string, project string, content te
 		<body class="min-h-screen bg-background text-foreground antialiased">
 			<a class="skip-link" href="#main">Skip to content</a>
 			<div class="flex min-h-screen">
-				<script>
-					document.addEventListener('DOMContentLoaded', function() {
-						const menuButton = document.getElementById('menu-button');
-						const primaryNav = document.getElementById('primary-nav');
-						if (menuButton && primaryNav) {
-							menuButton.addEventListener('click', function() {
-								const isExpanded = this.getAttribute('aria-expanded') === 'true';
-								this.setAttribute('aria-expanded', !isExpanded);
-								primaryNav.classList.toggle('hidden', isExpanded);
-							});
-						}
-					});
-				</script>
-				<aside class="sticky top-0 flex h-screen w-[232px] shrink-0 flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground max-[900px]:static max-[900px]:h-auto max-[900px]:w-full max-[900px]:flex-row max-[900px]:items-center max-[900px]:shrink max-[900px]:border-r-0 max-[900px]:border-b md:max-w-full max-md:hidden" aria-label="Primary">
+				<aside class="sticky top-0 flex h-screen w-[232px] shrink-0 flex-col gap-4 border-r border-sidebar-border bg-sidebar px-3 py-4 text-sidebar-foreground max-[900px]:static max-[900px]:h-auto max-[900px]:w-full max-[900px]:flex-row max-[900px]:flex-wrap max-[900px]:items-center max-[900px]:shrink max-[900px]:border-r-0 max-[900px]:border-b" aria-label="Primary">
 					<a class="flex items-center gap-2.5 px-1.5 py-0.5 no-underline" href="/" aria-label="Gokata home">
 						<span class="grid size-8 place-items-center rounded-lg bg-primary text-[1.05rem] font-extrabold text-primary-foreground">g</span>
 						<span class="flex flex-col leading-tight max-[900px]:hidden">
@@ -66,11 +27,11 @@ templ Layout(title, active string, projects []string, project string, content te
 							<span class="text-[0.7rem] text-muted-foreground">Test operations</span>
 						</span>
 					</a>
-					<button id="menu-button" aria-controls="primary-nav" aria-expanded="false" class="flex items-center justify-center rounded-lg border border-sidebar-border bg-sidebar px-3 py-1.5 text-sm text-sidebar-foreground hover:bg-[color-mix(in_oklch,var(--sidebar),var(--sidebar-foreground)_10%)] dark:hover:bg-[color-mix(in_oklch,var(--sidebar),var(--sidebar-foreground)_20%)] focus-visible:ring-2 focus-visible:ring-ring/50 dark:focus-visible:ring-ring/50 [&>*]:size-4 [&>*]:shrink-0 transition-colors max-[900px]:block max-md:hidden" type="button">
-						<span class="sr-only">Open main navigation</span>
-						<svg class="size-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu"><rect x="3" y="6" width="18" height="2" /><rect x="3" y="12" width="18" height="2" /><rect x="3" y="18" width="18" height="2" /></svg>
-					</button>
-					<nav id="primary-nav" class="hidden max-[900px]:flex max-[900px]:flex-col max-[900px]:gap-4 max-[900px]:items-center max-[900px]:justify-start mt-6" aria-label="Primary">
+					<input id="menu-toggle" type="checkbox" class="peer sr-only" aria-label="Toggle navigation"/>
+					<label for="menu-toggle" class="hidden max-[900px]:grid ml-auto size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-sidebar-border bg-sidebar text-sidebar-foreground transition-colors outline-none peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50">
+						<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+					</label>
+					<nav id="primary-nav" class="flex flex-col gap-1 max-[900px]:mt-3 max-[900px]:w-full" aria-label="Primary">
 						@NavLink("/", "Journey", "route", active == "journey")
 						@NavLink("/runs", "Runs", "play", active == "runs")
 						@NavLink("/trend", "Trend", "chart-line", active == "trend")
@@ -78,7 +39,7 @@ templ Layout(title, active string, projects []string, project string, content te
 						@NavLink("/scenarios", "Scenarios", "file-text", active == "scenarios")
 					</nav>
 					if len(projects) > 1 {
-						<form method="get" class="flex flex-col gap-1.5 border-t border-sidebar-border px-1.5 pt-3">
+						<form method="get" class="flex flex-col gap-1.5 border-t border-sidebar-border px-1.5 pt-3 max-[900px]:hidden">
 							@label.Label(label.Props{Class: "text-xs font-medium text-muted-foreground"}) {
 								<span>Project</span>
 							}

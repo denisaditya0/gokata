@@ -19,6 +19,14 @@ body {
 }
 .skip-link:focus { top: 0.75rem; }
 
+/* Mobile nav: collapsed below 900px until the hamburger checkbox is checked.
+   Checkbox is visually hidden but keyboard-toggleable; no JavaScript, so the
+   snapshots stay inert and the CSP (script-src 'self') holds. */
+@media (max-width: 899.9px) {
+  #primary-nav { display: none; }
+  #menu-toggle:checked ~ #primary-nav { display: flex; flex-direction: column; gap: calc(var(--spacing) * 1); }
+}
+
 .status-success { color: #86efac; background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.3); }
 .status-destructive { color: #fca5a5; background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.32); }
 .status-warning { color: #fde047; background: rgba(234, 179, 8, 0.12); border-color: rgba(234, 179, 8, 0.3); }
